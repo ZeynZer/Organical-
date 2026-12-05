@@ -8,7 +8,7 @@ const SX = [], WB = [];
 for (let x = 0; x <= W; x++) { SX.push(surfAt(x)); WB.push((vn(x * 0.025, 3.7) - 0.5) * 38 + (vn(x * 0.09, 9.1) - 0.5) * 9); }
 
 // Humus, terre, argile, marne, schiste.
-const LAY = [[0, [50, 33, 23]], [30, [100, 67, 43]], [300, [148, 87, 50]], [680, [150, 131, 102]], [1100, [76, 80, 92]]];
+const LAY = [[0, [44, 30, 22]], [30, [86, 58, 40]], [300, [122, 74, 46]], [680, [112, 98, 84]], [1100, [58, 64, 80]]];
 export function layerCol(d, x) {
   const w = d + (d > 20 ? WB[clamp(x | 0, 0, W)] : 0);
   let i = 0; while (i < LAY.length - 1 && w >= LAY[i + 1][0]) i++;
@@ -17,7 +17,7 @@ export function layerCol(d, x) {
   return a;
 }
 
-export const world = { soil: null, cav: null, comp: null, sx: null, cx: null, R: 1, ores: [], bands: [] };
+export const world = { soil: null, cav: null, comp: null, sx: null, cx: null, R: 1, ores: [], bands: [], deco: [] };
 let darkG = null;
 // Image finale du sous-sol = cavité + terre + assombrissement de profondeur, recomposée seulement là où l'on creuse.
 function compose(x0, y0, w, h) {
@@ -27,7 +27,7 @@ function compose(x0, y0, w, h) {
   g.drawImage(world.cav, sx0, sy0, sw, sh, sx0, sy0, sw, sh); g.drawImage(world.soil, sx0, sy0, sw, sh, sx0, sy0, sw, sh);
   g.setTransform(R, 0, 0, R, 0, -Y0 * R); g.fillStyle = darkG; g.fillRect(sx0 / R, sy0 / R + Y0, sw / R, sh / R);
 }
-const R0 = seeded(7);
+const R0 = seeded(7), R1 = seeded(19); // R1 : décor seul, pour ne pas déplacer les minerais des sauvegardes
 
 function pickOre(d, r) {
   let tot = 0;
@@ -57,7 +57,7 @@ export function genWorld(R) {
       let k = 0.74 + n * 0.46 + (m - 0.5) * 0.18; if (d < 6) k *= 0.45 + 0.55 * Math.max(0, d) / 6;
       const al = clamp(d + 1, 0, 1) * 255;
       D[o] = col[0] * k; D[o + 1] = col[1] * k; D[o + 2] = col[2] * k; D[o + 3] = al;
-      E[o] = col[0] * k * 0.3 + 7; E[o + 1] = col[1] * k * 0.25 + 3; E[o + 2] = col[2] * k * 0.22 + 2; E[o + 3] = al;
+      E[o] = col[0] * k * 0.2 + 6; E[o + 1] = col[1] * k * 0.19 + 7; E[o + 2] = col[2] * k * 0.2 + 9; E[o + 3] = al;
     }
   }
   const soil = makeCanvas(W * R, h * R), cav = makeCanvas(W * R, h * R);
@@ -83,6 +83,31 @@ export function genWorld(R) {
     g.addColorStop(0, rgba(lite(col, 0.4), 1)); g.addColorStop(0.6, rgba(col, 1)); g.addColorStop(1, rgba(shade(col, 0.55), 1));
     sx.fillStyle = g; sx.beginPath(); sx.ellipse(0, 0, r, r * e, 0, 0, TAU); sx.fill(); sx.restore();
   }
+  // Strates : fines veines claires et sombres qui ondulent avec les couches.
+  for (let i = 0; i < 34; i++) {
+    const y0 = SURF + 40 + R1() * (H - SURF - 60), amp = 2 + R1() * 6, f = 0.01 + R1() * 0.02, ph = R1() * 9, light = R1() < 0.5;
+    sx.strokeStyle = light ? `rgba(255,226,190,${0.04 + R1() * 0.05})` : `rgba(10,5,3,${0.12 + R1() * 0.12})`; sx.lineWidth = 0.6 + R1() * 1.6; sx.beginPath();
+    for (let x = 0; x <= W; x += 6) { const y = y0 + Math.sin(x * f + ph) * amp + (WB[Math.min(W, x)] || 0) * 0.3; x ? sx.lineTo(x, y) : sx.moveTo(x, y); }
+    sx.stroke();
+  }
+  // Grappes de cristaux décoratifs, de plus en plus nombreuses en profondeur ; leur halo est animé au rendu.
+  const CRY = [[90, 230, 255], [170, 120, 255], [255, 196, 90], [120, 255, 210]];
+  for (let i = 0; i < 30; i++) {
+    const y = SURF + 220 + Math.pow(R1(), 0.85) * (H - SURF - 260), x = 12 + R1() * (W - 24), col = CRY[(R1() * (y > SURF + 800 ? 4 : 2)) | 0], n = 3 + ((R1() * 4) | 0), sc = 0.7 + R1() * 0.6 + (y - SURF) / 2400;
+    if (inLab(x, y - SURF, 20)) continue;
+    world.deco.push({ x, y, col, s: sc, ph: R1() * 9 });
+    sx.save(); sx.translate(x, y);
+    sx.fillStyle = 'rgba(0,0,0,.35)'; sx.beginPath(); sx.ellipse(0, 1.5, 6 * sc, 2.2 * sc, 0, 0, TAU); sx.fill();
+    for (let k = 0; k < n; k++) {
+      const a = -Math.PI / 2 + (R1() - 0.5) * 1.6, L = (5 + R1() * 7) * sc, w = (1.4 + R1() * 1.2) * sc, bx = (R1() - 0.5) * 6 * sc;
+      sx.save(); sx.translate(bx, 0); sx.rotate(a + Math.PI / 2);
+      sx.beginPath(); sx.moveTo(-w, 0); sx.lineTo(-w, -L * 0.75); sx.lineTo(0, -L); sx.lineTo(w, -L * 0.75); sx.lineTo(w, 0); sx.closePath();
+      const g = sx.createLinearGradient(-w, 0, w, 0); g.addColorStop(0, rgba(shade(col, 0.45), 0.95)); g.addColorStop(0.45, rgba(lite(col, 0.35), 0.95)); g.addColorStop(1, rgba(shade(col, 0.3), 0.95)); sx.fillStyle = g; sx.fill();
+      sx.fillStyle = 'rgba(255,255,255,.55)'; sx.beginPath(); sx.moveTo(-w * 0.2, -L * 0.1); sx.lineTo(-w * 0.2, -L * 0.72); sx.lineTo(0, -L * 0.9); sx.lineTo(w * 0.1, -L * 0.72); sx.lineTo(w * 0.1, -L * 0.1); sx.closePath(); sx.globalAlpha = 0.35; sx.fill(); sx.globalAlpha = 1;
+      sx.restore();
+    }
+    sx.restore();
+  }
   // Racines, sauf sous les bâtiments.
   const br = [];
   for (let i = 0; i < 52; i++) { const x = R0() * W; if (x < LAB_UG.x1 + 4 || Math.abs(x - FX) < 34) continue; br.push([x, surfAt(x) + 1, Math.PI / 2 + (R0() - 0.5) * 0.7, 14 + R0() * 80, 0.35 + R0() * 0.5]); }
@@ -97,7 +122,7 @@ export function genWorld(R) {
     sx.stroke();
   }
   // Halo de lumière du complexe souterrain sur la terre.
-  { const g = sx.createRadialGradient(LAB_UG.x1 - 40, SURF + 60, 10, LAB_UG.x1 - 40, SURF + 60, 150); g.addColorStop(0, 'rgba(120,255,220,.16)'); g.addColorStop(1, 'rgba(120,255,220,0)'); sx.fillStyle = g; sx.fillRect(0, SURF, LAB_UG.x1 + 120, LAB_UG.d + 110); }
+  { const g = sx.createRadialGradient(LAB_UG.x1 - 40, SURF + 60, 10, LAB_UG.x1 - 40, SURF + 60, 150); g.addColorStop(0, 'rgba(90,220,255,.18)'); g.addColorStop(1, 'rgba(90,220,255,0)'); sx.fillStyle = g; sx.fillRect(0, SURF, LAB_UG.x1 + 120, LAB_UG.d + 110); }
   { const g = sx.createLinearGradient(0, SURF, 0, SURF + 20); g.addColorStop(0, 'rgba(40,28,20,.5)'); g.addColorStop(1, 'rgba(40,28,20,0)'); sx.fillStyle = g; sx.fillRect(FX - 34, SURF - 4, 68, 24); }
   // Fossiles dans l'argile et la marne.
   for (let i = 0; i < 18; i++) {
@@ -116,7 +141,7 @@ export function genWorld(R) {
   }
   world.soil = soil; world.cav = cav; world.sx = sx;
   world.comp = makeCanvas(W * R, h * R); world.cx = world.comp.getContext('2d');
-  darkG = world.cx.createLinearGradient(0, SURF + 20, 0, SURF + 1600); darkG.addColorStop(0, 'rgba(10,5,2,0)'); darkG.addColorStop(0.2, 'rgba(10,5,2,.2)'); darkG.addColorStop(1, 'rgba(10,5,2,.64)');
+  darkG = world.cx.createLinearGradient(0, SURF + 20, 0, SURF + 1600); darkG.addColorStop(0, 'rgba(6,4,6,0)'); darkG.addColorStop(0.15, 'rgba(6,4,8,.28)'); darkG.addColorStop(1, 'rgba(4,4,10,.72)');
   compose(0, Y0, W, h);
   // Minerais : plus nombreux et plus précieux en profondeur.
   for (let y = SURF + 16; y < H - 12; y += 10) {

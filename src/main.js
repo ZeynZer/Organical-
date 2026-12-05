@@ -1,60 +1,72 @@
-// Démarrage, caméra verticale, zoom d'entrée dans le labo, ciel, sons, HUD, boucle à 60 images par seconde.
+// Démarrage, caméra verticale, zoom d'entrée dans le labo, ciel, sons, boucle à 60 images par seconde.
 import { W, SURF, H, LAB_X, FX, LAB_UG, ORES } from './config.js';
 import { clamp, fmt } from './util.js';
 import { surfAt, genWorld } from './world.js';
 import { setK } from './sprites.js';
 import { bakeBuildings } from './buildings.js';
-import { G, update, load, save, sendWorm, boostWorm, boostSnail, sell, pat, wormPts, setFmt, rate, claimGoal, grantOffline } from './game.js';
-import { goalState } from './goals.js';
+import { G, update, load, save, sendWorm, boostWorm, boostSnail, sell, pat, wormPts, setFmt, grantOffline, SHOP } from './game.js';
 import { V, render } from './render.js';
 import { createSky, sunState } from './sky.js';
-import { initAudio, sfx, ambient, setMuted, isMuted } from './audio.js';
-import { initLab, openLab, closeLab, isOpen, tickLab } from './lab.js';
+import { initAudio, sfx, ambient } from './audio.js';
+import { initLab, openLab, closeLab, isOpen, tickLab, setTab } from './lab.js';
+import { initHud, hudFrame, setNav, toast, gain, buzz, onClaimCoins, onReset } from './hud.js';
 
 const $ = (s) => document.querySelector(s);
-const cv = $('#cv'), skyCv = $('#sky'), mv = $('#mv'), rv = $('#rv'), money = $('.money'), fpsEl = $('#fps'), fx = $('#zfx');
-const goalEl = $('#goal'), goalT = $('#goal .gt'), goalB = $('#goal .gb i'), goalR = $('#goal .gr'), toasts = $('#toasts'), sndBtn = $('#snd');
+const cv = $('#cv'), skyCv = $('#sky'), fpsEl = $('#fps'), fx = $('#zfx'), stats = $('.stats'), nav = $('#nav');
 V.c = cv.getContext('2d');
 V.ui = true;
 setFmt(fmt);
-const sky = /nosky/.test(location.search) ? null : createSky(skyCv);
-// Sans WebGL, le canvas garde son dégradé CSS.
+const sky = /nosky/.test(location.search) ? null : createSky(skyCv); // sans WebGL, le canvas garde son dégradé CSS
 let camV = 0, camT = null, dragging = false;
 
-const clampCam = (v) => clamp(v, SURF - V.viewH * 0.42, H - V.viewH + 10);
+// Le haut de l'écran est occupé par le HUD, le bas par la navigation : la caméra en tient compte.
+const clampCam = (v) => clamp(v, SURF - V.viewH * 0.62, H - V.viewH + 10 + (V.insB || 0) / V.sc);
+function layout() {
+  const g = $('#goal'), gb = g.hidden ? stats.getBoundingClientRect() : g.getBoundingClientRect(), nb = nav.getBoundingClientRect();
+  V.insT = gb.bottom; V.insB = V.cssH - nb.top;
+  document.documentElement.style.setProperty('--labT', Math.round(stats.getBoundingClientRect().bottom + 10) + 'px');
+  document.documentElement.style.setProperty('--labB', Math.round(V.cssH - nb.top + 8) + 'px');
+  const r = $('.sc.cr .ic').getBoundingClientRect(); V.hud.x = r.left + r.width / 2; V.hud.y = r.top + r.height / 2;
+}
+// Position de repos : la surface juste sous le HUD, avec le dôme entier visible.
+const restCam = () => SURF - (V.insT + Math.max(110 * V.sc, (V.cssH - V.insT - V.insB) * 0.3)) / V.sc;
 function resize() {
   V.cssW = innerWidth; V.cssH = innerHeight; V.dpr = Math.min(devicePixelRatio || 1, 2);
   cv.width = Math.round(V.cssW * V.dpr); cv.height = Math.round(V.cssH * V.dpr);
   V.sc = Math.min(V.cssW / W, V.cssH / 560); V.offX = (V.cssW - W * V.sc) / 2; V.viewH = V.cssH / V.sc;
   setK(V.sc * V.dpr); bakeBuildings(V.sc * V.dpr);
   if (sky) sky.resize(V.cssW, V.cssH, V.dpr);
-  const r = $('.coin').getBoundingClientRect(); V.hud.x = r.left + r.width / 2; V.hud.y = r.top + r.height / 2;
+  layout();
   V.camY = clampCam(V.camY);
 }
-const buzz = (p) => { try { navigator.vibrate && navigator.vibrate(p); } catch (e) { /* non pris en charge */ } };
-const bump = () => { money.classList.remove('bump'); void money.offsetWidth; money.classList.add('bump'); };
 
 /* ---------- Zoom d'entrée dans le labo ---------- */
 // k va de 0 (vue normale) à 1 (au cœur du dôme). Interpolation géométrique de l'échelle,
 // point focal glissé vers le centre de l'écran : la caméra plonge sans jamais déraper.
-const Z = { k: 0, dir: 0, D: 0.95 };
+const Z = { k: 0, dir: 0, D: 0.9, tab: 'org' };
 const eio = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 function zoomView() {
   const e = eio(Z.k), F = [LAB_X + 2, surfAt(LAB_X) - 34], zs = V.sc * Math.pow(Math.max(2.6, V.cssH / V.sc / 150), e);
-  const fs0 = [V.offX + F[0] * V.sc, (F[1] - V.camY) * V.sc], fs1 = [V.cssW / 2, V.cssH * 0.47];
+  const fs0 = [V.offX + F[0] * V.sc, (F[1] - V.camY) * V.sc], fs1 = [V.cssW / 2, V.cssH * 0.5];
   const fsx = fs0[0] + (fs1[0] - fs0[0]) * e, fsy = fs0[1] + (fs1[1] - fs0[1]) * e;
   return { sc: zs, offX: fsx - F[0] * zs, camY: F[1] - fsy / zs, viewH: V.cssH / zs, e };
 }
-function enterLab() {
-  if (Z.dir || isOpen()) return;
+function enterLab(tab) {
+  Z.tab = tab; setNav(tab);
+  if (isOpen()) { setTab(tab); return; }
+  if (Z.dir > 0) return;
   camT = null; camV = 0; Z.dir = 1; V.ui = false; sfx.whoosh(true); buzz(8);
   document.body.classList.add('zooming');
 }
-function leaveLab() { Z.dir = -1; Z.k = 1; sfx.whoosh(false); document.body.classList.remove('inlab'); document.body.classList.add('zooming'); }
+function leaveLab() { setNav('home'); Z.dir = -1; Z.k = Math.min(Z.k, 1); sfx.whoosh(false); document.body.classList.remove('inlab'); document.body.classList.add('zooming'); }
+function nav2(t) {
+  if (t === 'home') { if (isOpen()) closeLab(); else if (Z.dir > 0) leaveLab(); else camT = clampCam(restCam()); return; }
+  enterLab(t);
+}
 
 /* ---------- Entrées ---------- */
 function tap(px, py) {
-  for (const m of V.marks) if (px >= m.x && px <= m.x + m.w && py >= m.y && py <= m.y + m.h) { camT = clampCam(pat(m.w2.path, m.w2.s)[1] - V.viewH * 0.45); camV = 0; sfx.tap(); return; }
+  for (const m of V.marks) if (px >= m.x && px <= m.x + m.w && py >= m.y && py <= m.y + m.h) { camT = clampCam(pat(m.w2.path, m.w2.s)[1] - V.viewH * 0.5); camV = 0; sfx.tap(); return; }
   const wx = (px - V.offX) / V.sc, wy = py / V.sc + V.camY, tol = 14 / Math.min(1.4, V.sc);
   G.taps.push({ x: px, y: py, t0: G.T });
   // Ver au repos : l'envoyer. Ver en route : le stimuler.
@@ -64,15 +76,16 @@ function tap(px, py) {
   for (const s of G.snails) { const d = Math.hypot(s.x - wx, surfAt(s.x) - 9 - wy); if (d < bd + 6) { bd = d - 6; best = () => boostSnail(s); } }
   if (best) { best(); buzz(6); return; }
   const bl = surfAt(LAB_X);
-  if ((Math.abs(wx - LAB_X) < 58 && wy > bl - 96 && wy < bl + 6) || (wx > LAB_UG.x0 && wx < LAB_UG.x1 && wy > bl && wy < bl + LAB_UG.d)) { if (wy > bl + 4) { camT = clampCam(SURF - V.viewH * 0.4); } enterLab(); return; }
+  if ((Math.abs(wx - LAB_X) < 58 && wy > bl - 96 && wy < bl + 6) || (wx > LAB_UG.x0 && wx < LAB_UG.x1 && wy > bl && wy < bl + LAB_UG.d)) { if (wy > bl + 4) camT = clampCam(restCam()); enterLab('org'); return; }
   const bf = surfAt(FX);
-  if (wx > FX - 42 && wx < FX + 42 && wy > bf - 106 && wy < bf + 8) {
-    if (sell()) { buzz([10, 30, 10]); }
-    else { sfx.nope(); G.pops.push({ x: FX, y: bf - 100, txt: G.forge.cur || G.forge.queue.length ? 'Raffinage en cours' : 'Rien à vendre', t0: G.T, col: '#ffd9c2' }); }
+  if (wx > FX - 42 && wx < FX + 44 && wy > bf - 110 && wy < bf + 8) {
+    if (sell()) buzz([10, 30, 10]);
+    else { sfx.nope(); G.pops.push({ x: FX, y: bf - 104, txt: G.forge.cur || G.forge.queue.length ? 'Raffinage en cours' : 'Rien à vendre', t0: G.T, col: '#bfefff' }); }
   }
 }
 let pid = null, sy0 = 0, ly = 0, lt = 0, moved = false;
-cv.addEventListener('pointerdown', (e) => { initAudio(); if (Z.dir || isOpen()) return; pid = e.pointerId; cv.setPointerCapture(pid); dragging = true; moved = false; sy0 = ly = e.clientY; lt = performance.now(); camV = 0; camT = null; });
+const busy = () => Z.dir || isOpen();
+cv.addEventListener('pointerdown', (e) => { initAudio(); if (busy()) return; pid = e.pointerId; cv.setPointerCapture(pid); dragging = true; moved = false; sy0 = ly = e.clientY; lt = performance.now(); camV = 0; camT = null; });
 cv.addEventListener('pointermove', (e) => {
   if (e.pointerId !== pid) return;
   const dy = e.clientY - ly, now = performance.now(); if (Math.abs(e.clientY - sy0) > 7) moved = true;
@@ -80,32 +93,12 @@ cv.addEventListener('pointermove', (e) => {
 });
 const end = (e) => { if (e.pointerId !== pid) return; pid = null; dragging = false; if (!moved) { camV = 0; tap(e.clientX, e.clientY); } else if (performance.now() - lt > 90) camV = 0; };
 cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
-cv.addEventListener('wheel', (e) => { e.preventDefault(); if (Z.dir || isOpen()) return; camT = null; camV = 0; V.camY = clampCam(V.camY + e.deltaY / V.sc); }, { passive: false });
-addEventListener('keydown', (e) => { if (isOpen() || Z.dir) return; if (e.key === 'ArrowDown' || e.key === 'ArrowUp') camT = clampCam((camT ?? V.camY) + (e.key === 'ArrowDown' ? 140 : -140)); });
+cv.addEventListener('wheel', (e) => { e.preventDefault(); if (busy()) return; camT = null; camV = 0; V.camY = clampCam(V.camY + e.deltaY / V.sc); }, { passive: false });
+addEventListener('keydown', (e) => { if (busy()) return; if (e.key === 'ArrowDown' || e.key === 'ArrowUp') camT = clampCam((camT ?? V.camY) + (e.key === 'ArrowDown' ? 140 : -140)); });
 addEventListener('resize', resize);
 addEventListener('pointerdown', () => initAudio(), { capture: true });
 
-/* ---------- HUD ---------- */
-sndBtn.addEventListener('click', () => { initAudio(); setMuted(!isMuted()); sndBtn.classList.toggle('off', isMuted()); sndBtn.setAttribute('aria-pressed', String(isMuted())); });
-sndBtn.classList.toggle('off', isMuted()); sndBtn.setAttribute('aria-pressed', String(isMuted()));
-goalEl.addEventListener('click', () => { const r = claimGoal(); if (r) { buzz([8, 20, 8]); const b = goalEl.getBoundingClientRect(); for (let i = 0; i < 10; i++) G.coins.push({ x: (b.left + b.width / 2 - V.offX) / V.sc, y: (b.top + b.height / 2) / V.sc + V.camY, t0: G.T + i * 0.04, d: 0.6 + Math.random() * 0.2, sx: (Math.random() - 0.5) * 120, sy: 30 + Math.random() * 40 }); goalEl.classList.add('swap'); setTimeout(() => goalEl.classList.remove('swap'), 420); } else sfx.nope(); });
-let gKey = '';
-function hudGoal() {
-  const g = goalState(G);
-  if (!g) { goalEl.hidden = true; return; }
-  const k = g.t + g.a + g.done;
-  if (k === gKey) return; gKey = k;
-  goalEl.hidden = false; goalEl.classList.toggle('done', g.done);
-  goalT.textContent = g.t;
-  goalB.style.transform = `scaleX(${g.b ? g.a / g.b : 0})`;
-  goalR.textContent = g.done ? 'Récupérer +' + fmt(g.r) : (g.b > 1 ? `${g.b >= 1000 ? fmt(g.a).replace(' €', '') : g.a} / ${g.b >= 1000 ? fmt(g.b) : g.b}` : '+' + fmt(g.r));
-}
-function toast(html, cls = '') {
-  const t = document.createElement('div'); t.className = 'toast ' + cls; t.innerHTML = html; toasts.appendChild(t);
-  requestAnimationFrame(() => t.classList.add('in'));
-  setTimeout(() => { t.classList.remove('in'); t.classList.add('out'); setTimeout(() => t.remove(), 500); }, 3400);
-  while (toasts.children.length > 2) toasts.firstChild.remove();
-}
+/* ---------- Événements du jeu : sons, vibrations, notifications ---------- */
 const swatch = (o) => `<i class="sw" style="--c:rgb(${o.c.join(',')})"></i>`;
 G.emit = (ev, a) => {
   switch (ev) {
@@ -113,19 +106,22 @@ G.emit = (ev, a) => {
     case 'boost': sfx.boost(); break;
     case 'dig': sfx.dig(); break;
     case 'find': sfx.find(); break;
-    case 'discover': sfx.discover(); buzz([10, 40, 10]); toast(`${swatch(a)}<div><b>Nouveau minerai : ${a.n}</b><span>${fmt(a.v)} l'unité une fois raffiné</span></div>`, 'disc'); break;
+    case 'discover': sfx.discover(); buzz([10, 40, 10]); toast(`${swatch(a)}<div><b>Nouveau minerai : ${a.n}</b><span>${fmt(a.v)} l'unité une fois raffiné · carte ajoutée</span></div>`); break;
     case 'drop': sfx.drop(); break;
     case 'load': sfx.load(); break;
     case 'forge': sfx.forge(); break;
-    case 'sell': sfx.sell(a); bump(); break;
+    case 'sell': sfx.sell(a); gain(G.log[G.log.length - 1].v); break;
     case 'coin': sfx.coin(); break;
-    case 'claim': sfx.claim(); bump(); break;
+    case 'claim': sfx.claim(); break;
     case 'evolve': sfx.evolve(); break;
+    case 'shop': sfx.evolve(); toast(`<svg class="i" style="color:var(--cy);width:24px;height:24px"><use href="#${a === 'bio' ? 'i-leaf' : 'i-bolt'}"/></svg><div><b>${SHOP[a].n} activé</b><span>${SHOP[a].d}</span></div>`); break;
   }
 };
+onClaimCoins((x, y) => { for (let i = 0; i < 12; i++) G.coins.push({ x: (x - V.offX) / V.sc, y: y / V.sc + V.camY, t0: G.T + i * 0.04, d: 0.55 + Math.random() * 0.2, sx: (Math.random() - 0.5) * 120, sy: 30 + Math.random() * 40 }); });
+onReset(() => { try { localStorage.removeItem('organical-v2'); } catch (e) { /* ignore */ } location.hash = 'reset'; location.reload(); });
 
 /* ---------- Boucle ---------- */
-let last = performance.now(), shown = -1, fpsN = 0, fpsT = 0, disp = 0, rateT = 0;
+let last = performance.now(), fpsN = 0, fpsT = 0, layT = 0;
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
   if (camT !== null) { V.camY += (camT - V.camY) * Math.min(1, dt * 7); if (Math.abs(camT - V.camY) < 0.5) camT = null; }
@@ -136,7 +132,7 @@ function frame(now) {
   ambient(dt, S.day, S.night);
   if (Z.dir) {
     Z.k = clamp(Z.k + (Z.dir * dt) / Z.D, 0, 1);
-    if (Z.dir > 0 && Z.k >= 1) { Z.dir = 0; document.body.classList.remove('zooming'); document.body.classList.add('inlab'); openLab(); sfx.glass(); }
+    if (Z.dir > 0 && Z.k >= 1) { Z.dir = 0; document.body.classList.remove('zooming'); document.body.classList.add('inlab'); openLab(Z.tab); sfx.glass(); }
     if (Z.dir < 0 && Z.k <= 0) { Z.dir = 0; V.ui = true; document.body.classList.remove('zooming'); }
   }
   if (isOpen() && !Z.dir) tickLab(G.T);
@@ -153,27 +149,28 @@ function frame(now) {
     render();
     if (zv) { fx.style.opacity = (zv.e * 0.95).toFixed(3); Object.assign(V, base); } else if (fx.style.opacity !== '0') fx.style.opacity = '0';
   }
-  disp += (G.money - disp) * Math.min(1, dt * 7); if (Math.abs(G.money - disp) < 0.5) disp = G.money;
-  const d = Math.floor(disp); if (d !== shown) { shown = d; mv.textContent = fmt(d); }
-  if ((rateT -= dt) <= 0) { rateT = 1; const r = rate(); rv.textContent = r > 0 ? fmt(r) + ' / min' : ''; rv.parentElement.classList.toggle('has', r > 0); hudGoal(); }
+  hudFrame(dt);
+  if ((layT -= dt) <= 0) { layT = 0.5; layout(); }
   if (fpsEl && !fpsEl.hidden) { fpsN++; fpsT += dt; if (fpsT >= 0.5) { fpsEl.textContent = Math.round(fpsN / fpsT) + ' fps'; fpsN = 0; fpsT = 0; } }
   requestAnimationFrame(frame);
 }
 
 /* ---------- Démarrage ---------- */
+initHud({ onNav: nav2 });
 resize();
 genWorld(clamp(V.sc * V.dpr, 1, 2.2));
 const off = load();
 initLab(() => leaveLab());
-V.camY = V.cam0 = clampCam(SURF - V.viewH * 0.4);
+hudFrame(0);
+layout();
+V.camY = V.cam0 = clampCam(restCam());
 V.sun = sunState(G.T);
 if (location.hash === '#fps' && fpsEl) fpsEl.hidden = false;
 if (off > 0) {
   const m = $('#away'); $('#awayV').textContent = '+' + fmt(off); m.hidden = false; requestAnimationFrame(() => m.classList.add('in'));
-  $('#awayOk').addEventListener('click', () => { initAudio(); grantOffline(off); sfx.claim(); bump(); m.classList.remove('in'); setTimeout(() => (m.hidden = true), 400); }, { once: true });
+  $('#awayOk').addEventListener('click', () => { initAudio(); grantOffline(off); sfx.claim(); gain(off); m.classList.remove('in'); setTimeout(() => (m.hidden = true), 400); }, { once: true });
 }
-hudGoal();
 setInterval(save, 5000); addEventListener('visibilitychange', () => { if (document.hidden) save(); }); addEventListener('pagehide', save);
-document.fonts && document.fonts.ready.then(() => bakeBuildings(V.sc * V.dpr));
+document.fonts && document.fonts.ready.then(() => { bakeBuildings(V.sc * V.dpr); layout(); setNav('home', false); });
 window.__organical = { G, V, Z, ORES };
 requestAnimationFrame(frame);

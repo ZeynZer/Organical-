@@ -1,0 +1,144 @@
+// HUD : compteurs du haut, mission, effets actifs, navigation, feuilles (statistiques, missions, réglages), notifications.
+// Toutes les valeurs affichées viennent de l'état réel du jeu.
+import { ORES } from './config.js';
+import { fmt, fm, clamp } from './util.js';
+import { G, rate, recRate, claimGoal, SHOP } from './game.js';
+import { GOALS, goalState } from './goals.js';
+import { sfx, setMuted, isMuted, initAudio } from './audio.js';
+import { badges } from './lab.js';
+
+const $ = (s) => document.querySelector(s);
+const nf1 = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1, minimumFractionDigits: 1 });
+const nf0 = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 });
+let vib = true; try { vib = localStorage.getItem('zl-vib') !== '0'; } catch (e) { /* stockage indisponible */ }
+export const buzz = (p) => { if (!vib) return; try { navigator.vibrate && navigator.vibrate(p); } catch (e) { /* non pris en charge */ } };
+
+const E = {};
+let onNav = () => {}, cur = 'home';
+export function initHud(o) {
+  onNav = o.onNav;
+  for (const k of ['mv', 'rv', 'recV', 'recS', 'depV', 'depS', 'goal', 'buffs', 'toasts', 'nav', 'sheet', 'shT', 'shB', 'shI']) E[k] = document.getElementById(k);
+  E.cr = $('.sc.cr'); E.gt = $('#goal .gt'); E.gd = $('#goal .gd'); E.gbar = $('#goal .gb i'); E.gbl = $('#goal .gb span'); E.gr = $('#goal .gr b'); E.hl = $('#nav .hl');
+  E.nbs = [...document.querySelectorAll('.nb')];
+  E.nbs.forEach((b) => b.addEventListener('click', () => { initAudio(); sfx.tap(); onNav(b.dataset.go); }));
+  E.goal.addEventListener('click', claim);
+  $('#bStats').addEventListener('click', () => sheet('stats'));
+  $('#bGoals').addEventListener('click', () => sheet('goals'));
+  $('#bSet').addEventListener('click', () => sheet('set'));
+  $('#shX').addEventListener('click', closeSheet);
+  E.sheet.addEventListener('click', (e) => { if (e.target === E.sheet) closeSheet(); });
+  addEventListener('keydown', (e) => { if (e.key === 'Escape') closeSheet(); });
+  addEventListener('resize', () => setNav(cur, false));
+  setNav('home', false);
+}
+
+/* ---------- Navigation ---------- */
+export function setNav(t, anim = true) {
+  cur = t;
+  const i = Math.max(0, E.nbs.findIndex((b) => b.dataset.go === t)), b = E.nbs[i];
+  E.nbs.forEach((n, k) => n.classList.toggle('on', k === i));
+  if (!anim) E.hl.style.transition = 'none';
+  E.hl.style.width = b.offsetWidth + 'px'; E.hl.style.transform = `translateX(${b.offsetLeft - 6}px)`;
+  if (!anim) { void E.hl.offsetWidth; E.hl.style.transition = ''; }
+}
+
+/* ---------- Compteurs ---------- */
+let disp = 0, shown = '', slow = 0, gKey = '';
+export function hudFrame(dt) {
+  disp += (G.money - disp) * Math.min(1, dt * 7); if (Math.abs(G.money - disp) < 0.5) disp = G.money;
+  const t = fmt(Math.floor(disp)); if (t !== shown) { shown = t; E.mv.textContent = t; }
+  if ((slow -= dt) > 0) return; slow = 0.25;
+  const r = rate() / 60;
+  E.rv.textContent = '+' + (r === 0 ? '0' : r < 10 ? nf1.format(r) : nf0.format(r)) + ' €/s';
+  E.recV.textContent = nf0.format(recRate());
+  E.recS.textContent = nf0.format(G.st.trips) + ' au total';
+  E.depV.textContent = fm(G.st.maxDepth);
+  E.depS.textContent = `${G.disc.size}/${ORES.length} minerais`;
+  goal();
+  buffs();
+  const bd = badges();
+  for (const b of E.nbs) { const i = b.querySelector('i'); if (!i) continue; const n = bd[b.dataset.go] || 0; i.textContent = n; i.classList.toggle('show', n > 0); }
+}
+export function gain(v) {
+  E.cr.classList.remove('bump'); void E.cr.offsetWidth; E.cr.classList.add('bump');
+  const s = document.createElement('span'); s.className = 'gain'; s.textContent = '+' + fmt(v); E.cr.appendChild(s); setTimeout(() => s.remove(), 1150);
+}
+
+/* ---------- Mission ---------- */
+function goal() {
+  const g = goalState(G);
+  if (!g) { E.goal.hidden = true; return; }
+  const k = g.t + g.a + g.done; if (k === gKey) return; gKey = k;
+  E.goal.hidden = false; E.goal.classList.toggle('done', g.done);
+  E.gt.textContent = g.t; E.gd.textContent = g.done ? 'Mission accomplie : touchez pour récupérer la prime.' : g.d;
+  E.gbar.style.transform = `scaleX(${g.b ? clamp(g.a / g.b, 0, 1) : 0})`;
+  E.gbl.textContent = g.b >= 1000 ? `${nf0.format(g.a)} / ${nf0.format(g.b)}` : `${g.a} / ${g.b}`;
+  E.gr.textContent = '+' + fmt(g.r);
+}
+function claim() {
+  const r = claimGoal();
+  if (!r) { sfx.nope(); E.goal.animate([{ translate: '0' }, { translate: '-4px' }, { translate: '4px' }, { translate: '0' }], { duration: 260 }); return; }
+  buzz([8, 20, 8]); gain(r);
+  E.goal.classList.remove('claim'); void E.goal.offsetWidth; E.goal.classList.add('claim');
+  const b = E.goal.getBoundingClientRect();
+  if (claim.onCoins) claim.onCoins(b.left + b.width - 50, b.top + b.height / 2);
+  gKey = ''; setTimeout(goal, 350);
+}
+export const onClaimCoins = (f) => (claim.onCoins = f);
+
+/* ---------- Effets actifs ---------- */
+let bKey = '';
+const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+function buffs() {
+  const on = Object.keys(SHOP).filter((k) => G.buf[k] > 0), key = on.map((k) => k + mmss(G.buf[k])).join();
+  if (key === bKey) return; bKey = key;
+  E.buffs.innerHTML = on.map((k) => `<span class="bf gl"><svg class="i"><use href="#${k === 'bio' ? 'i-leaf' : 'i-bolt'}"/></svg>${SHOP[k].n}<b>${mmss(G.buf[k])}</b></span>`).join('');
+}
+
+/* ---------- Notifications ---------- */
+export function toast(html) {
+  const t = document.createElement('div'); t.className = 'toast gl'; t.innerHTML = html; E.toasts.appendChild(t);
+  requestAnimationFrame(() => t.classList.add('in'));
+  setTimeout(() => { t.classList.remove('in'); t.classList.add('out'); setTimeout(() => t.remove(), 500); }, 3400);
+  while (E.toasts.children.length > 2) E.toasts.firstChild.remove();
+}
+
+/* ---------- Feuilles ---------- */
+let shOpen = false;
+function closeSheet() { if (!shOpen) return; shOpen = false; E.sheet.classList.remove('open'); E.sheet.setAttribute('aria-hidden', 'true'); }
+function sheet(kind) {
+  initAudio(); sfx.tap();
+  const row = (a, b) => `<div class="row"><span>${a}</span><b>${b}</b></div>`;
+  if (kind === 'stats') {
+    E.shT.textContent = 'Statistiques'; E.shI.setAttribute('href', '#i-stats');
+    const r = rate();
+    E.shB.innerHTML = [
+      row('Crédits gagnés au total', fmt(Math.floor(G.st.earned))), row('Revenus (dernière minute)', fmt(Math.round(r)) + ' / min'),
+      row('Ventes', nf0.format(G.st.sales)), row('Minerais remontés', nf0.format(G.st.trips)), row('Profondeur record', fm(G.st.maxDepth)),
+      row('Minerais découverts', `${G.disc.size} / ${ORES.length}`), row('Stimulations', nf0.format(G.st.boosts)),
+      row('Vers · Escargots', `${G.worms.length} · ${G.snails.length}`), row('Niveaux ver · escargot · raffinerie', `${G.wormLvl} · ${G.snailLvl} · ${G.forgeLvl}`),
+      row('Missions accomplies', `${G.goal} / ${GOALS.length}`),
+    ].join('');
+  } else if (kind === 'goals') {
+    E.shT.textContent = 'Missions'; E.shI.setAttribute('href', '#i-trophy');
+    E.shB.innerHTML = GOALS.map((g, i) => {
+      const st = i < G.goal ? 'ok' : i === G.goal ? 'cur' : 'lk', [a, b] = g.v(G);
+      const sub = i < G.goal ? 'Accomplie' : i === G.goal ? (a >= b ? 'Prime à récupérer' : `${nf0.format(Math.min(a, b))} / ${nf0.format(b)} · ${g.d}`) : g.d;
+      return `<div class="mi ${st}"><svg class="i"><use href="#${st === 'ok' ? 'i-check' : st === 'cur' ? 'i-star' : 'i-lock'}"/></svg><div><b>${g.t}</b><small>${sub}</small></div><em>+${fmt(g.r)}</em></div>`;
+    }).join('');
+    requestAnimationFrame(() => { const c = E.shB.querySelector('.cur'); if (c) E.shB.scrollTop = c.offsetTop - E.shB.offsetTop - 60; });
+  } else {
+    E.shT.textContent = 'Réglages'; E.shI.setAttribute('href', '#i-gear');
+    const tg = (id, ic, t, on) => `<div class="row"><span style="display:flex;align-items:center;gap:10px"><svg class="i"><use href="#${ic}"/></svg>${t}</span><button class="tg" id="${id}" type="button" role="switch" aria-checked="${on}" aria-label="${t}"></button></div>`;
+    E.shB.innerHTML = tg('tSnd', 'i-sound', 'Son', !isMuted()) + tg('tVib', 'i-vib', 'Vibrations', vib) + '<button class="danger" id="tReset" type="button">Réinitialiser la progression</button>';
+    $('#tSnd').addEventListener('click', (e) => { setMuted(!isMuted()); e.currentTarget.setAttribute('aria-checked', String(!isMuted())); });
+    $('#tVib').addEventListener('click', (e) => { vib = !vib; try { localStorage.setItem('zl-vib', vib ? '1' : '0'); } catch (x) { /* ignore */ } e.currentTarget.setAttribute('aria-checked', String(vib)); buzz(10); });
+    let armT = 0; const rb = $('#tReset');
+    rb.addEventListener('click', () => {
+      if (!rb.classList.contains('arm')) { rb.classList.add('arm'); rb.textContent = 'Toucher encore pour tout effacer'; clearTimeout(armT); armT = setTimeout(() => { rb.classList.remove('arm'); rb.textContent = 'Réinitialiser la progression'; }, 3000); return; }
+      if (sheet.onReset) sheet.onReset();
+    });
+  }
+  shOpen = true; E.sheet.classList.add('open'); E.sheet.setAttribute('aria-hidden', 'false');
+}
+export const onReset = (f) => (sheet.onReset = f);

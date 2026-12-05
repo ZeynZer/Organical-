@@ -1,19 +1,26 @@
-# Organical
+# Zeynzer Labs (Organical)
 
-Tycoon minier mobile : des organismes creusent, transportent et font prospérer votre exploitation.
+Tycoon minier mobile : des organismes creusent, transportent et font prospérer votre exploitation, pilotée depuis un laboratoire futuriste.
 
 ## La boucle
 
 1. **Ver de terre** : touchez-le pour qu'il creuse. Il descend, flaire les minerais, en remonte un et le pose en surface. Au niveau 5, il creuse tout seul.
 2. **Escargot** : il ramasse les tas de brut devant les terriers et les apporte au convoyeur de la raffinerie.
 3. **Raffinerie** : sa chambre à plasma transforme le brut en lingots ou en gemmes taillées. Touchez-la pour vendre. Au niveau 5, elle vend toute seule.
-4. **Labo** : touchez le dôme (ou le complexe souterrain) pour y entrer par un zoom de caméra. Toutes les évolutions s'y font : organismes, installations, et la collection des minerais découverts.
+4. **Labo** : touchez le dôme, ou un onglet de la navigation, pour y entrer par un zoom de caméra. Toutes les évolutions s'y font.
+
+## Interface
+
+- **En haut** : crédits et revenus par seconde, minerais remontés par minute, profondeur record et minerais découverts. Boutons Statistiques, Missions et Réglages (son, vibrations, réinitialisation).
+- **Mission en cours** : description, progression, prime à récupérer d'un toucher.
+- **Navigation** : Labo (le terrain), Organismes, Cartes (collection des minerais), Améliorations (raffinerie), Boutique (accélérateurs temporaires payés en crédits). Les pastilles comptent les achats possibles et les nouvelles cartes.
 
 À côté de la boucle :
 
 - **Stimuler** : touchez un ver qui creuse ou un escargot en route pour l'accélérer quelques secondes.
 - **Objectifs** : une suite d'objectifs guide la progression ; chacun rapporte une prime à récupérer d'un toucher.
 - **Découvertes** : chaque nouveau minerai est annoncé et rejoint la collection du labo.
+- **Boutique** : Engrais bioactif (organismes deux fois plus rapides) et Catalyseur plasma (raffinage 2,5 fois plus rapide), 2 min chacun, cumulables.
 - **Jour et nuit** : un cycle de 7 minutes ; la nuit, le labo et la raffinerie s'illuminent et les lucioles sortent.
 - **Hors ligne** : une fois les vers et la vente autonomes, l'exploitation continue de produire (40 % du rythme, 2 h maximum).
 
@@ -45,7 +52,8 @@ python3 -m http.server 8000
 | `src/worm.js`, `src/snail.js` | Rendu procédural des organismes |
 | `src/buildings.js` | Labo (dôme et complexe souterrain) et raffinerie |
 | `src/sprites.js` | Sprites mis en cache (minerais, halos, fumée, nuages, pièces) |
-| `src/lab.js` | Interface du labo |
+| `src/lab.js` | Intérieur du labo : organismes, améliorations, cartes, boutique |
+| `src/hud.js` | Compteurs, mission, navigation, statistiques, missions, réglages, notifications |
 | `src/main.js` | Démarrage, caméra verticale, zoom d'entrée dans le labo, HUD, boucle |
 
 ## Performances

@@ -5,7 +5,7 @@ export const N = 16, SP = 3.7, WR = 3.7;
 const LD = [-0.3, -0.954]; // direction de la lumière (du haut, légèrement à gauche)
 
 // Q : N points [x, y], de la tête vers la queue.
-export function drawWorm(c, Q, ph, T, dark = 0, wr = WR) {
+export function drawWorm(c, Q, ph, T, dark = 0, wr = WR, rim = 0) {
   const n = Q.length, RR = [], NX = [], NY = [];
   for (let i = 0; i < n; i++) {
     const f = i / (n - 1);
@@ -52,6 +52,13 @@ export function drawWorm(c, Q, ph, T, dark = 0, wr = WR) {
   c.fillStyle = grad(c, Q[0][0], Q[0][1], 0, Q[0][0], Q[0][1], wr * 1.8, [[0, 'rgba(90,20,34,.55)'], [1, 'rgba(90,20,34,0)']]);
   c.fillRect(Q[0][0] - wr * 2, Q[0][1] - wr * 2, wr * 4, wr * 4);
   if (dark > 0) { c.fillStyle = `rgba(12,6,3,${dark})`; c.fill(body); }
+  // Lumière de contre-jour bioluminescente (galeries) sur le flanc à l'ombre, et petits points lumineux du clitellum.
+  if (rim > 0) {
+    off(-0.92); c.strokeStyle = `rgba(110,230,255,${0.55 * rim})`; c.lineWidth = wr * 0.42; c.stroke();
+    c.globalCompositeOperation = 'lighter';
+    for (let i = c0; i <= c1; i++) { const a = rim * (0.35 + 0.35 * Math.sin(T * 3 + i)); c.fillStyle = `rgba(140,240,255,${a})`; c.beginPath(); c.arc(Q[i][0] + NX[i] * RR[i] * 0.3, Q[i][1] + NY[i] * RR[i] * 0.3, wr * 0.16, 0, Math.PI * 2); c.fill(); }
+    c.globalCompositeOperation = 'source-over';
+  }
   c.restore();
   c.strokeStyle = 'rgba(46,12,20,.55)'; c.lineWidth = wr * 0.15; c.stroke(body);
 }

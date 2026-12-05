@@ -105,7 +105,7 @@ export function blitCoin(c, x, y, r, dpr) {
     const S = 28, cv = makeCanvas(S * dpr, S * dpr), g = cv.getContext('2d'); g.scale(dpr, dpr);
     g.fillStyle = grad(g, 10, 9, 0, 14, 14, 13, [[0, '#fff6c8'], [0.45, '#f4c24a'], [1, '#9c6512']]); g.beginPath(); g.arc(14, 14, 12.5, 0, TAU); g.fill();
     g.strokeStyle = 'rgba(120,70,8,.7)'; g.lineWidth = 1; g.beginPath(); g.arc(14, 14, 9.5, 0, TAU); g.stroke();
-    g.fillStyle = 'rgba(120,70,8,.8)'; g.font = '700 13px Fredoka,ui-rounded,sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('€', 14, 14.8);
+    g.fillStyle = 'rgba(120,70,8,.8)'; g.font = '700 13px "Exo 2",ui-sans-serif,sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('€', 14, 14.8);
     g.fillStyle = 'rgba(255,255,255,.75)'; g.beginPath(); g.ellipse(9.5, 8.5, 4, 1.8, -0.6, 0, TAU); g.fill();
     coinCv.cv = cv;
   }

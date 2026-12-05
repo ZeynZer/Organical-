@@ -13,7 +13,8 @@ export const G = {
   st: { trips: 0, sales: 0, maxDepth: 0, earned: 0, boosts: 0 }, disc: new Set(), log: [],
   worms: [], snails: [], piles: HOLES.map(() => []), res: HOLES.map(() => 0),
   forge: { queue: [], cur: null, prog: 0, stock: [], autoT: 0, smoke: 0, pend: 0 },
-  parts: [], fly: [], pops: [], coins: [], slime: [], puffs: [], taps: [],
+  parts: [], fly: [], pops: [], coins: [], slime: [], puffs: [], taps: [], rings: [],
+  buf: { bio: 0, cat: 0 }, shopN: { bio: 0, cat: 0 }, rec: [], cardsSeen: 0,
   emit: () => {},
 };
 
@@ -62,7 +63,7 @@ function goUp(w) {
 }
 function updWorm(w, dt) {
   const st = WORM(G.wormLvl); w.blk = false;
-  const bf = w.boost > 0 ? BOOST.worm : 1; if (w.boost > 0) w.boost -= dt;
+  const bf = (w.boost > 0 ? BOOST.worm : 1) * (G.buf.bio > 0 ? SHOP.bio.k : 1); if (w.boost > 0) w.boost -= dt;
   if (w.st === 'rest') { w.ph += dt * 1.1; if (st.auto && (w.wait -= dt) <= 0) startTrip(w); return; }
   if (w.st === 'down') {
     if (w.s < w.pe - 0.01) { const v = st.run * bf * dt; w.s = Math.min(w.pe, w.s + v); w.ph += v * 0.32; return; }
@@ -92,6 +93,7 @@ function updWorm(w, dt) {
     if (tg && Math.hypot(tg.x - nx, tg.y - ny) < tg.r + 3.5) {
       tg.tk = 1; tg.rv = 1; w.carry = tg; carve(tg.x, tg.y, tg.r + 1.2);
       for (let i = 0; i < 12; i++) { const a = rnd() * TAU, v = 10 + rnd() * 24; G.parts.push({ x: tg.x, y: tg.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, l: 0.6, ml: 0.6, col: lite(tg.o.c, 0.5), s: 0.7 + rnd() * 0.7, g: 0, sp: 1 }); }
+      G.rings.push({ x: tg.x, y: tg.y, t0: G.T, d: 0.7, r: 18, col: lite(tg.o.c, 0.35) });
       if (!G.disc.has(tg.o.k)) { G.disc.add(tg.o.k); G.emit('discover', tg.o); } else G.emit('find', tg.o);
       goUp(w);
     }
@@ -109,7 +111,7 @@ function updWorm(w, dt) {
     if (pile.length + w.inf >= PILE_MAX) { w.blk = true; return; }
     const it = { o: w.carry.o, v: w.carry.v }, [px, py] = pilePos(w.i, pile.length + w.inf);
     w.inf++; w.carry = null; w.trips++; G.st.trips++;
-    G.fly.push({ x0: w.hx + 1, y0: surfAt(w.hx) - 1, x1: px, y1: py, t0: G.T, d: 0.42, it, kind: 'raw', r: 3.4, h: 12, cb: () => { w.inf--; pile.push(it); dust(px, py + 3, 4); G.emit('drop'); } });
+    G.fly.push({ x0: w.hx + 1, y0: surfAt(w.hx) - 1, x1: px, y1: py, t0: G.T, d: 0.42, it, kind: 'raw', r: 3.4, h: 12, cb: () => { w.inf--; pile.push(it); dust(px, py + 3, 4); G.rec.push(G.T); G.rings.push({ x: px, y: py, t0: G.T, d: 0.5, r: 9, col: lite(it.o.c, 0.4) }); G.emit('drop'); } });
     w.st = 'rest'; w.wait = 0.8;
   }
 }
@@ -118,7 +120,7 @@ function dust(x, y, n) { for (let i = 0; i < n; i++) G.parts.push({ x: x + (rnd(
 /* ---------- Escargots ---------- */
 export function addSnail() { const i = G.snails.length, home = HOPPER_X - 30 - i * 28; G.snails.push({ i, x: home + 30, home, dir: -1, st: 'idle', hole: -1, res: 0, load: [], t: 0, ph: rnd() * 6, lt: 0, boost: 0 }); }
 function updSnail(s, dt) {
-  const st = SNAIL(G.snailLvl), bf = s.boost > 0 ? BOOST.snail : 1; if (s.boost > 0) s.boost -= dt;
+  const st = SNAIL(G.snailLvl), bf = (s.boost > 0 ? BOOST.snail : 1) * (G.buf.bio > 0 ? SHOP.bio.k : 1); if (s.boost > 0) s.boost -= dt;
   const move = (tx) => {
     const d = tx - s.x; if (Math.abs(d) < 0.4) { s.x = tx; return true; }
     s.dir = Math.sign(d); const v = st.spd * bf * dt; s.x += clamp(d, -v, v); s.ph += v * 0.55;
@@ -139,7 +141,7 @@ function updSnail(s, dt) {
       const p = G.piles[s.hole];
       if (s.res > 0 && p.length) {
         const k = p.length - 1, it = p.pop(), [px, py] = pilePos(s.hole, k); s.res--; G.res[s.hole]--;
-        G.fly.push({ x0: px, y0: py, x1: s.x + 3, y1: surfAt(s.x) - 24, t0: G.T, d: 0.38, it, kind: 'raw', r: 3.1, h: 10, cb: () => { s.load.push(it); G.emit('load'); } });
+        G.fly.push({ x0: px, y0: py, x1: s.x + 3, y1: surfAt(s.x) - 24, t0: G.T, d: 0.38, it, kind: 'raw', r: 3.1, h: 10, cb: () => { s.load.push(it); G.rings.push({ x: s.x + 3, y: surfAt(s.x) - 24, t0: G.T, d: 0.4, r: 7, col: [150, 235, 255] }); G.emit('load'); } });
         s.t = 0.42 / bf;
       } else { G.res[s.hole] -= s.res; s.res = 0; s.st = 'back'; }
     }
@@ -158,7 +160,7 @@ function updForge(dt) {
   const f = G.forge, fs = FORGE(G.forgeLvl);
   if (!f.cur && f.queue.length) { f.cur = f.queue.shift(); f.prog = 0; }
   if (f.cur) {
-    f.prog += dt / fs.t;
+    f.prog += (dt / fs.t) * (G.buf.cat > 0 ? SHOP.cat.k : 1);
     if (f.prog >= 1) {
       const it = f.cur, k = f.stock.length + (f.out || 0); f.cur = null; f.out = (f.out || 0) + 1;
       G.fly.push({ x0: FX + 4, y0: surfAt(FX) - 50, x1: FX + 21 + (k % 5) * 4.2, y1: surfAt(FX) - 18.4 - Math.floor(k / 5) * 3, t0: G.T, d: 0.4, it, kind: 'ref', r: 2.2, h: 8, cb: () => { f.out--; f.stock.push(it); } });
@@ -176,10 +178,25 @@ export function sell() {
   const v = stockValue(); G.money += v; G.st.earned += v; G.st.sales++; G.log.push({ t: G.T, v });
   const n = Math.min(14, 3 + f.stock.length);
   for (let i = 0; i < n; i++) G.coins.push({ x: FX + 29 + (rnd() - 0.5) * 12, y: surfAt(FX) - 20, t0: G.T + i * 0.045, d: 0.75 + rnd() * 0.2, sx: (rnd() - 0.5) * 80, sy: -40 - rnd() * 50 });
-  G.pops.push({ x: FX + 6, y: surfAt(FX) - 112, txt: '+' + fmtShort(v), t0: G.T, big: 1 });
+  G.pops.push({ x: FX + 6, y: surfAt(FX) - 112, txt: '+' + fmtShort(v), t0: G.T, big: 1, col: '#ffd772' });
   G.emit('sell', f.stock.length); f.stock = []; return v;
 }
 export function rate() { const t0 = G.T - 60; while (G.log.length && G.log[0].t < t0 - 60) G.log.shift(); let s = 0; for (const e of G.log) if (e.t >= t0) s += e.v; return s; }
+// Minerais remontés à la surface sur la dernière minute.
+export function recRate() { while (G.rec.length && G.rec[0] < G.T - 60) G.rec.shift(); return G.rec.length; }
+
+/* ---------- Boutique : effets temporaires payés en euros ---------- */
+export const SHOP = {
+  bio: { k: 2, t: 120, n: 'Engrais bioactif', d: 'Tous les organismes travaillent deux fois plus vite.' },
+  cat: { k: 2.5, t: 120, n: 'Catalyseur plasma', d: 'La raffinerie traite le brut 2,5 fois plus vite.' },
+};
+// Prix : environ une minute et demie de revenus, jamais moins qu'un plancher qui monte un peu à chaque achat.
+export function shopPrice(id) { const base = id === 'bio' ? 25 : 35; return Math.max(Math.round(base * Math.pow(1.35, G.shopN[id])), Math.round(rate() * 1.5)); }
+export function buyShop(id) {
+  const p = shopPrice(id); if (G.money < p) return false;
+  G.money -= p; G.shopN[id]++; G.buf[id] = Math.min(G.buf[id] + SHOP[id].t, SHOP[id].t * 3);
+  G.emit('shop', id); save(); return true;
+}
 let fmtShort = (v) => v + ' €';
 export function setFmt(f) { fmtShort = f; }
 
@@ -211,6 +228,9 @@ export function buy(kind) {
 /* ---------- Boucle ---------- */
 export function update(dt) {
   G.T += dt;
+  if (G.buf.bio > 0) G.buf.bio = Math.max(0, G.buf.bio - dt);
+  if (G.buf.cat > 0) G.buf.cat = Math.max(0, G.buf.cat - dt);
+  for (let i = G.rings.length - 1; i >= 0; i--) if (G.T - G.rings[i].t0 > G.rings[i].d) G.rings.splice(i, 1);
   for (const w of G.worms) updWorm(w, dt);
   for (const s of G.snails) updSnail(s, dt);
   updForge(dt);
@@ -231,7 +251,7 @@ export function save() {
   try {
     const f = G.forge;
     localStorage.setItem(KEY, JSON.stringify({
-      at: Date.now(), r: rate(), m: G.money, wl: G.wormLvl, sl: G.snailLvl, fl: G.forgeLvl, ls: G.labSeen, g: G.goal, st: G.st, d: [...G.disc], sn: G.snails.length,
+      at: Date.now(), r: rate(), m: G.money, wl: G.wormLvl, sl: G.snailLvl, fl: G.forgeLvl, ls: G.labSeen, g: G.goal, st: G.st, cs: G.cardsSeen, sh: G.shopN, bf: G.buf, d: [...G.disc], sn: G.snails.length,
       w: G.worms.map((w) => ({ n: w.trips, t: w.tun.map((p) => { const a = []; for (let k = 0; k < p.x.length; k++) a.push(Math.round(p.x[k] * 10) / 10, Math.round(p.y[k] * 10) / 10); return a; }) })),
       pl: G.piles.map((p) => p.map(oi)), fq: [...(f.cur ? [f.cur] : []), ...f.queue].map(oi), fs: f.stock.map(oi),
       sload: G.snails.map((s) => s.load.map(oi)),
@@ -246,6 +266,7 @@ export function load() {
   if (!d) { addWorm(); addSnail(); return 0; }
   G.money = d.m || 0; G.wormLvl = d.wl || 1; G.snailLvl = d.sl || 1; G.forgeLvl = d.fl || 1; G.labSeen = !!d.ls; G.goal = d.g || 0;
   Object.assign(G.st, d.st || {}); (d.d || []).forEach((k) => G.disc.add(k));
+  G.cardsSeen = d.cs ?? G.disc.size; Object.assign(G.shopN, d.sh || {}); Object.assign(G.buf, d.bf || {});
   (d.tk || []).forEach((i) => { const o = world.ores[i]; if (o) { o.tk = 1; o.rv = 1; } });
   (d.rv || []).forEach((i) => { const o = world.ores[i]; if (o) o.rv = 1; });
   const ws = d.w && d.w.length ? d.w : [{ n: 0, t: [] }];
