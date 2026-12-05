@@ -28,6 +28,12 @@ function prism(c, bx, by, ang, len, wd, col, a = 0.95) {
 
 // Minerai brut : une roche avec le métal en inclusions, ou des cristaux qui en sortent.
 export function drawRaw(c, x, y, r, o, sd) {
+  if (o.k === 'humus') { // motte de terre sombre et grumeleuse
+    blob(c, x, y, r, 9, sd, 0.32, true); c.fillStyle = grad(c, x - r * 0.3, y - r * 0.4, 0, x, y, r * 1.2, [[0, '#7a5a40'], [0.6, '#4a3424'], [1, '#2a1c12']]); c.fill();
+    c.fillStyle = 'rgba(160,190,90,.8)'; c.fillRect(x - r * 0.2, y - r * 0.95, r * 0.12, r * 0.45);
+    for (let k = 0; k < 5; k++) { c.fillStyle = 'rgba(20,12,6,.6)'; c.beginPath(); c.arc(x + (hash(k, sd | 0) - 0.5) * r * 1.2, y + (hash(k + 3, sd | 0) - 0.5) * r * 1.1, r * 0.12, 0, TAU); c.fill(); }
+    return;
+  }
   blob(c, x, y, r, 9, sd, 0.2, true);
   c.fillStyle = grad(c, x - r * 0.35, y - r * 0.4, 0, x, y, r * 1.25, [[0, '#aaa196'], [0.55, '#6c635a'], [1, '#36302a']]); c.fill();
   c.save(); c.clip();
@@ -48,6 +54,12 @@ export function drawRaw(c, x, y, r, o, sd) {
 
 // Minerai raffiné : lingot pour les métaux, taille brillant pour les gemmes.
 export function drawRefined(c, x, y, r, o) {
+  if (o.k === 'humus') { // terreau tamisé en galette
+    c.fillStyle = 'rgba(0,0,0,.3)'; c.beginPath(); c.ellipse(x, y + r * 0.45, r * 0.95, r * 0.18, 0, 0, TAU); c.fill();
+    c.fillStyle = lin(c, 0, y - r * 0.4, 0, y + r * 0.4, [[0, '#8a6646'], [1, '#3e2a1a']]); c.beginPath(); c.ellipse(x, y, r * 0.9, r * 0.45, 0, 0, TAU); c.fill();
+    c.fillStyle = 'rgba(150,200,90,.9)'; c.beginPath(); c.ellipse(x + r * 0.1, y - r * 0.4, r * 0.28, r * 0.1, -0.5, 0, TAU); c.fill();
+    return;
+  }
   if (o.m) {
     const s = r;
     c.fillStyle = 'rgba(0,0,0,.3)'; c.beginPath(); c.ellipse(x, y + s * 0.5, s * 1.05, s * 0.16, 0, 0, TAU); c.fill();

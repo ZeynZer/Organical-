@@ -4,10 +4,12 @@ Tycoon minier mobile : des organismes creusent, transportent et font prospérer 
 
 ## La boucle
 
-1. **Ver de terre** : touchez-le pour qu'il creuse. Il descend, flaire les minerais, en remonte un et le pose en surface. Au niveau 5, il creuse tout seul.
+1. **Ver de terre** : touchez-le pour qu'il creuse. Il descend, flaire les minerais, en remonte un et le pose en surface. S'il ne trouve rien, il rapporte au moins de l'humus (1 €), et de nouveaux filons se reforment peu à peu à portée des vers : la partie ne peut jamais se bloquer. Au niveau 5 (somme de ses améliorations), il creuse tout seul. Jusqu'à 10 vers, chacun dans son terrier.
 2. **Escargot** : il ramasse les tas de brut devant les terriers et les apporte au convoyeur de la raffinerie.
 3. **Raffinerie** : sa chambre à plasma transforme le brut en lingots ou en gemmes taillées. Touchez-la pour vendre. Au niveau 5, elle vend toute seule.
 4. **Labo** : touchez le dôme, ou un onglet de la navigation, pour y entrer par un zoom de caméra. Toutes les évolutions s'y font.
+5. **Fiches d'organismes** : chaque organisme a sa fiche, avec un terrarium animé et ses caractéristiques à améliorer une par une (ver : Creusage, Profondeur, Endurance, Flair ; escargot : Vitesse, Charge ; larve : Mandibules, Profondeur, Charge).
+6. **Labo génétique** : maintenez le bouton pour fusionner l'ADN de deux vers et créer une larve de hanneton (2 maximum). La larve creuse plus profond, ramène plusieurs minerais par sortie et les livre elle-même au labo. Fourmis et taupe sont annoncées.
 
 ## Interface
 
@@ -17,7 +19,7 @@ Tycoon minier mobile : des organismes creusent, transportent et font prospérer 
 
 À côté de la boucle :
 
-- **Tutoriel** : à la première partie, un projecteur montre tour à tour le labo, le ver, l'escargot, la raffinerie, la mission et l'évolution, et attend chaque action. Il peut être passé.
+- **Tutoriel** : à la première partie, un projecteur montre tour à tour le labo, le ver, l'escargot, la raffinerie, la mission, la fiche du ver et ses caractéristiques, et attend chaque action. Il peut être passé.
 - **Loupe** : restez appuyé sur une zone pour zoomer dessus. Le zoom reste après le relâchement : on s'y déplace en glissant, on y touche normalement, et un nouvel appui long dézoome.
 - **Stimuler** : touchez un ver qui creuse ou un escargot en route pour l'accélérer quelques secondes.
 - **Objectifs** : une suite d'objectifs guide la progression ; chacun rapporte une prime à récupérer d'un toucher.
@@ -46,7 +48,7 @@ En ligne (GitHub Pages) : https://zeynzer.github.io/Organical-/
 
 Ajoutez `?admin` à l'adresse (par exemple https://zeynzer.github.io/Organical-/?admin). Un badge ADMIN et un bouton clé apparaissent en haut. Le mode admin joue sur une **sauvegarde séparée** : la vraie partie n'est jamais modifiée. Il permet de :
 
-- tout acquérir d'un coup (niveau 12 partout, donc vers et vente autonomes ; 3 vers ; 3 escargots ; tous les minerais ; 1 M €) ;
+- tout acquérir d'un coup (caractéristiques au niveau 12, donc vers et vente autonomes ; 10 vers ; 6 escargots ; 2 larves ; tous les minerais ; 1 M €) ;
 - ajouter des crédits, valider la mission en cours ;
 - accélérer le temps (×1, ×2, ×5, ×10) ;
 - rejouer le tutoriel ou repartir de zéro.
@@ -62,10 +64,10 @@ Ajoutez `?admin` à l'adresse (par exemple https://zeynzer.github.io/Organical-/
 | `src/sky.js` | Ciel en shader WebGL (soleil, nuages, étoiles, lune) |
 | `src/audio.js` | Sons synthétisés (Web Audio) |
 | `src/render.js` | Rendu de la scène (paysage, sous-sol, lumières du jour et de la nuit) |
-| `src/worm.js`, `src/snail.js` | Rendu procédural des organismes |
+| `src/worm.js`, `src/snail.js` | Rendu procédural des organismes (ver, larve, escargot) |
 | `src/buildings.js` | Labo (dôme et complexe souterrain) et raffinerie |
 | `src/sprites.js` | Sprites mis en cache (minerais, halos, fumée, nuages, pièces) |
-| `src/lab.js` | Intérieur du labo : organismes, améliorations, cartes, boutique |
+| `src/lab.js` | Intérieur du labo : organismes, fiches animées, labo génétique (fusion), améliorations, cartes, boutique |
 | `src/tuto.js` | Tutoriel guidé (projecteur, bulles, suivi caméra) |
 | `src/hud.js` | Compteurs, mission, navigation, statistiques, missions, réglages, notifications |
 | `src/main.js` | Démarrage, caméra verticale, zoom d'entrée dans le labo, loupe, mode admin, boucle |

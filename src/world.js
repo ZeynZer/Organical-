@@ -37,13 +37,13 @@ function compose(x0, y0, w, h, force) {
 }
 const R0 = seeded(7), R1 = seeded(19); // R1 : décor seul, pour ne pas déplacer les minerais des sauvegardes
 
-function pickOre(d, r) {
+export function pickOre(d, r) {
   let tot = 0;
   const ws = ORES.map((o) => { if (d < o.d) return 0; let w = o.w * Math.min(3, 1 + (d - o.d) / 260); if (o.v < 10) w *= Math.max(0.15, 1 - d / 800); tot += w; return w; });
   let q = r * tot; for (let i = 0; i < ws.length; i++) { q -= ws[i]; if (q <= 0) return ORES[i]; }
   return ORES[0];
 }
-function addOre(x, y, o, r) {
+export function addOre(x, y, o, r) {
   const id = world.ores.length;
   world.ores.push({ x, y, o, r, v: (R0() * 4) | 0, sd: R0() * 100, tk: 0, rv: 0, rt: -9, cl: -1 });
   const b = Math.floor((y - SURF) / 20); (world.bands[b] = world.bands[b] || []).push(id);

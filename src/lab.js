@@ -1,95 +1,324 @@
-// Le laboratoire : évolutions, installations, collection des minerais et boutique.
+// Le laboratoire : organismes (liste, fiches détaillées, labo génétique), installations, collection et boutique.
 // Il s'ouvre entre les compteurs du haut et la navigation ; chaque onglet de la navigation y mène.
-import { G, price, buy, SHOP, shopPrice, buyShop } from './game.js';
+import { G, price, buy, SHOP, shopPrice, buyShop, traitPrice, buyTrait, traitVals, fusionState, doFusion, wormSt, snailSt, larvaSt } from './game.js';
 import { sfx } from './audio.js';
-import { WORM, SNAIL, FORGE, AUTO_LVL, HOLES, ORES } from './config.js';
-import { fmt, fm, TAU, lin, rrect, rgba, hash } from './util.js';
-import { drawWorm, N } from './worm.js';
+import { FORGE, AUTO_LVL, HOLES, ORES, TRAITS, FUSIONS, MAX_SNAILS, MAX_LARVAE } from './config.js';
+import { fmt, fm, TAU, lin, rrect, rgba, hash, clamp, ease, easeBack } from './util.js';
+import { drawWorm, drawLarva, N } from './worm.js';
 import { drawSnail } from './snail.js';
 import { drawRefinery } from './buildings.js';
 import { getK, drawRefined } from './sprites.js';
 
 const $ = (s, r = document) => r.querySelector(s);
+const vib = (p) => { try { if (localStorage.getItem('zl-vib') !== '0' && navigator.vibrate) navigator.vibrate(p); } catch (e) { /* non pris en charge */ } };
 const ORG = [
   { id: 'worm', tab: 'org', name: 'Ver de terre', lat: 'Lumbricus terrestris', col: [110, 230, 255], role: 'Creuse et remonte le brut' },
   { id: 'snail', tab: 'org', name: 'Escargot', lat: 'Cornu aspersum', col: [130, 200, 255], role: 'Transporte le brut jusqu\'à la raffinerie' },
-  { id: 'larve', tab: 'org', name: 'Larve de hanneton', lat: 'Melolontha melolontha', col: [200, 220, 150], locked: 'Porteuse lourde, creuse lentement. Recherche à venir.' },
-  { id: 'fourmi', tab: 'org', name: 'Fourmis', lat: 'Lasius niger', col: [230, 170, 120], locked: 'Colonie de transport en file continue. Recherche à venir.' },
-  { id: 'taupe', tab: 'org', name: 'Taupe', lat: 'Talpa europaea', col: [190, 180, 230], locked: 'Creuse large et profond, flaire les filons. Recherche à venir.' },
+  { id: 'larve', tab: 'org', name: 'Larve de hanneton', lat: 'Melolontha melolontha', col: [190, 240, 150], role: 'Creuse profond et ramène plusieurs minerais', fusion: 'larve' },
+  { id: 'fourmi', tab: 'org', name: 'Fourmis', lat: 'Lasius niger', col: [230, 170, 120], locked: 'Fusion Larve + Escargot. Séquençage en cours.' },
+  { id: 'taupe', tab: 'org', name: 'Taupe', lat: 'Talpa europaea', col: [190, 180, 230], locked: 'Fusion Ver + Larve. Séquençage en cours.' },
   { id: 'forge', tab: 'ins', name: 'Raffinerie', lat: 'Chambre à plasma, convoyeur et plateau', col: [90, 210, 255], role: 'Transforme le brut en lingots et gemmes' },
 ];
 const HEAD = {
-  org: ['Organismes', 'i-org', 'Faites évoluer vos organismes et agrandissez la colonie.'],
+  org: ['Organismes', 'i-org', 'Ouvrez une fiche pour améliorer chaque caractéristique.'],
   ins: ['Améliorations', 'i-up', 'Perfectionnez vos installations.'],
   col: ['Cartes', 'i-cards', 'Les minerais découverts dans les profondeurs.'],
   shop: ['Boutique', 'i-shop', 'Des accélérateurs temporaires, payés en crédits.'],
 };
 const SHOPI = { bio: 'i-leaf', cat: 'i-bolt' };
+const n1 = (v) => v.toFixed(1).replace('.', ',');
+// Affichage des valeurs de caractéristiques.
+const FMT = {
+  worm: { dig: (v) => `${Math.round(v)} cm/s`, dep: fm, len: fm, sense: (v) => `${Math.round(v)} cm` },
+  snail: { spd: (v) => `${n1(v)} cm/s`, cap: (v) => `${v} brut` },
+  larve: { dig: (v) => `${Math.round(v)} cm/s`, dep: fm, cap: (v) => `${v} minerais` },
+};
+const owns = (id) => id === 'worm' || id === 'snail' || (id === 'larve' && G.larvae.length > 0);
 
-function data(id) {
-  if (id === 'worm') {
-    const L = G.wormLvl, a = WORM(L), b = WORM(L + 1);
-    return { L, rows: [['Creusage', `${Math.round(a.dig)} cm/s`, `${Math.round(b.dig)} cm/s`], ['Profondeur', fm(a.dep), fm(b.dep)], ['Galerie', fm(a.len), fm(b.len)], ['Flair', `${Math.round(a.sense)} cm`, `${Math.round(b.sense)} cm`]],
-      ms: a.auto ? 'Autonome : creuse sans qu\'on le lui demande' : `Autonome au niveau ${AUTO_LVL}`, evo: 'worm', pop: 'wormPop', popN: `${G.worms.length} / ${HOLES.length}` };
-  }
-  if (id === 'snail') {
-    const L = G.snailLvl, a = SNAIL(L), b = SNAIL(L + 1);
-    return { L, rows: [['Vitesse', `${a.spd.toFixed(1).replace('.', ',')} cm/s`, `${b.spd.toFixed(1).replace('.', ',')} cm/s`], ['Charge', `${a.cap} brut`, `${b.cap} brut`]], ms: 'Ramasse le brut tout seul', evo: 'snail', pop: 'snailPop', popN: `${G.snails.length} / 3` };
-  }
-  const L = G.forgeLvl, a = FORGE(L), b = FORGE(L + 1);
-  return { L, rows: [['Raffinage', `${a.t.toFixed(1).replace('.', ',')} s / pièce`, `${b.t.toFixed(1).replace('.', ',')} s`], ['Vente', a.auto ? 'Automatique' : 'À la main', b.auto ? 'Automatique' : 'À la main']], ms: a.auto ? 'Vend toute seule dès qu\'un lot est prêt' : `Vente automatique au niveau ${AUTO_LVL}`, evo: 'forge' };
-}
 // Nombre d'achats possibles par onglet, pour les pastilles de la navigation.
 export function badges() {
-  const can = (k) => { const p = price(k); return p != null && G.money >= p ? 1 : 0; };
-  return { org: can('worm') + can('wormPop') + can('snail') + can('snailPop'), ins: can('forge'), col: Math.max(0, G.disc.size - G.cardsSeen), shop: 0 };
+  const can = (p) => (p != null && G.money >= p ? 1 : 0);
+  let org = can(price('wormPop')) + can(price('snailPop'));
+  for (const sp of ['worm', 'snail', 'larve']) if (owns(sp)) for (const t of TRAITS[sp]) org += can(traitPrice(sp, t.k));
+  const fs = fusionState('larve'); if (fs && fs.ok) org++;
+  return { org, ins: can(price('forge')), col: Math.max(0, G.disc.size - G.cardsSeen), shop: 0 };
 }
 
-let el, list, open = false, tab = 'org', cards = [], dpr = 1, flash = {}, ores = [], shops = [];
+let el, list, open = false, tab = 'org', view = 'list', cur = 'worm', cards = [], dpr = 1, flash = {}, ores = [], shops = [];
 export const isOpen = () => open;
 export const curTab = () => tab;
+export const curView = () => view;
 const sec = {};
+let FI = null, FU = null; // fiche, fusion
 
 export function initLab(onClose) {
   el = $('#lab'); list = $('#labList');
-  list.innerHTML = ORG.map((o) => `
+  const card = (o) => `
     <article class="card${o.locked ? ' locked' : ''}" data-id="${o.id}" data-tab="${o.tab}">
       <div class="tank"><canvas></canvas></div>
       <div class="ci">
-        <div class="ch"><div><h3>${o.name}</h3><p class="lat">${o.lat}</p></div>${o.locked ? '<span class="lvl lk">Verrouillé</span>' : '<span class="lvl"></span>'}</div>
+        <div class="ch"><div><h3>${o.name}</h3><p class="lat">${o.lat}</p></div><span class="lvl${o.locked ? ' lk' : ''}">${o.locked ? 'Verrouillé' : ''}</span></div>
         <p class="role">${o.locked || o.role}</p>
-        ${o.locked ? '' : `<div class="chips"></div><div class="ms"><div class="dots">${'<i></i>'.repeat(AUTO_LVL)}</div><span></span></div>
-        <div class="acts"><button class="evo" type="button"></button>${o.id === 'forge' ? '' : '<button class="pop" type="button"></button>'}</div>`}
+        ${o.locked ? '' : o.id === 'forge'
+    ? `<div class="chips"></div><div class="ms"><div class="dots">${'<i></i>'.repeat(AUTO_LVL)}</div><span></span></div><div class="acts"><button class="evo" type="button"></button></div>`
+    : '<div class="chips"></div><div class="ms"><span class="pn"></span></div><div class="acts"><button class="evo fiche" type="button"></button></div>'}
       </div>
-    </article>`).join('') +
+    </article>`;
+  list.innerHTML =
+    `<section class="sec orgL" data-tab="org">
+      <button class="gene" type="button"><span class="gx"><svg class="i"><use href="#i-dna"/></svg></span><span><b>Labo génétique</b><small>Fusionnez l'ADN de deux organismes pour créer une nouvelle espèce.</small></span><svg class="i nx"><use href="#i-next"/></svg></button>
+      ${ORG.filter((o) => o.tab === 'org').map(card).join('')}
+    </section>
+    <section class="sec view" data-tab="fiche">
+      <button class="back" type="button"><svg class="i"><use href="#i-next"/></svg>Organismes</button>
+      <div class="terra"><canvas></canvas><span class="tlv"></span></div>
+      <div class="fh"><div><h3></h3><p class="lat"></p></div><span class="pc"></span></div>
+      <div class="auto"></div>
+      <div class="traits"></div>
+      <div class="acts popA"><button class="pop" type="button"></button></div>
+    </section>
+    <section class="sec view" data-tab="fusion">
+      <button class="back" type="button"><svg class="i"><use href="#i-next"/></svg>Organismes</button>
+      <div class="fus"><canvas></canvas><div class="res" hidden><small>Nouvelle espèce</small><b></b><p></p><button class="cta" type="button">Libérer dans la colonie</button></div></div>
+      <div class="recipes">${FUSIONS.map((f) => `<button type="button" class="rcp" data-id="${f.id}"><span>${f.a === 'worm' ? 'Ver' : f.a === 'larve' ? 'Larve' : 'Escargot'} + ${f.b === 'worm' ? 'Ver' : f.b === 'larve' ? 'Larve' : 'Escargot'}</span><b>${f.n}</b></button>`).join('')}</div>
+      <p class="fi"></p>
+      <button class="hold" type="button"><i></i><span>Maintenir pour fusionner</span></button>
+    </section>` +
+    ORG.filter((o) => o.tab === 'ins').map(card).join('') +
     `<section class="sec" data-tab="col"><p class="ch2"><b id="colN"></b> minerais découverts. Plus on creuse profond, plus ils sont rares et précieux.</p><div class="og">${ORES.map((o) => `<div class="oc" data-k="${o.k}"><canvas></canvas><b></b><span></span></div>`).join('')}</div></section>` +
     `<section class="sec shopL" data-tab="shop">${Object.entries(SHOP).map(([id, s]) => `<article class="shop" data-id="${id}"><span class="si"><svg class="i"><use href="#${SHOPI[id]}"/></svg></span><div><h3>${s.n}</h3><p>${s.d} Durée : ${s.t / 60} min, cumulable.</p><div class="tm"></div><div class="acts"><button class="evo" type="button"></button></div></div></article>`).join('')}</section>`;
   cards = [...list.querySelectorAll('.card')].map((n) => ({ n, o: ORG.find((o) => o.id === n.dataset.id), cv: n.querySelector('canvas') }));
   list.querySelectorAll('.sec').forEach((n) => (sec[n.dataset.tab] = n));
   ores = [...list.querySelectorAll('.oc')].map((n, i) => ({ n, o: ORES[i], cv: n.querySelector('canvas') }));
   shops = [...list.querySelectorAll('.shop')].map((n) => ({ n, id: n.dataset.id }));
+  // Cartes d'organismes : la carte entière ouvre la fiche (ou le labo génétique pour une espèce à créer).
   for (const c of cards) {
     if (c.o.locked) continue;
-    const d = data(c.o.id);
-    c.n.querySelector('.evo').addEventListener('click', () => { if (!buy(d.evo)) { sfx.nope(); return; } flash[c.o.id] = performance.now(); c.n.classList.remove('up'); void c.n.offsetWidth; c.n.classList.add('up'); refresh(); });
-    const pb = c.n.querySelector('.pop'); if (pb) pb.addEventListener('click', () => { if (buy(d.pop)) { flash[c.o.id] = performance.now(); refresh(); } else sfx.nope(); });
+    if (c.o.id === 'forge') {
+      c.n.querySelector('.evo').addEventListener('click', () => { if (!buy('forge')) { sfx.nope(); return; } flash.forge = performance.now(); c.n.classList.remove('up'); void c.n.offsetWidth; c.n.classList.add('up'); refresh(); });
+      continue;
+    }
+    c.n.addEventListener('click', () => { sfx.tap(); if (owns(c.o.id)) openFiche(c.o.id); else openFusion(c.o.fusion); });
   }
+  $('.gene', list).addEventListener('click', () => { sfx.tap(); openFusion('larve'); });
+  list.querySelectorAll('.back').forEach((b) => b.addEventListener('click', () => { sfx.tap(); showView('list'); }));
   for (const s of shops) s.n.querySelector('.evo').addEventListener('click', () => { if (buyShop(s.id)) { s.n.classList.remove('up'); void s.n.offsetWidth; refresh(); } else sfx.nope(); });
-  addEventListener('keydown', (e) => { if (e.key === 'Escape' && open) closeLab(); });
+  initFiche(); initFusion();
+  addEventListener('keydown', (e) => { if (e.key === 'Escape' && open) { if (view !== 'list') showView('list'); else closeLab(); } });
   el._onClose = onClose;
   setInterval(() => open && refresh(), 250);
 }
 export function setTab(t, anim = true) {
-  const ch = t !== tab; tab = t;
+  const ch = t !== tab; tab = t; if (ch) view = 'list';
   const [ti, ic, p] = HEAD[t]; $('#labT').textContent = ti; $('#labP').textContent = p; el.querySelector('.lh use').setAttribute('href', '#' + ic);
-  for (const c of cards) c.n.hidden = c.o.tab !== t;
-  for (const k in sec) sec[k].hidden = k !== t;
+  applyView();
   if (t === 'col') drawColl();
   list.scrollTop = 0;
-  if (anim && ch) { list.classList.remove('swap'); void list.offsetWidth; list.classList.add('swap'); }
-  if (open) { sizeTanks(); refresh(); }
+  if (anim && ch) swap();
+  if (open) { sizeCanvases(); refresh(); }
 }
-function sizeTanks() { dpr = Math.min(devicePixelRatio || 1, 2.5); for (const c of cards) { if (c.n.hidden) continue; const r = c.cv.getBoundingClientRect(); c.w = r.width || 84; c.h = r.height || 146; c.cv.width = Math.round(c.w * dpr); c.cv.height = Math.round(c.h * dpr); } }
+function swap() { list.classList.remove('swap'); void list.offsetWidth; list.classList.add('swap'); }
+function applyView() {
+  const vt = tab === 'org' && view !== 'list' ? view : tab === 'org' ? 'org' : tab;
+  for (const c of cards) c.n.hidden = c.o.tab === 'ins' && tab !== 'ins';
+  for (const k in sec) sec[k].hidden = k !== vt;
+}
+function showView(v) { view = v; applyView(); list.scrollTop = 0; swap(); sizeCanvases(); refresh(); }
+function sizeCanvases() {
+  dpr = Math.min(devicePixelRatio || 1, 2.5);
+  const fit = (cv, o) => { const r = cv.getBoundingClientRect(); o.w = r.width || o.w || 84; o.h = r.height || o.h || 146; cv.width = Math.round(o.w * dpr); cv.height = Math.round(o.h * dpr); };
+  for (const c of cards) if (!c.n.hidden && c.n.offsetParent) fit(c.cv, c);
+  if (view === 'fiche') fit(FI.cv, FI);
+  if (view === 'fusion') fit(FU.cv, FU);
+}
+export function openLab(t) {
+  open = true; G.labSeen = true; el.classList.add('open'); el.setAttribute('aria-hidden', 'false');
+  setTab(t || tab, false); sizeCanvases(); refresh();
+}
+export function closeLab() { if (!open) return; open = false; view = 'list'; sfx.glass(); el.classList.remove('open'); el.setAttribute('aria-hidden', 'true'); el._onClose && el._onClose(); }
+
+/* ---------- Fiche d'un organisme ---------- */
+function initFiche() {
+  const s = sec.fiche;
+  FI = { s, cv: $('.terra canvas', s), w: 340, h: 190, sp: 'worm' };
+  $('.pop', s).addEventListener('click', () => {
+    if (FI.sp === 'larve') { sfx.tap(); openFusion('larve'); return; }
+    if (buy(FI.sp === 'worm' ? 'wormPop' : 'snailPop')) { flash.fiche = performance.now(); refresh(); } else sfx.nope();
+  });
+}
+function openFiche(sp) {
+  cur = sp; FI.sp = sp; const o = ORG.find((x) => x.id === sp), s = FI.s;
+  $('.fh h3', s).textContent = o.name; $('.fh .lat', s).textContent = o.lat;
+  $('.traits', s).innerHTML = TRAITS[sp].map((t) => `<div class="trait" data-k="${t.k}"><span class="ti"><svg class="i"><use href="#${t.ic}"/></svg></span><div class="tt"><b>${t.n}<em></em></b><small>${t.d}</small><span class="tv"></span></div><button class="evo" type="button"></button></div>`).join('');
+  s.querySelectorAll('.trait').forEach((r) => $('.evo', r).addEventListener('click', () => {
+    if (!buyTrait(sp, r.dataset.k)) { sfx.nope(); return; }
+    flash.fiche = performance.now(); vib(10); r.classList.remove('up'); void r.offsetWidth; r.classList.add('up'); refresh();
+  }));
+  showView('fiche');
+}
+function refreshFiche() {
+  const sp = FI.sp, s = FI.s, L = sp === 'worm' ? G.wormLvl : sp === 'snail' ? G.snailLvl : G.larveLvl;
+  $('.tlv', s).textContent = 'NIV. ' + L;
+  $('.pc', s).textContent = sp === 'worm' ? `${G.worms.length} / ${HOLES.length}` : sp === 'snail' ? `${G.snails.length} / ${MAX_SNAILS}` : `${G.larvae.length} / ${MAX_LARVAE}`;
+  const au = $('.auto', s);
+  if (sp === 'worm') { const k = Math.min(AUTO_LVL - 1, G.wormLvl - 1); au.hidden = false; au.innerHTML = G.wormLvl >= AUTO_LVL ? '<b>Autonome</b> : creuse sans qu\'on le lui demande' : `<div class="dots">${Array.from({ length: AUTO_LVL - 1 }, (_, i) => `<i class="${i < k ? 'on' : ''}"></i>`).join('')}</div><span>Autonome après ${AUTO_LVL - 1} améliorations (${k} / ${AUTO_LVL - 1})</span>`; }
+  else { au.hidden = false; au.innerHTML = sp === 'snail' ? '<b>Autonome</b> : ramasse le brut tout seul' : '<b>Autonome</b> : creuse et livre par le labo'; }
+  for (const r of s.querySelectorAll('.trait')) {
+    const k = r.dataset.k, [a, b] = traitVals(sp, k), p = traitPrice(sp, k), f = FMT[sp][k];
+    $('em', r).textContent = 'Niv. ' + G.tr[sp][k]; $('.tv', r).innerHTML = `${f(a)} <i>→ ${f(b)}</i>`;
+    const bt = $('.evo', r); bt.innerHTML = `<span>Améliorer</span><b>${fmt(p)}</b>`; bt.disabled = G.money < p;
+  }
+  const pb = $('.pop', s);
+  if (sp === 'larve') { const fs = fusionState('larve'); pb.innerHTML = fs.max ? '<span>Loges pleines</span><b>2 / 2</b>' : `<span>Nouvelle fusion</span><b>${fmt(fs.cost)}</b>`; pb.disabled = !!fs.max; }
+  else { const pp = price(sp === 'worm' ? 'wormPop' : 'snailPop'); pb.innerHTML = pp == null ? '<span>Population complète</span><b>MAX</b>' : `<span>+1 individu</span><b>${fmt(pp)}</b>`; pb.disabled = pp == null || G.money < pp; }
+}
+
+/* ---------- Labo génétique : fusion interactive ---------- */
+function initFusion() {
+  const s = sec.fusion;
+  FU = { s, cv: $('.fus canvas', s), w: 340, h: 300, id: 'larve', ch: 0, hold: false, ph: 'idle', t0: 0, parts: [], tick: 0, res: $('.res', s) };
+  s.querySelectorAll('.rcp').forEach((b) => b.addEventListener('click', () => { if (FU.ph !== 'idle') return; sfx.tap(); FU.id = b.dataset.id; refresh(); }));
+  const hb = $('.hold', s), on = (e) => { e.preventDefault(); const st = fusionState(FU.id); if (FU.ph !== 'idle') return; if (!st.ok) { sfx.nope(); hb.animate([{ translate: '0' }, { translate: '-5px' }, { translate: '5px' }, { translate: '0' }], { duration: 240 }); return; } FU.hold = true; sfx.whoosh(true); };
+  const off = () => { FU.hold = false; };
+  hb.addEventListener('pointerdown', on); hb.addEventListener('pointerup', off); hb.addEventListener('pointerleave', off); hb.addEventListener('pointercancel', off);
+  hb.addEventListener('contextmenu', (e) => e.preventDefault());
+  $('.cta', FU.res).addEventListener('click', () => { sfx.claim(); FU.ph = 'idle'; FU.ch = 0; FU.res.hidden = true; showView('list'); });
+}
+function openFusion(id) { FU.id = id || 'larve'; if (FU.ph === 'done') { FU.ph = 'idle'; FU.ch = 0; FU.res.hidden = true; } showView('fusion'); }
+function refreshFusion() {
+  const s = FU.s, st = fusionState(FU.id);
+  s.querySelectorAll('.rcp').forEach((b) => { b.classList.toggle('on', b.dataset.id === FU.id); b.classList.toggle('soon', !!FUSIONS.find((f) => f.id === b.dataset.id).soon); });
+  const f = st.f, hb = $('.hold', s);
+  $('.fi', s).innerHTML = f.soon ? `<b>${f.n}</b> · ${f.d} <em>Séquençage en cours, bientôt disponible.</em>`
+    : st.max ? `<b>${f.n}</b> · les ${MAX_LARVAE} loges du complexe sont occupées.`
+      : `<b>${f.n}</b> · ${f.d} Coût : <b class="g">${fmt(st.cost)}</b>${st.why ? ` · <em>${st.why}</em>` : ''}`;
+  hb.disabled = !st.ok && FU.ph === 'idle'; hb.classList.toggle('ready', st.ok);
+}
+// Dessin : deux capsules (parents), brins d'ADN qui convergent, chambre de fusion au centre.
+function drawFusion(dt, T) {
+  const g = FU.cv.getContext('2d'), w = FU.w, h = FU.h, st = fusionState(FU.id), f = st.f;
+  // Charge : monte en maintenant, redescend si on lâche.
+  if (FU.ph === 'idle') {
+    if (FU.hold && st.ok) { FU.ch = Math.min(1, FU.ch + dt / 2.4); if ((FU.tick -= dt) <= 0) { FU.tick = 0.28 - FU.ch * 0.18; vib(Math.round(8 + FU.ch * 30)); sfx.dig(); } }
+    else FU.ch = Math.max(0, FU.ch - dt * 1.6);
+    if (FU.ch >= 1) {
+      if (doFusion(FU.id)) { FU.ph = 'done'; FU.t0 = T; FU.hold = false; vib([30, 40, 80]); sfx.evolve(); FU.res.hidden = false; $('b', FU.res).textContent = f.n; $('p', FU.res).textContent = f.d; for (let i = 0; i < 90; i++) { const a = Math.random() * TAU, v = 40 + Math.random() * 220; FU.parts.push({ x: w / 2, y: h * 0.44, vx: Math.cos(a) * v, vy: Math.sin(a) * v, l: 1, c: Math.random() < 0.5 ? [140, 240, 255] : [200, 255, 160] }); } }
+      else FU.ch = 0;
+    }
+  }
+  const c = easeBack(Math.min(1, FU.ch)) * 0.98, done = FU.ph === 'done', te = done ? T - FU.t0 : 0;
+  g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
+  const shake = !done && FU.ch > 0.6 ? (FU.ch - 0.6) * 5 : 0; g.translate((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake);
+  // Fond : grille holographique.
+  g.fillStyle = lin(g, 0, 0, 0, h, [[0, 'rgba(6,30,46,.9)'], [1, 'rgba(2,10,18,.95)']]); rrect(g, 0, 0, w, h, 18); g.fill();
+  g.save(); rrect(g, 0, 0, w, h, 18); g.clip();
+  g.strokeStyle = 'rgba(95,227,255,.07)'; g.lineWidth = 1; g.beginPath(); for (let x = (T * 8) % 22; x < w; x += 22) { g.moveTo(x, 0); g.lineTo(x, h); } for (let y = 0; y < h; y += 22) { g.moveTo(0, y); g.lineTo(w, y); } g.stroke();
+  const cx = w / 2, cy = h * 0.44, P = [[w * 0.17, cy], [w * 0.83, cy]], R = Math.min(w, h) * 0.17;
+  // Brins d'ADN des capsules vers la chambre.
+  g.globalCompositeOperation = 'lighter';
+  for (const [k, [px, py]] of P.entries()) {
+    const sd = k ? -1 : 1, x0 = px + sd * 26, x1 = cx - sd * R * 0.9, L = Math.abs(x1 - x0), amp = 10 + c * 4, sp = T * (3 + c * 12);
+    for (const off of [0, Math.PI]) {
+      g.strokeStyle = `rgba(${k ? '200,255,160' : '120,235,255'},${0.35 + c * 0.6})`; g.lineWidth = 1.6 + c * 1.4; g.beginPath();
+      for (let i = 0; i <= 40; i++) { const u = i / 40, x = x0 + (x1 - x0) * u, y = py + Math.sin(u * 9 - sp * sd + off) * amp * Math.sin(u * Math.PI); i ? g.lineTo(x, y) : g.moveTo(x, y); }
+      g.stroke();
+    }
+    g.lineWidth = 1; g.strokeStyle = `rgba(255,255,255,${0.15 + c * 0.4})`; g.beginPath();
+    for (let i = 1; i < 14; i++) { const u = i / 14, x = x0 + (x1 - x0) * u, a = Math.sin(u * 9 - sp * sd) * amp * Math.sin(u * Math.PI), b = Math.sin(u * 9 - sp * sd + Math.PI) * amp * Math.sin(u * Math.PI); g.moveTo(x, py + a); g.lineTo(x, py + b); }
+    g.stroke();
+    // Particules d'ADN aspirées vers le centre.
+    if (!done && Math.random() < c * 1.4) FU.parts.push({ x: px, y: py + (Math.random() - 0.5) * 30, tx: cx, ty: cy, l: 1, s: 1, c: k ? [200, 255, 160] : [120, 235, 255] });
+  }
+  for (let i = FU.parts.length - 1; i >= 0; i--) {
+    const p = FU.parts[i];
+    if (p.tx != null) { p.x += (p.tx - p.x) * dt * 3.2; p.y += (p.ty - p.y) * dt * 3.2 + Math.sin(T * 9 + i) * 0.6; if (Math.hypot(p.tx - p.x, p.ty - p.y) < 6) p.l = 0; }
+    else { p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= 0.96; p.vy *= 0.96; p.l -= dt * 0.8; }
+    if (p.l <= 0) { FU.parts.splice(i, 1); continue; }
+    const gr = g.createRadialGradient(p.x, p.y, 0, p.x, p.y, 7); gr.addColorStop(0, rgba(p.c, 0.8 * p.l)); gr.addColorStop(1, rgba(p.c, 0)); g.fillStyle = gr; g.fillRect(p.x - 7, p.y - 7, 14, 14);
+  }
+  // Chambre de fusion.
+  const core = done ? 1 : c, pr = R * (0.55 + core * 0.35);
+  let gr = g.createRadialGradient(cx, cy, 0, cx, cy, R * 1.8); gr.addColorStop(0, `rgba(160,245,255,${0.25 + core * 0.55})`); gr.addColorStop(0.5, `rgba(60,190,255,${0.1 + core * 0.25})`); gr.addColorStop(1, 'rgba(60,190,255,0)'); g.fillStyle = gr; g.fillRect(cx - R * 2, cy - R * 2, R * 4, R * 4);
+  g.globalCompositeOperation = 'source-over';
+  for (let k = 0; k < 3; k++) {
+    const rr = R * (1 + k * 0.16), a0 = T * (0.6 + c * 5) * (k % 2 ? -1 : 1) + k;
+    g.strokeStyle = `rgba(110,230,255,${0.5 - k * 0.12 + c * 0.3})`; g.lineWidth = 2 - k * 0.5;
+    for (let s = 0; s < 6; s++) { g.beginPath(); g.arc(cx, cy, rr, a0 + (s / 6) * TAU, a0 + (s / 6) * TAU + 0.6); g.stroke(); }
+  }
+  g.fillStyle = lin(g, cx, cy - pr, cx, cy + pr, [[0, 'rgba(200,250,255,.25)'], [1, 'rgba(20,80,110,.4)']]); g.beginPath(); g.arc(cx, cy, pr, 0, TAU); g.fill();
+  g.strokeStyle = 'rgba(220,255,255,.5)'; g.lineWidth = 1; g.stroke();
+  // Capsules des parents.
+  for (const [k, [px, py]] of P.entries()) {
+    const sp = k ? f.b : f.a, have = sp === 'worm' ? G.worms.length >= (f.a === f.b ? (f.need || 1) : 1) : sp === 'snail' ? G.snails.length > 0 : G.larvae.length > 0;
+    const cw = 44, chh = 92, x = px - cw / 2, y = py - chh / 2;
+    rrect(g, x, y, cw, chh, 14); g.fillStyle = lin(g, 0, y, 0, y + chh, [[0, 'rgba(120,230,255,.12)'], [1, 'rgba(10,60,90,.55)']]); g.fill();
+    g.save(); rrect(g, x, y, cw, chh, 14); g.clip();
+    const sc = done ? 0 : 1 - c * 0.85;
+    if (sc > 0.02) { g.globalAlpha = have ? 1 : 0.35; specimenAt(g, sp, px, py, sc, T, k); g.globalAlpha = 1; }
+    if (!have && !f.soon) { g.fillStyle = 'rgba(255,140,140,.8)'; g.font = '700 11px "Exo 2",sans-serif'; g.textAlign = 'center'; g.fillText('MANQUANT', px, y + chh - 10); }
+    g.restore();
+    rrect(g, x, y, cw, chh, 14); g.strokeStyle = `rgba(160,240,255,${0.35 + c * 0.5})`; g.lineWidth = 1.2; g.stroke();
+    const met = (yy) => { rrect(g, x - 3, yy, cw + 6, 8, 3); g.fillStyle = lin(g, 0, yy, 0, yy + 8, [[0, '#e6eef0'], [1, '#56656a']]); g.fill(); };
+    met(y - 5); met(y + chh - 3);
+    g.fillStyle = 'rgba(190,236,255,.8)'; g.font = '600 10px "Exo 2",sans-serif'; g.textAlign = 'center'; g.fillText(sp === 'worm' ? 'VER' : sp === 'snail' ? 'ESCARGOT' : 'LARVE', px, y + chh + 18);
+  }
+  // Résultat : l'espèce créée apparaît dans la chambre.
+  if (done || f.soon) {
+    const e = done ? easeBack(clamp(te / 0.9, 0, 1)) : 1;
+    g.save(); g.globalAlpha = done ? 1 : 0.18; specimenAt(g, f.id, cx, cy, e * 1.25, T, 2); g.restore();
+    if (f.soon) { g.fillStyle = 'rgba(190,236,255,.85)'; g.font = '700 22px "Exo 2",sans-serif'; g.textAlign = 'center'; g.fillText('?', cx, cy + 8); }
+  }
+  if (done && te < 0.6) { g.fillStyle = `rgba(230,255,255,${0.9 * (1 - te / 0.6)})`; g.fillRect(0, 0, w, h); g.strokeStyle = `rgba(160,245,255,${1 - te / 0.6})`; g.lineWidth = 3; g.beginPath(); g.arc(cx, cy, R + ease(te / 0.6) * w * 0.6, 0, TAU); g.stroke(); }
+  // Jauge de charge.
+  if (!done && FU.ch > 0) { g.strokeStyle = 'rgba(255,255,255,.9)'; g.lineWidth = 4; g.lineCap = 'round'; g.beginPath(); g.arc(cx, cy, R * 1.42, -Math.PI / 2, -Math.PI / 2 + FU.ch * TAU); g.stroke(); g.lineCap = 'butt'; }
+  g.restore();
+  $('.hold i', FU.s).style.transform = `scaleX(${FU.ch})`;
+}
+// Un organisme dessiné à une position et une échelle données (capsules, chambre).
+function specimenAt(g, id, x, y, s, T, seed) {
+  g.save(); g.translate(x, y); g.scale(s, s);
+  if (id === 'worm') { const Q = []; for (let j = 0; j < N; j++) Q.push([Math.sin(j * 0.42 + T * 1.6 + seed) * 6, -34 + j * 4.3]); drawWorm(g, Q, T * 4, T, 0, 2.6); }
+  else if (id === 'larve') { const Q = [], br = 1 + Math.sin(T * 2) * 0.04; for (let j = 0; j < 11; j++) { const a = -0.6 + j * 0.44; Q.push([Math.cos(a) * 13 * br, Math.sin(a) * 13 * br]); } drawLarva(g, Q, T * 2, T, 0, 4.6); }
+  else if (id === 'snail') drawSnail(g, -2, 10, 1, T * 1.6, T, null, getK(), 0.9);
+  else { g.fillStyle = 'rgba(190,236,255,.25)'; g.beginPath(); g.ellipse(0, 0, 16, 10, 0, 0, TAU); g.fill(); }
+  g.restore();
+}
+
+/* ---------- Terrarium de la fiche ---------- */
+function drawTerra(T) {
+  const g = FI.cv.getContext('2d'), w = FI.w, h = FI.h, sp = FI.sp, fl = flash.fiche ? Math.max(0, 1 - (performance.now() - flash.fiche) / 900) : 0;
+  g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
+  g.save(); rrect(g, 0, 0, w, h, 18); g.clip();
+  const gy = sp === 'snail' ? h * 0.72 : sp === 'worm' ? h * 0.2 : -10;
+  g.fillStyle = lin(g, 0, 0, 0, gy, [[0, '#0b2a40'], [1, '#2d6b7c']]); g.fillRect(0, 0, w, Math.max(0, gy));
+  g.fillStyle = lin(g, 0, gy, 0, h, [[0, '#4a3020'], [0.5, '#2c1c12'], [1, '#170e08']]); g.fillRect(0, gy, w, h - gy);
+  for (let i = 0; i < 160; i++) { const x = hash(i, 1) * w, y = gy + 4 + hash(i, 2) * (h - gy), r = 0.6 + hash(i, 3) * 1.8; g.fillStyle = `rgba(${hash(i, 4) < 0.5 ? '210,170,120' : '10,6,3'},${0.15 + hash(i, 5) * 0.25})`; g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill(); }
+  g.strokeStyle = 'rgba(255,220,170,.06)'; g.lineWidth = 2; for (let k = 0; k < 4; k++) { g.beginPath(); for (let x = 0; x <= w; x += 8) { const y = gy + 30 + k * 34 + Math.sin(x * 0.03 + k) * 5; x ? g.lineTo(x, y) : g.moveTo(x, y); } g.stroke(); }
+  if (gy > 0) { g.strokeStyle = '#4f8a3a'; g.lineWidth = 1.2; g.beginPath(); for (let x = 2; x < w; x += 3) { const hh = 4 + hash(x, 9) * 8 + Math.sin(T * 1.4 + x * 0.05) * 1.5; g.moveTo(x, gy + 1); g.lineTo(x + 1.5, gy - hh); } g.stroke(); }
+  const k = h / 70;
+  if (sp === 'worm') {
+    // Galerie en boucle, le ver la parcourt.
+    const cur = (u) => [w / 2 + Math.sin(u) * w * 0.33, gy + (h - gy) * 0.52 + Math.sin(u * 2) * (h - gy) * 0.24];
+    g.strokeStyle = 'rgba(8,4,2,.75)'; g.lineWidth = 9 * k; g.lineCap = 'round'; g.beginPath(); for (let i = 0; i <= 80; i++) { const p = cur((i / 80) * TAU); i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1]); } g.closePath(); g.stroke();
+    g.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < 26; i++) { const p = cur((i / 26) * TAU), a = 0.2 + 0.5 * Math.max(0, Math.sin(i * 0.6 - T * 3)); g.fillStyle = `rgba(110,225,255,${a * 0.6})`; g.beginPath(); g.arc(p[0], p[1], 1.4, 0, TAU); g.fill(); }
+    g.globalCompositeOperation = 'source-over';
+    const u0 = T * (0.35 + wormSt().run / 400), Q = []; for (let j = 0; j < N; j++) Q.push(cur(u0 - j * 0.07));
+    drawWorm(g, Q, T * 6, T, 0, 3.4 * k, 1);
+  } else if (sp === 'snail') {
+    const x = w / 2 + Math.sin(T * 0.25 * (snailSt().spd / 10)) * w * 0.3, dir = Math.cos(T * 0.25 * (snailSt().spd / 10)) >= 0 ? 1 : -1;
+    drawSnail(g, x, gy - 2, dir, T * 2, T, null, getK(), k * 1.15);
+  } else {
+    // Loge ovale, la larve respire et mâche.
+    const cx = w / 2, cy = h * 0.52; g.fillStyle = 'rgba(8,4,2,.7)'; g.beginPath(); g.ellipse(cx, cy, 30 * k, 22 * k, 0, 0, TAU); g.fill();
+    const Q = [], br = 1 + Math.sin(T * 1.6) * 0.05; for (let j = 0; j < 11; j++) { const a = -0.5 + j * 0.45 + Math.sin(T * 0.6) * 0.08; Q.push([cx + Math.cos(a) * 15 * k * br, cy + Math.sin(a) * 13 * k * br]); }
+    drawLarva(g, Q, T * 2, T, 0, 5 * k, 1);
+  }
+  if (fl > 0) { g.globalCompositeOperation = 'lighter'; const gr = g.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w * 0.6); gr.addColorStop(0, `rgba(140,240,255,${fl * 0.5})`); gr.addColorStop(1, 'rgba(140,240,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, w, h); g.globalCompositeOperation = 'source-over'; }
+  g.restore();
+}
+
+/* ---------- Collection ---------- */
 function drawColl() {
   dpr = Math.min(devicePixelRatio || 1, 2.5);
   $('#colN').textContent = `${G.disc.size} / ${ORES.length}`;
@@ -109,33 +338,43 @@ function drawColl() {
   // Les cartes sont vues : la pastille s'éteint, la surbrillance reste jusqu'à la prochaine ouverture.
   if (open) G.cardsSeen = G.disc.size;
 }
-export function openLab(t) {
-  open = true; G.labSeen = true; el.classList.add('open'); el.setAttribute('aria-hidden', 'false');
-  setTab(t || tab, false); sizeTanks(); refresh();
-}
-export function closeLab() { if (!open) return; open = false; sfx.glass(); el.classList.remove('open'); el.setAttribute('aria-hidden', 'true'); el._onClose && el._onClose(); }
 
 const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 function refresh() {
+  if (tab === 'org' && view === 'fiche') refreshFiche();
+  if (tab === 'org' && view === 'fusion') refreshFusion();
   for (const c of cards) {
-    if (c.o.locked || c.n.hidden) continue;
-    const d = data(c.o.id), n = c.n;
-    n.querySelector('.lvl').textContent = 'NIV. ' + d.L;
-    n.querySelector('.chips').innerHTML = d.rows.map((r) => `<div class="chip"><span>${r[0]}</span><b>${r[1]}</b><em>${r[2] === r[1] ? '' : '→ ' + r[2]}</em></div>`).join('');
-    n.querySelectorAll('.dots i').forEach((dot, i) => dot.classList.toggle('on', i < d.L));
-    n.querySelector('.ms span').textContent = d.ms;
-    const pe = price(d.evo), eb = n.querySelector('.evo');
-    eb.innerHTML = `<span>Évoluer</span><b>${fmt(pe)}</b>`; eb.disabled = G.money < pe;
-    const pb = n.querySelector('.pop');
-    if (pb) { const pp = price(d.pop); pb.innerHTML = pp == null ? `<span>Population</span><b>${d.popN}</b>` : `<span>+1 individu · ${d.popN}</span><b>${fmt(pp)}</b>`; pb.disabled = pp == null || G.money < pp; }
+    if (c.o.locked || c.n.hidden || !c.n.offsetParent) continue;
+    const n = c.n;
+    if (c.o.id === 'forge') {
+      const L = G.forgeLvl, a = FORGE(L), b = FORGE(L + 1);
+      n.querySelector('.lvl').textContent = 'NIV. ' + L;
+      n.querySelector('.chips').innerHTML = [['Raffinage', `${n1(a.t)} s / pièce`, `${n1(b.t)} s`], ['Vente', a.auto ? 'Automatique' : 'À la main', b.auto ? 'Automatique' : 'À la main']].map((r) => `<div class="chip"><span>${r[0]}</span><b>${r[1]}</b><em>${r[2] === r[1] ? '' : '→ ' + r[2]}</em></div>`).join('');
+      n.querySelectorAll('.dots i').forEach((dot, i) => dot.classList.toggle('on', i < L));
+      n.querySelector('.ms span').textContent = a.auto ? 'Vend toute seule dès qu\'un lot est prêt' : `Vente automatique au niveau ${AUTO_LVL}`;
+      const pe = price('forge'), eb = n.querySelector('.evo'); eb.innerHTML = `<span>Évoluer</span><b>${fmt(pe)}</b>`; eb.disabled = G.money < pe;
+      continue;
+    }
+    const id = c.o.id, has = owns(id), fb = n.querySelector('.fiche');
+    n.classList.toggle('egg', !has);
+    if (id === 'worm') { const s = wormSt(); n.querySelector('.lvl').textContent = 'NIV. ' + G.wormLvl; chips(n, [['Creusage', `${Math.round(s.dig)} cm/s`], ['Profondeur', fm(s.dep)]]); n.querySelector('.pn').textContent = `${G.worms.length} / ${HOLES.length} vers${G.wormLvl >= AUTO_LVL ? ' · autonomes' : ''}`; }
+    else if (id === 'snail') { const s = snailSt(); n.querySelector('.lvl').textContent = 'NIV. ' + G.snailLvl; chips(n, [['Vitesse', `${n1(s.spd)} cm/s`], ['Charge', `${s.cap} brut`]]); n.querySelector('.pn').textContent = `${G.snails.length} / ${MAX_SNAILS} escargots`; }
+    else if (id === 'larve') {
+      if (has) { const s = larvaSt(); n.querySelector('.lvl').textContent = 'NIV. ' + G.larveLvl; chips(n, [['Profondeur', fm(s.dep)], ['Charge', `${s.cap} minerais`]]); n.querySelector('.pn').textContent = `${G.larvae.length} / ${MAX_LARVAE} larves`; }
+      else { n.querySelector('.lvl').textContent = 'À CRÉER'; chips(n, [['Fusion', 'Ver + Ver'], ['Coût', fmt(fusionState('larve').cost || 0)]]); n.querySelector('.pn').textContent = 'Obtenue par fusion génétique'; }
+    }
+    fb.innerHTML = has ? '<span>Fiche et améliorations</span><svg class="i"><use href="#i-next"/></svg>' : '<span>Labo génétique</span><svg class="i"><use href="#i-dna"/></svg>';
   }
   for (const s of shops) {
+    if (!s.n.offsetParent) continue;
     const p = shopPrice(s.id), b = s.n.querySelector('.evo'), t = G.buf[s.id];
     b.innerHTML = `<span>${t > 0 ? 'Prolonger' : 'Activer'}</span><b>${fmt(p)}</b>`; b.disabled = G.money < p || t >= SHOP[s.id].t * 3 - 1;
     s.n.querySelector('.tm').textContent = t > 0 ? 'Actif · ' + mmss(t) + ' restantes' : '';
   }
 }
-/* ---------- Cuves ---------- */
+function chips(n, rows) { const h = rows.map((r) => `<div class="chip"><span>${r[0]}</span><b>${r[1]}</b></div>`).join(''); const c = n.querySelector('.chips'); if (c._h !== h) { c._h = h; c.innerHTML = h; } }
+
+/* ---------- Cuves des cartes ---------- */
 function specimen(g, id, w, h, T, y0, th) {
   if (id === 'worm') {
     const Q = []; for (let j = 0; j < N; j++) Q.push([w / 2 + Math.sin(j * 0.42 + T * 1.4) * w * 0.13, y0 + 20 + j * ((th - 44) / N) + Math.sin(T * 0.8) * 2]);
@@ -144,6 +383,9 @@ function specimen(g, id, w, h, T, y0, th) {
     drawSnail(g, w / 2 - 3, y0 + th * 0.62 + Math.sin(T * 0.9) * 2.5, 1, T * 1.6, T, null, getK(), w / 46);
   } else if (id === 'forge') {
     g.save(); g.translate(w / 2 + 2, y0 + th - 8); g.scale(w / 92, w / 92); drawRefinery(g, 0, 0, T, G.forge); g.restore();
+  } else if (id === 'larve' && G.larvae.length) {
+    const Q = [], cx = w / 2, cy = y0 + th * 0.5 + Math.sin(T * 0.8) * 2; for (let j = 0; j < 11; j++) { const a = -0.5 + j * 0.45; Q.push([cx + Math.cos(a) * w * 0.2, cy + Math.sin(a) * w * 0.18]); }
+    drawLarva(g, Q, T * 2, T, 0, w * 0.07);
   } else {
     g.save(); g.translate(w / 2, y0 + th * 0.5 + Math.sin(T * 0.8) * 2); g.fillStyle = 'rgba(4,14,16,.82)'; g.strokeStyle = 'rgba(4,14,16,.82)'; g.lineCap = 'round';
     if (id === 'larve') { g.lineWidth = w * 0.17; g.beginPath(); g.arc(0, 0, w * 0.17, 0.5, 5.1); g.stroke(); g.beginPath(); g.arc(w * 0.17 * Math.cos(5.1), w * 0.17 * Math.sin(5.1), w * 0.07, 0, TAU); g.fill(); }
@@ -174,4 +416,10 @@ function drawTank(c, T) {
   met(y0 - 7, 11); met(y0 + th - 3, 12);
   g.fillStyle = rgba(col, 0.9); g.beginPath(); g.arc(w / 2, y0 + th + 3, 1.8, 0, TAU); g.fill();
 }
-export function tickLab(T) { if (!open) return; for (const c of cards) if (!c.n.hidden) drawTank(c, T); }
+let lastT = 0;
+export function tickLab(T) {
+  if (!open) return; const now = performance.now() / 1000, dt = Math.min(0.05, Math.max(0, now - lastT)); lastT = now;
+  if (tab === 'org' && view === 'fiche') drawTerra(T);
+  else if (tab === 'org' && view === 'fusion') drawFusion(dt, T);
+  else for (const c of cards) if (!c.n.hidden && c.n.offsetParent && c.w) drawTank(c, T);
+}

@@ -1,10 +1,10 @@
 // Tutoriel guidé : un projecteur met en lumière chaque élément (dôme, ver, escargot, raffinerie, mission, labo)
 // et attend que le joueur fasse l'action demandée. L'étape en cours est sauvegardée (G.tut, -1 = terminé).
 import { LAB_X, FX } from './config.js';
-import { G, pat, price } from './game.js';
+import { G, pat, traitPrice } from './game.js';
 import { surfAt } from './world.js';
 import { V } from './render.js';
-import { isOpen } from './lab.js';
+import { isOpen, curView } from './lab.js';
 import { fmt } from './util.js';
 import { sfx } from './audio.js';
 
@@ -21,7 +21,7 @@ const STEPS = [
   { t: 'Bienvenue chez Zeynzer Labs', p: 'Votre laboratoire élève des organismes qui extraient des minerais du sous-sol. Voyons comment tout fonctionne.',
     btn: 'Commencer', tgt: () => world(LAB_X, surfAt(LAB_X) - 40, 62), wy: () => surfAt(LAB_X) - 40 },
   { t: 'Le ver de terre', p: 'C\'est votre foreur. Touchez-le pour l\'envoyer creuser.',
-    tgt: () => { const w = worm(); return world(w.hx - 24, surfAt(w.hx) - 4, 30); }, wy: () => surfAt(worm().hx), done: () => worm().st !== 'rest' || G.st.trips > 0 },
+    tgt: () => { const w = worm(); return world(w.hx, surfAt(w.hx) - 4, 24); }, wy: () => surfAt(worm().hx), done: () => worm().st !== 'rest' || G.st.trips > 0 },
   { t: 'Sous la surface', p: 'Le ver creuse une galerie, repère un minerai et le remonte. Faites glisser l\'écran pour explorer, ou restez appuyé pour zoomer.',
     tgt: () => { const w = worm(), q = pat(w.path, w.s); return world(q[0], q[1], 26); }, follow: () => pat(worm().path, worm().s)[1], done: () => G.st.trips > 0 },
   { t: 'L\'escargot transporteur', p: 'Il ramasse le minerai brut au bord du terrier et l\'apporte à la raffinerie. Touchez-le pour l\'accélérer.',
@@ -32,9 +32,12 @@ const STEPS = [
     tgt: () => dom('#goal'), done: () => { const g = $('#goal'); return G.goal > 0 && (g.hidden || !g.classList.contains('done')); } },
   { t: 'Le laboratoire', p: 'Touchez Organismes pour entrer dans le labo, où tout s\'améliore.',
     tgt: () => dom('.nb[data-go=org]', 2), done: () => isOpen() },
-  { t: 'Évolution', p: () => { const c = price('worm'); return G.money >= c ? 'Faites évoluer le ver : il creusera plus vite et plus profond.' : `Faites évoluer le ver dès que vous aurez ${fmt(c)}.`; },
-    tgt: () => (isOpen() ? dom('.card[data-id=worm] .evo', 6) : null), done: () => G.wormLvl >= 2 },
-  { t: 'À vous de jouer', p: 'Les missions vous guident pour la suite. Astuce : restez appuyé sur une zone pour zoomer dessus.', btn: 'Terminer', tgt: () => null },
+  { t: 'La fiche du ver', p: 'Chaque organisme a sa fiche : touchez la carte du ver de terre pour l\'ouvrir.',
+    tgt: () => (isOpen() ? dom('.card[data-id=worm]', 6) : null), done: () => curView() === 'fiche' || G.wormLvl >= 2 },
+  { t: 'Caractéristiques', p: () => { const c = traitPrice('worm', 'dig'); return G.money >= c ? 'Améliorez le Creusage : le ver creusera plus vite.' : `Améliorez une caractéristique dès que vous aurez ${fmt(c)}.`; },
+    tgt: () => (isOpen() && curView() === 'fiche' ? dom('.trait[data-k=dig] .evo', 6) : null), done: () => G.wormLvl >= 2,
+    enter: () => setTimeout(() => { const n = $('.trait[data-k=dig]'); n && n.scrollIntoView({ block: 'center', behavior: 'smooth' }); }, 350) },
+  { t: 'À vous de jouer', p: 'Les missions vous guident pour la suite, et le labo génétique fusionne deux vers en larve. Astuce : restez appuyé sur une zone pour zoomer dessus.', btn: 'Terminer', tgt: () => null },
 ];
 
 export function initTuto(o) {
@@ -66,6 +69,7 @@ export function tickTuto(dt, hidden) {
     E.d.hidden = false; requestAnimationFrame(() => E.d.classList.add('in'));
     E.tip.classList.remove('pop'); void E.tip.offsetWidth; E.tip.classList.add('pop');
     if (s.wy) api.camTo(s.wy());
+    if (s.enter) s.enter();
   }
   stepT += dt;
   const p = typeof s.p === 'function' ? s.p() : s.p; if (E.p.textContent !== p) E.p.textContent = p;

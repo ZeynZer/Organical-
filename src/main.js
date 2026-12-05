@@ -4,7 +4,7 @@ import { clamp, fmt } from './util.js';
 import { surfAt, genWorld } from './world.js';
 import { setK } from './sprites.js';
 import { bakeBuildings } from './buildings.js';
-import { G, update, load, save, sendWorm, boostWorm, boostSnail, sell, pat, wormPts, setFmt, grantOffline, SHOP, KEY, ADMIN, adminGive, adminAll, adminSkipGoal } from './game.js';
+import { G, update, load, save, sendWorm, boostWorm, boostSnail, sell, pat, wormPts, setFmt, grantOffline, SHOP, diggers, KEY, ADMIN, adminGive, adminAll, adminSkipGoal } from './game.js';
 import { V, render } from './render.js';
 import { createSky, sunState } from './sky.js';
 import { initAudio, sfx, ambient } from './audio.js';
@@ -92,9 +92,9 @@ function tap(px, py) {
   const wx = (px - V.offX) / V.sc, wy = py / V.sc + V.camY, tol = 14 / Math.min(1.4, V.sc);
   G.taps.push({ x: px, y: py, t0: G.T });
   // Ver au repos : l'envoyer. Ver en route : le stimuler.
-  for (const w of G.worms) { const b = surfAt(w.hx); if (w.st === 'rest' && wx > w.hx - 74 && wx < w.hx + 16 && wy > b - 30 && wy < b + 16) { if (sendWorm(w)) buzz(8); return; } }
+  for (const w of G.worms) { const b = surfAt(w.hx); if (w.st === 'rest' && Math.abs(wx - w.hx) < 10 && wy > b - 18 && wy < b + 14) { if (sendWorm(w)) buzz(8); return; } }
   let best = null, bd = tol;
-  for (const w of G.worms) { if (w.st === 'rest') continue; for (const q of wormPts(w)) { const d = Math.hypot(q[0] - wx, q[1] - wy); if (d < bd) { bd = d; best = () => boostWorm(w); } } }
+  for (const w of diggers()) { if (w.st === 'rest') continue; for (const q of wormPts(w)) { const d = Math.hypot(q[0] - wx, q[1] - wy); if (d < bd) { bd = d; best = () => boostWorm(w); } } }
   for (const s of G.snails) { const d = Math.hypot(s.x - wx, surfAt(s.x) - 9 - wy); if (d < bd + 6) { bd = d - 6; best = () => boostSnail(s); } }
   if (best) { best(); buzz(6); return; }
   const bl = surfAt(LAB_X);
@@ -163,6 +163,7 @@ G.emit = (ev, a) => {
     case 'coin': sfx.coin(); break;
     case 'claim': sfx.claim(); break;
     case 'evolve': sfx.evolve(); break;
+    case 'fusion': sfx.discover(); buzz([20, 40, 20, 40, 60]); if (!isOpen()) toast(`<svg class="i" style="color:#bfff9a;width:24px;height:24px"><use href="#i-dna"/></svg><div><b>Nouvelle espèce : ${a.n}</b><span>Elle a rejoint la colonie et creuse déjà.</span></div>`); break;
     case 'shop': sfx.evolve(); toast(`<svg class="i" style="color:var(--cy);width:24px;height:24px"><use href="#${a === 'bio' ? 'i-leaf' : 'i-bolt'}"/></svg><div><b>${SHOP[a].n} activé</b><span>${SHOP[a].d}</span></div>`); break;
   }
 };

@@ -1,13 +1,13 @@
 // Rendu de la scène. Le ciel est un shader WebGL derrière ce canvas (zones transparentes) ;
 // ici : paysage en couches, sous-sol, minerais, bâtiments, créatures, lumière du jour et de la nuit, effets.
-import { W, SURF, H, Y0, LAB_X, HOLES, FX, WORM, FORGE } from './config.js';
+import { W, SURF, H, Y0, LAB_X, HOLES, FX, FORGE, AUTO_LVL } from './config.js';
 import { TAU, clamp, rgba, lite, grad, lin, rrect, fmt, fm, seeded, hash, ease } from './util.js';
 import { surfAt, world, ensureComp } from './world.js';
 import { blitOre, blitGlow, blitSoft, blitCoin, getK } from './sprites.js';
-import { drawWorm } from './worm.js';
+import { drawWorm, drawLarva } from './worm.js';
 import { drawSnail } from './snail.js';
 import { drawLab, drawLabLights, drawRefinery, drawRefineryLights } from './buildings.js';
-import { G, pat, wormPts, pilePos, stockValue } from './game.js';
+import { G, pat, wormPts, pilePos, stockValue, diggers } from './game.js';
 
 export const V = { c: null, dpr: 1, sc: 1, offX: 0, camY: 0, viewH: 0, cssW: 0, cssH: 0, cam0: 0, marks: [], hud: { x: 0, y: 0 }, sun: null, labHot: false };
 
@@ -22,7 +22,7 @@ const BACK = [], FRONT = [], DAISY = [], FLIES = [];
     if (Math.abs(bl.x - LAB_X) < 60 && f) continue;
     (f ? FRONT : BACK)[(r() * 6) | 0].b.push(bl);
   }
-  for (let i = 0, n = 0; i < 90 && n < 14; i++) { const x = 8 + r() * (W - 16); if (HOLES.some((h) => Math.abs(x - h) < 26) || Math.abs(x - LAB_X) < 64 || x > FX - 44) continue; n++; DAISY.push({ x, h: 7 + r() * 5, s: 0.8 + r() * 0.4, col: ['#fbfaf3', '#c9a2ff', '#ff9fcf', '#fbfaf3'][(r() * 4) | 0] }); }
+  for (let i = 0, n = 0; i < 90 && n < 14; i++) { const x = 8 + r() * (W - 16); if (HOLES.some((h) => Math.abs(x - h) < 9) || Math.abs(x - LAB_X) < 64 || x > FX - 44) continue; n++; DAISY.push({ x, h: 7 + r() * 5, s: 0.8 + r() * 0.4, col: ['#fbfaf3', '#c9a2ff', '#ff9fcf', '#fbfaf3'][(r() * 4) | 0] }); }
   for (let i = 0; i < 16; i++) FLIES.push({ x: r() * W, y: 6 + r() * 40, s: r() * 10, f: 0.3 + r() * 0.5 });
 }
 function grass(c, groups, T, front) {
@@ -78,7 +78,7 @@ function tag(c, x, y, t, T) {
 const TB = []; let tKey = '';
 function buildTrails() {
   TB.length = 0; const seen = new Set();
-  for (const w of G.worms) for (const t of w.tun) {
+  for (const w of diggers()) for (const t of w.tun) {
     let next = 0;
     for (let k = 0; k < t.x.length; k++) {
       if (t.s[k] < next) continue; next = t.s[k] + 8;
@@ -88,7 +88,7 @@ function buildTrails() {
   }
 }
 function trails(c, T, camY, viewH) {
-  const key = G.worms.map((w) => w.tun.length + '.' + (w.tun.length ? w.tun[w.tun.length - 1].x.length : 0)).join();
+  const key = diggers().map((w) => w.tun.length + '.' + (w.tun.length ? w.tun[w.tun.length - 1].x.length : 0)).join();
   if (key !== tKey) { tKey = key; buildTrails(); }
   c.globalCompositeOperation = 'lighter';
   const b0 = Math.max(0, Math.floor((camY - SURF) / 40)), b1 = Math.floor((camY + viewH - SURF) / 40);
@@ -101,7 +101,7 @@ function trails(c, T, camY, viewH) {
     }
   }
   // Galerie en cours de creusage.
-  for (const w of G.worms) {
+  for (const w of diggers()) {
     if (w.st !== 'down' && w.st !== 'up') continue;
     const p = w.path, n = p.x.length;
     for (let k = 15, next = 0; k < n; k++) { if (p.s[k] < next) continue; next = p.s[k] + 8; const y = p.y[k]; if (y < camY - 10 || y > camY + viewH + 10 || p.s[k] > w.s) continue; const a = 0.3 + 0.4 * Math.max(0, Math.sin(p.s[k] * 0.05 - T * 4)); blitGlow(c, [70, 210, 255], p.x[k], y, 6, a * 0.5); c.fillStyle = `rgba(200,248,255,${a})`; c.fillRect(p.x[k] - 0.45, y - 0.45, 0.9, 0.9); }
@@ -201,7 +201,14 @@ export function render() {
     for (let k2 = 0; k2 < p.length; k2++) { const [px, py] = pilePos(w.i, k2); blitOre(c, 'raw', p[k2].o, px, py, 3.4, p[k2].v); }
   }
   // Vers.
-  const wst = WORM(G.wormLvl);
+  const wauto = G.wormLvl >= AUTO_LVL;
+  for (const w of G.larvae) {
+    const Q = wormPts(w);
+    if (w.st === 'rest') { const b = Math.sin(T * 1.6 + w.k) * 0.8; for (let i = 0; i < 3; i++) Q[i][1] += b * (1 - i / 3); }
+    if (w.boost > 0) { c.globalCompositeOperation = 'lighter'; blitGlow(c, [190, 255, 160], Q[0][0], Q[0][1], 18, 0.5 * Math.min(1, w.boost)); c.globalCompositeOperation = 'source-over'; }
+    drawLarva(c, Q, w.ph, T, clamp((Q[0][1] - SURF) / 1500, 0, 1) * 0.3, 4.6, 1);
+    if (w.bag.length) { const q = pat(w.path, w.s + 4); c.globalCompositeOperation = 'lighter'; blitGlow(c, w.bag[w.bag.length - 1].o.c, q[0], q[1], 12, 0.5); c.globalCompositeOperation = 'source-over'; w.bag.forEach((o, j) => blitOre(c, 'raw', o.o, q[0] + j * 2.5, q[1] - j * 2, (o.r || 4) * 0.7, o.v)); }
+  }
   for (const w of G.worms) {
     const Q = wormPts(w);
     if (w.st === 'rest') { const sw = Math.sin(T * 2.2 + w.i) * 1.6, lift = 1.5 + Math.sin(T * 1.1 + w.i) * 0.6; for (let i = 0; i < 4; i++) { const f = 1 - i / 4; Q[i][0] += sw * f * 0.4; Q[i][1] -= lift * f * f * 2.2; } }
@@ -245,7 +252,7 @@ export function render() {
     c.globalCompositeOperation = 'source-over';
   }
   // Objets en vol, particules.
-  for (const f of G.fly) { const e = ease(clamp((G.T - f.t0) / f.d, 0, 1)), x = f.x0 + (f.x1 - f.x0) * e, y = f.y0 + (f.y1 - f.y0) * e - Math.sin(e * Math.PI) * f.h; blitOre(c, f.kind, f.it.o, x, y, f.r * (1 + 0.2 * Math.sin(e * Math.PI)), f.it.v); }
+  for (const f of G.fly) { if (G.T < f.t0) continue; const e = ease(clamp((G.T - f.t0) / f.d, 0, 1)), x = f.x0 + (f.x1 - f.x0) * e, y = f.y0 + (f.y1 - f.y0) * e - Math.sin(e * Math.PI) * f.h; blitOre(c, f.kind, f.it.o, x, y, f.r * (1 + 0.2 * Math.sin(e * Math.PI)), f.it.v); }
   for (const p of G.parts) {
     const a = p.l / p.ml;
     if (p.sp) { c.globalCompositeOperation = 'lighter'; c.fillStyle = rgba(p.col, a); c.beginPath(); c.arc(p.x, p.y, p.s * a + 0.2, 0, TAU); c.fill(); c.globalCompositeOperation = 'source-over'; }
@@ -262,7 +269,7 @@ export function render() {
   for (const w of G.worms) {
     const b = surfAt(w.hx);
     if (w.blk) pill(c, w.hx + 16, b - 22 + Math.sin(T * 3), 'Tas plein', true);
-    else if (w.st === 'rest' && !wst.auto) { const p = (T * 0.9 + w.i * 0.3) % 1; c.strokeStyle = `rgba(110,230,255,${0.8 * (1 - p)})`; c.lineWidth = 1; c.beginPath(); c.ellipse(w.hx - 24, b - 3, 18 + p * 12, 5 + p * 4, 0, 0, TAU); c.stroke(); if (G.st.trips === 0) pill(c, w.hx - 22, b - 26 + Math.sin(T * 2.4) * 1.5, 'Touchez le ver pour creuser', true, 8); }
+    else if (w.st === 'rest' && !wauto) { const p = (T * 0.9 + w.i * 0.3) % 1; c.strokeStyle = `rgba(110,230,255,${0.8 * (1 - p)})`; c.lineWidth = 1; c.beginPath(); c.ellipse(w.hx, b - 2, 6 + p * 7, 3 + p * 3, 0, 0, TAU); c.stroke(); if (G.st.trips === 0 && w.i === 0) pill(c, w.hx, b - 22 + Math.sin(T * 2.4) * 1.5, 'Touchez le ver pour creuser', true, 8); }
   }
   if (surfVis) {
     const sv = stockValue(), auto = FORGE(G.forgeLvl).auto;
@@ -285,11 +292,12 @@ export function render() {
     c.stroke();
     for (let d = 150; d <= 1650; d += 50) { const y = (SURF + d - camY) * sc; if (y < 0 || y > cssH) continue; const t = String(d / 100).replace('.', ',') + ' m'; c.lineWidth = 2.4; c.strokeStyle = 'rgba(0,0,0,.35)'; c.strokeText(t, offX + 13, y); c.fillStyle = 'rgba(190,236,255,.72)'; c.fillText(t, offX + 13, y); }
     V.marks = []; c.font = '600 12px "Exo 2",ui-sans-serif,sans-serif'; c.textAlign = 'center';
-    for (const w of G.worms) {
+    for (const w of diggers()) {
+      if (w.st === 'rest') continue;
       const hd = pat(w.path, w.s), ys = (hd[1] - camY) * sc; let top;
       const yT = (V.insT || 120) + 22, yB = cssH - (V.insB || 0) - 24;
       if (ys < yT && hd[1] > SURF + 2) top = true; else if (ys > yB) top = false; else continue;
-      const t = 'Ver ' + (w.i + 1) + ' · ' + fm(Math.max(0, hd[1] - surfAt(hd[0]))), ww = c.measureText(t).width + 30, x = clamp(offX + hd[0] * sc, ww / 2 + 6, cssW - ww / 2 - 6), y = top ? yT : yB;
+      const t = (w.sp === 'larve' ? 'Larve ' + (w.k + 1) : 'Ver ' + (w.i + 1)) + ' · ' + fm(Math.max(0, hd[1] - surfAt(hd[0]))), ww = c.measureText(t).width + 30, x = clamp(offX + hd[0] * sc, ww / 2 + 6, cssW - ww / 2 - 6), y = top ? yT : yB;
       rrect(c, x - ww / 2, y - 14, ww, 28, 14); c.fillStyle = 'rgba(6,18,30,.82)'; c.fill(); c.strokeStyle = 'rgba(100,225,255,.5)'; c.lineWidth = 1; c.stroke();
       c.fillStyle = '#6fe0ff'; c.beginPath(); const ax = x - ww / 2 + 12; if (top) { c.moveTo(ax - 4, y + 2); c.lineTo(ax + 4, y + 2); c.lineTo(ax, y - 4); } else { c.moveTo(ax - 4, y - 2); c.lineTo(ax + 4, y - 2); c.lineTo(ax, y + 4); } c.fill();
       c.fillStyle = '#e8f8ff'; c.textBaseline = 'middle'; c.fillText(t, x + 6, y + 0.5); V.marks.push({ x: x - ww / 2, y: y - 14, w: ww, h: 28, w2: w });
