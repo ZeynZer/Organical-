@@ -1,7 +1,7 @@
 // Rendu du ver de terre : corps segmenté, onde de contraction, clitellum, anneaux, reflets humides.
 import { clamp, grad } from './util.js';
 
-export const N = 16, SP = 4.1, WR = 3.8;
+export const N = 16, SP = 3.7, WR = 3.7;
 const LD = [-0.3, -0.954]; // direction de la lumière (du haut, légèrement à gauche)
 
 // Q : N points [x, y], de la tête vers la queue.

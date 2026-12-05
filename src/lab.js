@@ -1,20 +1,22 @@
 // Le laboratoire : toutes les évolutions passent par ici. Chaque organisme vit dans sa cuve.
 import { G, price, buy } from './game.js';
+import { sfx } from './audio.js';
 import { WORM, SNAIL, FORGE, AUTO_LVL, HOLES } from './config.js';
 import { fmt, fm, TAU, lin, rrect, rgba, hash } from './util.js';
+import { ORES } from './config.js';
 import { drawWorm, N } from './worm.js';
 import { drawSnail } from './snail.js';
-import { drawForge } from './buildings.js';
-import { getK } from './sprites.js';
+import { drawRefinery } from './buildings.js';
+import { getK, drawRefined } from './sprites.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const ORG = [
   { id: 'worm', tab: 'org', name: 'Ver de terre', lat: 'Lumbricus terrestris', col: [120, 255, 210], role: 'Creuse et remonte le brut' },
-  { id: 'snail', tab: 'org', name: 'Escargot', lat: 'Cornu aspersum', col: [150, 226, 255], role: 'Transporte le brut jusqu\'à la fonderie' },
+  { id: 'snail', tab: 'org', name: 'Escargot', lat: 'Cornu aspersum', col: [150, 226, 255], role: 'Transporte le brut jusqu\'à la raffinerie' },
   { id: 'larve', tab: 'org', name: 'Larve de hanneton', lat: 'Melolontha melolontha', col: [210, 220, 150], locked: 'Porteuse lourde, creuse lentement. Recherche à venir.' },
   { id: 'fourmi', tab: 'org', name: 'Fourmis', lat: 'Lasius niger', col: [230, 170, 120], locked: 'Colonie de transport en file continue. Recherche à venir.' },
   { id: 'taupe', tab: 'org', name: 'Taupe', lat: 'Talpa europaea', col: [190, 180, 230], locked: 'Creuse large et profond, flaire les filons. Recherche à venir.' },
-  { id: 'forge', tab: 'ins', name: 'Fonderie', lat: 'Four à pierre, trémie et plateau', col: [255, 176, 100], role: 'Transforme le brut en lingots et gemmes' },
+  { id: 'forge', tab: 'ins', name: 'Raffinerie', lat: 'Chambre à plasma, convoyeur et plateau', col: [140, 220, 255], role: 'Transforme le brut en lingots et gemmes' },
 ];
 
 function data(id) {
@@ -28,10 +30,10 @@ function data(id) {
     return { L, rows: [['Vitesse', `${a.spd.toFixed(1).replace('.', ',')} cm/s`, `${b.spd.toFixed(1).replace('.', ',')} cm/s`], ['Charge', `${a.cap} brut`, `${b.cap} brut`]], ms: 'Ramasse le brut tout seul', evo: 'snail', pop: 'snailPop', popN: `${G.snails.length} / 3` };
   }
   const L = G.forgeLvl, a = FORGE(L), b = FORGE(L + 1);
-  return { L, rows: [['Fonte', `${a.t.toFixed(1).replace('.', ',')} s / pièce`, `${b.t.toFixed(1).replace('.', ',')} s`], ['Vente', a.auto ? 'Automatique' : 'À la main', b.auto ? 'Automatique' : 'À la main']], ms: a.auto ? 'Vend toute seule dès qu\'un lot est prêt' : `Vente automatique au niveau ${AUTO_LVL}`, evo: 'forge' };
+  return { L, rows: [['Raffinage', `${a.t.toFixed(1).replace('.', ',')} s / pièce`, `${b.t.toFixed(1).replace('.', ',')} s`], ['Vente', a.auto ? 'Automatique' : 'À la main', b.auto ? 'Automatique' : 'À la main']], ms: a.auto ? 'Vend toute seule dès qu\'un lot est prêt' : `Vente automatique au niveau ${AUTO_LVL}`, evo: 'forge' };
 }
 
-let el, open = false, tab = 'org', cards = [], dpr = 1, flash = {};
+let el, open = false, tab = 'org', cards = [], dpr = 1, flash = {}, coll, ores = [];
 export const isOpen = () => open;
 
 export function initLab(onClose) {
@@ -47,12 +49,14 @@ export function initLab(onClose) {
         <div class="acts"><button class="evo" type="button"></button>${o.id === 'forge' ? '' : '<button class="pop" type="button"></button>'}</div>`}
       </div>
     </article>`).join('');
+  list.insertAdjacentHTML('beforeend', `<section class="coll" data-tab="col"><p class="ch2"><b id="colN"></b> minerais découverts. Plus on creuse profond, plus ils sont rares et précieux.</p><div class="og">${ORES.map((o) => `<div class="oc" data-k="${o.k}"><canvas></canvas><b></b><span></span></div>`).join('')}</div></section>`);
+  coll = list.querySelector('.coll'); ores = [...coll.querySelectorAll('.oc')].map((n, i) => ({ n, o: ORES[i], cv: n.querySelector('canvas') }));
   cards = [...list.querySelectorAll('.card')].map((n) => ({ n, o: ORG.find((o) => o.id === n.dataset.id), cv: n.querySelector('canvas') }));
   for (const c of cards) {
     if (c.o.locked) continue;
     const d = data(c.o.id);
-    c.n.querySelector('.evo').addEventListener('click', () => { if (buy(d.evo)) { flash[c.o.id] = performance.now(); c.n.classList.remove('up'); void c.n.offsetWidth; c.n.classList.add('up'); refresh(); } });
-    const pb = c.n.querySelector('.pop'); if (pb) pb.addEventListener('click', () => { if (buy(d.pop)) { flash[c.o.id] = performance.now(); refresh(); } });
+    c.n.querySelector('.evo').addEventListener('click', () => { if (!buy(d.evo)) { sfx.nope(); return; } { flash[c.o.id] = performance.now(); c.n.classList.remove('up'); void c.n.offsetWidth; c.n.classList.add('up'); refresh(); } });
+    const pb = c.n.querySelector('.pop'); if (pb) pb.addEventListener('click', () => { if (buy(d.pop)) { flash[c.o.id] = performance.now(); refresh(); } else sfx.nope(); });
   }
   el.querySelectorAll('.tabs button').forEach((b) => b.addEventListener('click', () => setTab(b.dataset.tab)));
   $('.scrim', el).addEventListener('click', () => closeLab());
@@ -66,14 +70,32 @@ function setTab(t) {
   tab = t;
   el.querySelectorAll('.tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === t));
   for (const c of cards) c.n.hidden = c.o.tab !== t;
+  coll.hidden = t !== 'col';
+  if (t === 'col') drawColl();
+  el.querySelector('#labList').scrollTop = 0;
+}
+function drawColl() {
+  $('#colN').textContent = `${G.disc.size} / ${ORES.length}`;
+  for (const c of ores) {
+    const has = G.disc.has(c.o.k), r = c.cv.getBoundingClientRect(), w = r.width || 56, h = r.height || 56;
+    c.cv.width = Math.round(w * dpr); c.cv.height = Math.round(h * dpr);
+    const g = c.cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
+    c.n.classList.toggle('lk', !has);
+    c.n.querySelector('b').textContent = has ? c.o.n : '???';
+    c.n.querySelector('span').textContent = has ? fmt(c.o.v) + ' / unité' : (c.o.d ? 'Sous ' + fm(c.o.d) : 'En surface');
+    if (has) {
+      const gr = g.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w * 0.5); gr.addColorStop(0, rgba(c.o.c, 0.45)); gr.addColorStop(1, rgba(c.o.c, 0)); g.fillStyle = gr; g.fillRect(0, 0, w, h);
+      drawRefined(g, w / 2, h / 2, w * 0.27, c.o);
+    } else { g.fillStyle = 'rgba(0,20,22,.55)'; g.beginPath(); g.arc(w / 2, h / 2, w * 0.24, 0, TAU); g.fill(); g.strokeStyle = 'rgba(210,255,245,.18)'; g.setLineDash([2, 3]); g.lineWidth = 1; g.stroke(); g.setLineDash([]); }
+  }
 }
 export function openLab() {
   open = true; G.labSeen = true; el.classList.add('open'); el.setAttribute('aria-hidden', 'false');
   dpr = Math.min(devicePixelRatio || 1, 2.5);
   for (const c of cards) { const r = c.cv.getBoundingClientRect(); c.w = r.width || 88; c.h = r.height || 132; c.cv.width = Math.round(c.w * dpr); c.cv.height = Math.round(c.h * dpr); }
-  refresh();
+  refresh(); if (tab === 'col') drawColl();
 }
-export function closeLab() { if (!open) return; open = false; el.classList.remove('open'); el.setAttribute('aria-hidden', 'true'); el._onClose && el._onClose(); }
+export function closeLab() { if (!open) return; open = false; sfx.glass(); el.classList.remove('open'); el.setAttribute('aria-hidden', 'true'); el._onClose && el._onClose(); }
 
 function refresh() {
   for (const c of cards) {
@@ -98,7 +120,7 @@ function specimen(g, id, w, h, T, y0, th) {
   } else if (id === 'snail') {
     drawSnail(g, w / 2 - 3, y0 + th * 0.62 + Math.sin(T * 0.9) * 2.5, 1, T * 1.6, T, null, getK(), w / 46);
   } else if (id === 'forge') {
-    g.save(); g.translate(w / 2 + 3, y0 + th - 10); g.scale(w / 118, w / 118); drawForge(g, 0, 0, T, G.forge, 0); g.restore();
+    g.save(); g.translate(w / 2 + 2, y0 + th - 8); g.scale(w / 92, w / 92); drawRefinery(g, 0, 0, T, G.forge); g.restore();
   } else {
     g.save(); g.translate(w / 2, y0 + th * 0.5 + Math.sin(T * 0.8) * 2); g.fillStyle = 'rgba(4,14,16,.82)'; g.strokeStyle = 'rgba(4,14,16,.82)'; g.lineCap = 'round';
     if (id === 'larve') { g.lineWidth = w * 0.17; g.beginPath(); g.arc(0, 0, w * 0.17, 0.5, 5.1); g.stroke(); g.beginPath(); g.arc(w * 0.17 * Math.cos(5.1), w * 0.17 * Math.sin(5.1), w * 0.07, 0, TAU); g.fill(); }

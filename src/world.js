@@ -1,7 +1,8 @@
 // Le sous-sol : couches, texture, minerais enfouis, et creusage.
-import { W, SURF, H, Y0, ORES, HOLES, LAB_X, FX } from './config.js';
+import { W, SURF, H, Y0, ORES, HOLES, LAB_X, LAB_UG, FX } from './config.js';
 import { TAU, clamp, rgba, lite, shade, seeded, vn, fbm, makeCanvas } from './util.js';
 
+export const inLab = (x, d, m = 0) => x < LAB_UG.x1 + m && d < LAB_UG.d + m;
 export const surfAt = (x) => SURF + Math.sin(x * 0.031) * 2.2 + Math.sin(x * 0.011 + 1.3) * 3;
 const SX = [], WB = [];
 for (let x = 0; x <= W; x++) { SX.push(surfAt(x)); WB.push((vn(x * 0.025, 3.7) - 0.5) * 38 + (vn(x * 0.09, 9.1) - 0.5) * 9); }
@@ -84,7 +85,7 @@ export function genWorld(R) {
   }
   // Racines, sauf sous les bâtiments.
   const br = [];
-  for (let i = 0; i < 52; i++) { const x = R0() * W; if (Math.abs(x - LAB_X) < 38 || Math.abs(x - FX) < 30) continue; br.push([x, surfAt(x) + 1, Math.PI / 2 + (R0() - 0.5) * 0.7, 14 + R0() * 80, 0.35 + R0() * 0.5]); }
+  for (let i = 0; i < 52; i++) { const x = R0() * W; if (x < LAB_UG.x1 + 4 || Math.abs(x - FX) < 34) continue; br.push([x, surfAt(x) + 1, Math.PI / 2 + (R0() - 0.5) * 0.7, 14 + R0() * 80, 0.35 + R0() * 0.5]); }
   sx.lineCap = 'round'; sx.lineJoin = 'round';
   while (br.length) {
     let [x, y, a, len, w] = br.pop();
@@ -95,11 +96,9 @@ export function genWorld(R) {
     }
     sx.stroke();
   }
-  // Fondations des bâtiments.
-  for (const [cx0, hw, dd] of [[LAB_X, 40, 16], [FX, 32, 12]]) {
-    const g = sx.createLinearGradient(0, SURF, 0, SURF + dd + 6); g.addColorStop(0, 'rgba(40,28,20,.55)'); g.addColorStop(1, 'rgba(40,28,20,0)');
-    sx.fillStyle = g; sx.fillRect(cx0 - hw, SURF - 4, hw * 2, dd + 10);
-  }
+  // Halo de lumière du complexe souterrain sur la terre.
+  { const g = sx.createRadialGradient(LAB_UG.x1 - 40, SURF + 60, 10, LAB_UG.x1 - 40, SURF + 60, 150); g.addColorStop(0, 'rgba(120,255,220,.16)'); g.addColorStop(1, 'rgba(120,255,220,0)'); sx.fillStyle = g; sx.fillRect(0, SURF, LAB_UG.x1 + 120, LAB_UG.d + 110); }
+  { const g = sx.createLinearGradient(0, SURF, 0, SURF + 20); g.addColorStop(0, 'rgba(40,28,20,.5)'); g.addColorStop(1, 'rgba(40,28,20,0)'); sx.fillStyle = g; sx.fillRect(FX - 34, SURF - 4, 68, 24); }
   // Fossiles dans l'argile et la marne.
   for (let i = 0; i < 18; i++) {
     const x = 10 + R0() * (W - 20), y = SURF + 320 + R0() * 720, s = 0.8 + R0() * 0.7;
@@ -123,7 +122,7 @@ export function genWorld(R) {
   for (let y = SURF + 16; y < H - 12; y += 10) {
     const d = y - SURF, lam = Math.min(4, 0.5 + d / 140);
     let n = Math.floor(lam) + (R0() < lam % 1 ? 1 : 0);
-    while (n--) { const x = 10 + R0() * (W - 20), yy = y + R0() * 10; addOre(x, yy, pickOre(d, R0()), 4.2 + R0() * 1.8 + Math.min(4, d / 250)); }
+    while (n--) { const x = 10 + R0() * (W - 20), yy = y + R0() * 10; if (inLab(x, yy - SURF, 10)) { R0(); R0(); R0(); continue; } addOre(x, yy, pickOre(d, R0()), 4.2 + R0() * 1.8 + Math.min(4, d / 250)); }
   }
   addOre(HOLES[0] + 14, SURF + 50, ORES[0], 5.4);
   addOre(HOLES[0] - 20, SURF + 94, ORES[1], 5.2);

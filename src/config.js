@@ -1,10 +1,12 @@
 // Monde, positions et équilibrage. Toutes les longueurs sont en unités monde (1 unité = 1 cm).
-export const W = 400, SURF = 230, DEPTH = 1650, H = SURF + DEPTH, Y0 = SURF - 14;
-export const LAB_X = 46;              // centre du labo
-export const HOLES = [150, 218, 286]; // terriers des vers
-export const FX = 360;                // centre de la fonderie
-export const HOPPER_X = 322;          // trémie où les escargots déposent le brut
-export const PILE_MAX = 10;           // tas de brut max devant un terrier
+export const W = 440, SURF = 230, DEPTH = 1650, H = SURF + DEPTH, Y0 = SURF - 14;
+export const LAB_X = 60;                 // centre du dôme
+export const LAB_UG = { x0: 2, x1: 154, d: 124 }; // complexe souterrain (x monde, profondeur)
+export const HOLES = [180, 262, 344];    // terriers des vers
+export const FX = 406;                   // centre de la raffinerie
+export const HOPPER_X = 380;             // entrée du convoyeur
+export const PILE_MAX = 10;
+export const DAY_LEN = 420;              // durée d'un cycle jour / nuit, en secondes
 
 // m: 1 = métal (lingot), 0 = gemme (taille brillant). v = valeur une fois raffiné.
 export const ORES = [
@@ -28,3 +30,4 @@ export const COST = {
   snailPop: [0, 120, 800],
 };
 export const AUTO_LVL = 5;
+export const BOOST = { t: 4, worm: 2.2, snail: 2.6 };
