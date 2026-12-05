@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#4f93d0">
+<title>Organical</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: jeu mobile premium, vivant, tactile, sans bouton inutile
+   IDEA: une coupe de terrain avec, en surface, un laboratoire de verre où l'on fait évoluer des organismes
+   PICTURE: le terrain plein écran ; dans le labo, chaque organisme vit dans sa cuve
+   COLOUR and TYPE: ciel et terres chaudes ; labo en verre menthe bioluminescent ; cuivre pour l'argent ; Fredoka
+   LAYOUT: plein écran, argent en haut, labo en panneau de verre qui monte du bas */
+:root{color-scheme:dark;--ink:#f3fbf8;--dim:#a9c9c2;--mint:#7ef2c9;--mint2:#2fbf98;--line:rgba(210,255,245,.18)}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:#22150d;overflow:hidden;overscroll-behavior:none;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+body{font:16px/1.4 Fredoka,ui-rounded,system-ui,sans-serif;color:var(--ink)}
+#cv{position:fixed;inset:0;width:100%;height:100%;display:block}
+.hud{position:fixed;z-index:5;top:calc(env(safe-area-inset-top,0px) + 12px);left:50%;transform:translateX(-50%);pointer-events:none}
+.money{display:flex;align-items:center;gap:8px;padding:7px 18px 7px 8px;border-radius:999px;background:rgba(24,16,10,.72);border:1px solid rgba(255,236,210,.16);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);box-shadow:0 8px 24px rgba(0,0,0,.28),inset 0 1px 0 rgba(255,255,255,.12)}
+.money.bump{animation:bump .5s cubic-bezier(.2,1.6,.4,1) .55s}
+@keyframes bump{40%{transform:scale(1.12)}100%{transform:scale(1)}}
+.coin{width:26px;height:26px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff6c8,#f2bf4a 45%,#9c6512 100%);box-shadow:inset 0 -2px 3px rgba(80,40,0,.45),0 0 12px rgba(255,200,90,.35);display:grid;place-items:center;color:rgba(120,70,8,.8);font-weight:700;font-size:14px}
+#mv{font-weight:700;font-size:22px;letter-spacing:.2px;font-variant-numeric:tabular-nums;white-space:nowrap;color:#fff6ea}
+#fps{position:fixed;z-index:6;right:10px;top:calc(env(safe-area-inset-top,0px) + 14px);font:600 12px Fredoka,sans-serif;padding:4px 8px;border-radius:8px;background:rgba(0,0,0,.5);color:#9dffe0}
+
+/* ---------- Laboratoire (verre) ---------- */
+.lab{position:fixed;inset:0;z-index:4;display:flex;align-items:flex-end;justify-content:center;opacity:0;pointer-events:none;transition:opacity .28s}
+.lab.open{opacity:1;pointer-events:auto}
+.scrim{position:absolute;inset:0;background:radial-gradient(120% 90% at 50% 100%,rgba(4,30,30,.62),rgba(2,10,12,.38))}
+.panel{position:relative;width:min(540px,100%);max-height:min(86dvh,780px);display:flex;flex-direction:column;border-radius:32px 32px 0 0;padding:18px 14px 0;
+  background:linear-gradient(165deg,rgba(180,255,238,.2),rgba(40,96,98,.22) 40%,rgba(8,34,38,.5));
+  backdrop-filter:blur(26px) saturate(1.6);-webkit-backdrop-filter:blur(26px) saturate(1.6);
+  border:1px solid var(--line);border-bottom:0;box-shadow:inset 0 1px 0 rgba(255,255,255,.45),inset 0 0 40px rgba(126,242,201,.08),0 -24px 70px rgba(0,0,0,.45);
+  transform:translateY(60px);transition:transform .42s cubic-bezier(.2,.95,.25,1.04)}
+.lab.open .panel{transform:none}
+@media(min-width:620px){.lab{align-items:center}.panel{border-radius:32px;border-bottom:1px solid var(--line);max-height:min(86dvh,760px)}}
+.panel::before{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;background:radial-gradient(80% 40% at 15% 0%,rgba(255,255,255,.22),transparent 60%)}
+.lh{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:0 6px}
+.lh h2{margin:0;font-size:26px;font-weight:700;line-height:1.05}
+.lh p{margin:4px 0 0;color:var(--dim);font-size:14px}
+.x{flex:none;width:42px;height:42px;border-radius:50%;border:1px solid var(--line);background:rgba(255,255,255,.08);color:var(--ink);display:grid;place-items:center;cursor:pointer}
+.tabs{display:flex;gap:4px;margin:14px 6px 12px;padding:4px;border-radius:16px;background:rgba(0,20,22,.35);border:1px solid rgba(210,255,245,.1)}
+.tabs button{flex:1;min-height:40px;border:0;border-radius:12px;background:transparent;color:var(--dim);font:600 15px Fredoka,sans-serif;cursor:pointer;transition:background .2s,color .2s}
+.tabs button.on{background:rgba(210,255,245,.16);color:var(--ink);box-shadow:inset 0 1px 0 rgba(255,255,255,.25)}
+#labList{overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;padding:0 4px calc(env(safe-area-inset-bottom,0px) + 18px);display:grid;gap:10px;-webkit-overflow-scrolling:touch}
+.card{position:relative;display:grid;grid-template-columns:88px minmax(0,1fr);gap:12px;padding:12px 12px 12px 8px;border-radius:24px;background:linear-gradient(160deg,rgba(255,255,255,.12),rgba(255,255,255,.04));border:1px solid rgba(220,255,250,.14);box-shadow:inset 0 1px 0 rgba(255,255,255,.18)}
+.card[hidden]{display:none}
+.card.up{animation:up .9s ease-out}
+@keyframes up{0%{box-shadow:inset 0 1px 0 rgba(255,255,255,.18),0 0 0 0 rgba(126,242,201,.7)}30%{box-shadow:inset 0 1px 0 rgba(255,255,255,.3),0 0 0 6px rgba(126,242,201,.18)}100%{box-shadow:inset 0 1px 0 rgba(255,255,255,.18),0 0 0 14px rgba(126,242,201,0)}}
+.tank{width:88px;height:150px;align-self:center}
+.tank canvas{width:100%;height:100%;display:block}
+.ch{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
+.ch h3{margin:0;font-size:19px;font-weight:600;line-height:1.1}
+.lat{margin:2px 0 0;font-size:13px;color:var(--dim);font-style:italic}
+.lvl{flex:none;padding:3px 10px;border-radius:999px;font-size:13px;font-weight:600;background:rgba(126,242,201,.16);color:var(--mint);border:1px solid rgba(126,242,201,.3)}
+.lvl.lk{background:rgba(255,255,255,.06);color:var(--dim);border-color:rgba(255,255,255,.12)}
+.role{margin:6px 0 8px;font-size:14px;color:#d6ece7}
+.chips{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.chip{padding:6px 9px;border-radius:12px;background:rgba(0,24,26,.32);border:1px solid rgba(210,255,245,.08);display:grid;line-height:1.2}
+.chip span{font-size:12px;color:var(--dim)}
+.chip b{font-size:14.5px;font-weight:600;white-space:nowrap;font-variant-numeric:tabular-nums}
+.chip em{font-style:normal;font-size:12.5px;color:var(--mint);white-space:nowrap;min-height:15px}
+.ms{display:flex;align-items:center;gap:8px;margin:9px 0 10px;font-size:13px;color:var(--dim)}
+.dots{display:flex;gap:4px;flex:none}
+.dots i{width:14px;height:6px;border-radius:3px;background:rgba(255,255,255,.12)}
+.dots i.on{background:linear-gradient(90deg,var(--mint),#b5ffe6);box-shadow:0 0 8px rgba(126,242,201,.6)}
+.acts{display:flex;gap:6px;flex-wrap:wrap}
+.acts button{flex:1 1 130px;min-height:46px;border-radius:15px;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:0 12px;font:600 15px Fredoka,sans-serif;cursor:pointer;transition:transform .12s,filter .2s}
+.acts button:active{transform:scale(.97)}
+.acts b{font-weight:700;white-space:nowrap}
+.evo{border:0;color:#03261d;background:linear-gradient(180deg,#a9ffe2,#3fd3a8);box-shadow:inset 0 1px 0 rgba(255,255,255,.6),0 6px 16px rgba(47,191,152,.3)}
+.pop{border:1px solid rgba(210,255,245,.22);color:var(--ink);background:rgba(255,255,255,.07)}
+.acts button:disabled{filter:grayscale(.8) brightness(.7);box-shadow:none;cursor:default}
+.acts button:focus-visible,.x:focus-visible,.tabs button:focus-visible{outline:2px solid var(--mint);outline-offset:2px}
+.locked .tank{opacity:.75}
+@media(max-width:360px){.card{grid-template-columns:72px minmax(0,1fr)}.tank{width:72px;height:130px}}
+@media(prefers-reduced-motion:reduce){.panel,.lab{transition:none}.card.up,.money.bump{animation:none}}
+</style></head><body>
+<canvas id="cv" aria-label="Terrain de jeu. Glissez verticalement pour descendre sous terre."></canvas>
+<div class="hud"><div class="money"><div class="coin">€</div><span id="mv">0 €</span></div></div>
+<div id="fps" hidden></div>
+<div id="lab" class="lab" aria-hidden="true">
+  <div class="scrim"></div>
+  <section class="panel" role="dialog" aria-label="Laboratoire">
+    <div class="lh"><div><h2>Laboratoire</h2><p>Faites évoluer vos organismes et vos installations.</p></div>
+      <button id="labX" class="x" type="button" aria-label="Fermer le labo"><svg width="14" height="14" viewBox="0 0 14 14"><path d="M2 2l10 10M12 2L2 12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button></div>
+    <nav class="tabs"><button type="button" data-tab="org">Organismes</button><button type="button" data-tab="ins">Installations</button></nav>
+    <div id="labList"></div>
+  </section>
+</div>
+<script type="module" src="src/main.js"></script>
+</body></html>

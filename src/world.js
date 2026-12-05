@@ -1,0 +1,138 @@
+// Le sous-sol : couches, texture, minerais enfouis, et creusage.
+import { W, SURF, H, Y0, ORES, HOLES, LAB_X, FX } from './config.js';
+import { TAU, clamp, rgba, lite, shade, seeded, vn, fbm, makeCanvas } from './util.js';
+
+export const surfAt = (x) => SURF + Math.sin(x * 0.031) * 2.2 + Math.sin(x * 0.011 + 1.3) * 3;
+const SX = [], WB = [];
+for (let x = 0; x <= W; x++) { SX.push(surfAt(x)); WB.push((vn(x * 0.025, 3.7) - 0.5) * 38 + (vn(x * 0.09, 9.1) - 0.5) * 9); }
+
+// Humus, terre, argile, marne, schiste.
+const LAY = [[0, [50, 33, 23]], [30, [100, 67, 43]], [300, [148, 87, 50]], [680, [150, 131, 102]], [1100, [76, 80, 92]]];
+export function layerCol(d, x) {
+  const w = d + (d > 20 ? WB[clamp(x | 0, 0, W)] : 0);
+  let i = 0; while (i < LAY.length - 1 && w >= LAY[i + 1][0]) i++;
+  const a = LAY[i][1];
+  if (i < LAY.length - 1) { const b = LAY[i + 1][1], t = (w - (LAY[i + 1][0] - 18)) / 18; if (t > 0) return a.map((v, k) => v + (b[k] - v) * t); }
+  return a;
+}
+
+export const world = { soil: null, cav: null, comp: null, sx: null, cx: null, R: 1, ores: [], bands: [] };
+let darkG = null;
+// Image finale du sous-sol = cavité + terre + assombrissement de profondeur, recomposée seulement là où l'on creuse.
+function compose(x0, y0, w, h) {
+  const g = world.cx, R = world.R, sx0 = Math.max(0, Math.floor((x0) * R)), sy0 = Math.max(0, Math.floor((y0 - Y0) * R));
+  const sw = Math.min(world.comp.width - sx0, Math.ceil(w * R) + 2), sh = Math.min(world.comp.height - sy0, Math.ceil(h * R) + 2); if (sw <= 0 || sh <= 0) return;
+  g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(sx0, sy0, sw, sh);
+  g.drawImage(world.cav, sx0, sy0, sw, sh, sx0, sy0, sw, sh); g.drawImage(world.soil, sx0, sy0, sw, sh, sx0, sy0, sw, sh);
+  g.setTransform(R, 0, 0, R, 0, -Y0 * R); g.fillStyle = darkG; g.fillRect(sx0 / R, sy0 / R + Y0, sw / R, sh / R);
+}
+const R0 = seeded(7);
+
+function pickOre(d, r) {
+  let tot = 0;
+  const ws = ORES.map((o) => { if (d < o.d) return 0; let w = o.w * Math.min(3, 1 + (d - o.d) / 260); if (o.v < 10) w *= Math.max(0.15, 1 - d / 800); tot += w; return w; });
+  let q = r * tot; for (let i = 0; i < ws.length; i++) { q -= ws[i]; if (q <= 0) return ORES[i]; }
+  return ORES[0];
+}
+function addOre(x, y, o, r) {
+  const id = world.ores.length;
+  world.ores.push({ x, y, o, r, v: (R0() * 4) | 0, sd: R0() * 100, tk: 0, rv: 0, rt: -9, cl: -1 });
+  const b = Math.floor((y - SURF) / 20); (world.bands[b] = world.bands[b] || []).push(id);
+}
+export function nearOres(x, y, rad, f) {
+  const b0 = Math.floor((y - rad - SURF) / 20), b1 = Math.floor((y + rad - SURF) / 20);
+  for (let b = b0; b <= b1; b++) { const L = world.bands[b]; if (L) for (const i of L) { const o = world.ores[i]; if (Math.abs(o.x - x) < rad + o.r && Math.abs(o.y - y) < rad + o.r) f(o, i); } }
+}
+
+export function genWorld(R) {
+  world.R = R;
+  const h = H - Y0, tmp = makeCanvas(W, h), tc = tmp.getContext('2d');
+  const A = tc.createImageData(W, h), B = tc.createImageData(W, h), D = A.data, E = B.data;
+  for (let y = 0; y < h; y++) {
+    const wy = y + Y0;
+    for (let x = 0; x < W; x++) {
+      const d = wy - SX[x]; if (d < -1) continue;
+      const o = (y * W + x) * 4, col = layerCol(d, x), n = fbm(x * 0.05, wy * 0.05), m = vn(x * 0.23, wy * 0.23);
+      let k = 0.74 + n * 0.46 + (m - 0.5) * 0.18; if (d < 6) k *= 0.45 + 0.55 * Math.max(0, d) / 6;
+      const al = clamp(d + 1, 0, 1) * 255;
+      D[o] = col[0] * k; D[o + 1] = col[1] * k; D[o + 2] = col[2] * k; D[o + 3] = al;
+      E[o] = col[0] * k * 0.3 + 7; E[o + 1] = col[1] * k * 0.25 + 3; E[o + 2] = col[2] * k * 0.22 + 2; E[o + 3] = al;
+    }
+  }
+  const soil = makeCanvas(W * R, h * R), cav = makeCanvas(W * R, h * R);
+  const sx = soil.getContext('2d'), cx = cav.getContext('2d');
+  tc.putImageData(A, 0, 0); sx.imageSmoothingQuality = 'high'; sx.drawImage(tmp, 0, 0, soil.width, soil.height);
+  tc.putImageData(B, 0, 0); cx.imageSmoothingQuality = 'high'; cx.drawImage(tmp, 0, 0, cav.width, cav.height);
+  // Parois de galerie : légère humidité sur la cavité.
+  cx.setTransform(R, 0, 0, R, 0, -Y0 * R);
+  for (let i = 0; i < 2600; i++) { const x = R0() * W, y = SURF + R0() * (H - SURF); cx.fillStyle = `rgba(255,220,190,${0.03 + R0() * 0.05})`; cx.fillRect(x, y, 0.6, 0.6); }
+  sx.setTransform(R, 0, 0, R, 0, -Y0 * R);
+  const below = (x, y) => y - surfAt(x);
+  for (let i = 0; i < 28000; i++) {
+    const x = R0() * W, y = SURF + R0() * (H - SURF), d = below(x, y); if (d < 2) continue;
+    const col = layerCol(d, x), l = R0() < 0.5 ? 1.35 : 0.6, s = 0.4 + R0() * 0.8;
+    sx.fillStyle = rgba(col.map((v) => Math.min(255, v * l)), 0.4); sx.fillRect(x, y, s, s);
+  }
+  for (let i = 0; i < 1500; i++) {
+    const x = R0() * W, y = SURF + Math.pow(R0(), 0.85) * (H - SURF), d = below(x, y); if (d < 4) continue;
+    const r = 0.7 + R0() * (d > 650 ? 4.2 : d > 300 ? 2.8 : 2), col = layerCol(d, x).map((v, k) => v * 0.55 + [150, 140, 128][k] * 0.45), rot = R0() * 3, e = 0.6 + R0() * 0.4;
+    sx.save(); sx.translate(x, y); sx.rotate(rot);
+    sx.fillStyle = 'rgba(0,0,0,.32)'; sx.beginPath(); sx.ellipse(0.5, 0.8, r, r * e, 0, 0, TAU); sx.fill();
+    const g = sx.createRadialGradient(-r * 0.35, -r * 0.35 * e, 0, 0, 0, r * 1.1);
+    g.addColorStop(0, rgba(lite(col, 0.4), 1)); g.addColorStop(0.6, rgba(col, 1)); g.addColorStop(1, rgba(shade(col, 0.55), 1));
+    sx.fillStyle = g; sx.beginPath(); sx.ellipse(0, 0, r, r * e, 0, 0, TAU); sx.fill(); sx.restore();
+  }
+  // Racines, sauf sous les bâtiments.
+  const br = [];
+  for (let i = 0; i < 52; i++) { const x = R0() * W; if (Math.abs(x - LAB_X) < 38 || Math.abs(x - FX) < 30) continue; br.push([x, surfAt(x) + 1, Math.PI / 2 + (R0() - 0.5) * 0.7, 14 + R0() * 80, 0.35 + R0() * 0.5]); }
+  sx.lineCap = 'round'; sx.lineJoin = 'round';
+  while (br.length) {
+    let [x, y, a, len, w] = br.pop();
+    sx.strokeStyle = `rgba(208,172,122,${0.12 + w * 0.22})`; sx.lineWidth = w; sx.beginPath(); sx.moveTo(x, y);
+    for (let s = 0; s < len; s += 2.5) {
+      a += (R0() - 0.5) * 0.55; a += (Math.PI / 2 - a) * 0.04; x += Math.cos(a) * 2.5; y += Math.sin(a) * 2.5; sx.lineTo(x, y);
+      if (w > 0.25 && R0() < 0.06) br.push([x, y, a + (R0() < 0.5 ? -1 : 1) * (0.5 + R0() * 0.6), len * 0.5 * R0() + 5, w * 0.6]);
+    }
+    sx.stroke();
+  }
+  // Fondations des bâtiments.
+  for (const [cx0, hw, dd] of [[LAB_X, 40, 16], [FX, 32, 12]]) {
+    const g = sx.createLinearGradient(0, SURF, 0, SURF + dd + 6); g.addColorStop(0, 'rgba(40,28,20,.55)'); g.addColorStop(1, 'rgba(40,28,20,0)');
+    sx.fillStyle = g; sx.fillRect(cx0 - hw, SURF - 4, hw * 2, dd + 10);
+  }
+  // Fossiles dans l'argile et la marne.
+  for (let i = 0; i < 18; i++) {
+    const x = 10 + R0() * (W - 20), y = SURF + 320 + R0() * 720, s = 0.8 + R0() * 0.7;
+    sx.strokeStyle = 'rgba(234,218,186,.42)'; sx.lineWidth = 0.55; sx.beginPath();
+    for (let th = 0; th < 4.4 * Math.PI; th += 0.2) { const r = (1 + th * 0.5) * s; sx.lineTo(x + Math.cos(th) * r, y + Math.sin(th) * r); }
+    sx.stroke();
+    for (let th = Math.PI; th < 4.4 * Math.PI; th += 0.7) { const r = (1 + th * 0.5) * s; sx.beginPath(); sx.moveTo(x + Math.cos(th) * r * 0.82, y + Math.sin(th) * r * 0.82); sx.lineTo(x + Math.cos(th) * r, y + Math.sin(th) * r); sx.stroke(); }
+  }
+  for (let i = 0; i < 40; i++) { const x = R0() * W, y = SURF + 700 + R0() * 380; sx.fillStyle = 'rgba(255,240,210,.06)'; sx.beginPath(); sx.ellipse(x, y, 30 + R0() * 60, 1.2 + R0() * 1.5, 0, 0, TAU); sx.fill(); }
+  for (let i = 0; i < 80; i++) {
+    let x = R0() * W, y = SURF + 1120 + R0() * 520, a = R0() * TAU;
+    sx.strokeStyle = 'rgba(18,20,26,.65)'; sx.lineWidth = 0.6; sx.beginPath(); sx.moveTo(x, y);
+    for (let s = 0; s < 8; s++) { a += (R0() - 0.5) * 1.2; x += Math.cos(a) * 4; y += Math.sin(a) * 4; sx.lineTo(x, y); }
+    sx.stroke();
+  }
+  world.soil = soil; world.cav = cav; world.sx = sx;
+  world.comp = makeCanvas(W * R, h * R); world.cx = world.comp.getContext('2d');
+  darkG = world.cx.createLinearGradient(0, SURF + 20, 0, SURF + 1600); darkG.addColorStop(0, 'rgba(10,5,2,0)'); darkG.addColorStop(0.2, 'rgba(10,5,2,.2)'); darkG.addColorStop(1, 'rgba(10,5,2,.64)');
+  compose(0, Y0, W, h);
+  // Minerais : plus nombreux et plus précieux en profondeur.
+  for (let y = SURF + 16; y < H - 12; y += 10) {
+    const d = y - SURF, lam = Math.min(4, 0.5 + d / 140);
+    let n = Math.floor(lam) + (R0() < lam % 1 ? 1 : 0);
+    while (n--) { const x = 10 + R0() * (W - 20), yy = y + R0() * 10; addOre(x, yy, pickOre(d, R0()), 4.2 + R0() * 1.8 + Math.min(4, d / 250)); }
+  }
+  addOre(HOLES[0] + 14, SURF + 50, ORES[0], 5.4);
+  addOre(HOLES[0] - 20, SURF + 94, ORES[1], 5.2);
+}
+
+export function carve(x, y, r) {
+  const sx = world.sx;
+  sx.globalCompositeOperation = 'destination-out'; sx.beginPath(); sx.arc(x, y, r, 0, TAU); sx.fill();
+  sx.globalCompositeOperation = 'source-atop'; sx.strokeStyle = 'rgba(16,8,4,.045)'; sx.lineWidth = 1.4; sx.beginPath(); sx.arc(x, y, r + 0.7, 0, TAU); sx.stroke();
+  sx.globalCompositeOperation = 'source-over';
+  compose(x - r - 3, y - r - 3, r * 2 + 6, r * 2 + 6);
+}
