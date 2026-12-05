@@ -20,7 +20,15 @@ export function layerCol(d, x) {
 export const world = { soil: null, cav: null, comp: null, sx: null, cx: null, R: 1, ores: [], bands: [], deco: [] };
 let darkG = null;
 // Image finale du sous-sol = cavité + terre + assombrissement de profondeur, recomposée seulement là où l'on creuse.
-function compose(x0, y0, w, h) {
+const BAND = 96; let bandOk = [];
+// Les bandes du sous-sol ne sont composées qu'au moment où elles deviennent visibles : démarrage immédiat.
+export function ensureComp(y0, y1) {
+  if (!world.comp) return;
+  const b0 = Math.max(0, Math.floor((y0 - Y0) / BAND)), b1 = Math.min(bandOk.length - 1, Math.floor((y1 - Y0) / BAND));
+  for (let b = b0; b <= b1; b++) if (!bandOk[b]) { bandOk[b] = true; compose(0, Y0 + b * BAND, W, BAND, true); }
+}
+function compose(x0, y0, w, h, force) {
+  if (!force) { const b0 = Math.floor((y0 - Y0) / BAND), b1 = Math.floor((y0 + h - Y0) / BAND); let any = false; for (let b = Math.max(0, b0); b <= b1; b++) if (bandOk[b]) any = true; if (!any) return; }
   const g = world.cx, R = world.R, sx0 = Math.max(0, Math.floor((x0) * R)), sy0 = Math.max(0, Math.floor((y0 - Y0) * R));
   const sw = Math.min(world.comp.width - sx0, Math.ceil(w * R) + 2), sh = Math.min(world.comp.height - sy0, Math.ceil(h * R) + 2); if (sw <= 0 || sh <= 0) return;
   g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(sx0, sy0, sw, sh);
@@ -47,15 +55,20 @@ export function nearOres(x, y, rad, f) {
 
 export function genWorld(R) {
   world.R = R;
-  const h = H - Y0, tmp = makeCanvas(W, h), tc = tmp.getContext('2d');
-  const A = tc.createImageData(W, h), B = tc.createImageData(W, h), D = A.data, E = B.data;
-  for (let y = 0; y < h; y++) {
-    const wy = y + Y0;
-    for (let x = 0; x < W; x++) {
-      const d = wy - SX[x]; if (d < -1) continue;
-      const o = (y * W + x) * 4, col = layerCol(d, x), n = fbm(x * 0.05, wy * 0.05), m = vn(x * 0.23, wy * 0.23);
+  // Texture de base calculée à demi-résolution (4 fois moins de pixels), puis agrandie avec lissage.
+  const h = H - Y0, hw = W >> 1, hh = Math.ceil(h / 2), tmp = makeCanvas(hw, hh), tc = tmp.getContext('2d');
+  const A = tc.createImageData(hw, hh), B = tc.createImageData(hw, hh), D = A.data, E = B.data;
+  // Bruit basse fréquence sur une grille de 8 unités, interpolé : même rendu, bien moins de calculs.
+  const GS = 8, gw = Math.ceil(W / GS) + 2, gh = Math.ceil(h / GS) + 2, FN = new Float32Array(gw * gh);
+  for (let j = 0; j < gh; j++) for (let i = 0; i < gw; i++) FN[j * gw + i] = fbm(i * GS * 0.05, (j * GS + Y0) * 0.05);
+  const fbmAt = (x, y) => { const fx = x / GS, fy = (y - Y0) / GS, i = fx | 0, j = fy | 0, tx = fx - i, ty = fy - j, k = j * gw + i, a = FN[k] + (FN[k + 1] - FN[k]) * tx, b = FN[k + gw] + (FN[k + gw + 1] - FN[k + gw]) * tx; return a + (b - a) * ty; };
+  for (let yy = 0; yy < hh; yy++) {
+    const wy = yy * 2 + Y0;
+    for (let xx = 0; xx < hw; xx++) {
+      const x = xx * 2, d = wy - SX[x]; if (d < -2) continue;
+      const o = (yy * hw + xx) * 4, col = layerCol(d, x), n = fbmAt(x, wy), m = vn(x * 0.23, wy * 0.23);
       let k = 0.74 + n * 0.46 + (m - 0.5) * 0.18; if (d < 6) k *= 0.45 + 0.55 * Math.max(0, d) / 6;
-      const al = clamp(d + 1, 0, 1) * 255;
+      const al = clamp((d + 2) / 2, 0, 1) * 255;
       D[o] = col[0] * k; D[o + 1] = col[1] * k; D[o + 2] = col[2] * k; D[o + 3] = al;
       E[o] = col[0] * k * 0.2 + 6; E[o + 1] = col[1] * k * 0.19 + 7; E[o + 2] = col[2] * k * 0.2 + 9; E[o + 3] = al;
     }
@@ -69,11 +82,15 @@ export function genWorld(R) {
   for (let i = 0; i < 2600; i++) { const x = R0() * W, y = SURF + R0() * (H - SURF); cx.fillStyle = `rgba(255,220,190,${0.03 + R0() * 0.05})`; cx.fillRect(x, y, 0.6, 0.6); }
   sx.setTransform(R, 0, 0, R, 0, -Y0 * R);
   const below = (x, y) => y - surfAt(x);
+  // Grains : regroupés par teinte (quantifiée) pour un seul remplissage par couleur.
+  const grains = new Map();
   for (let i = 0; i < 28000; i++) {
     const x = R0() * W, y = SURF + R0() * (H - SURF), d = below(x, y); if (d < 2) continue;
     const col = layerCol(d, x), l = R0() < 0.5 ? 1.35 : 0.6, s = 0.4 + R0() * 0.8;
-    sx.fillStyle = rgba(col.map((v) => Math.min(255, v * l)), 0.4); sx.fillRect(x, y, s, s);
+    const key = col.map((v) => Math.min(255, Math.round((v * l) / 6) * 6)).join();
+    let L = grains.get(key); if (!L) grains.set(key, (L = [])); L.push(x, y, s);
   }
+  for (const [key, L] of grains) { sx.fillStyle = `rgba(${key},.4)`; sx.beginPath(); for (let k = 0; k < L.length; k += 3) sx.rect(L[k], L[k + 1], L[k + 2], L[k + 2]); sx.fill(); }
   for (let i = 0; i < 1500; i++) {
     const x = R0() * W, y = SURF + Math.pow(R0(), 0.85) * (H - SURF), d = below(x, y); if (d < 4) continue;
     const r = 0.7 + R0() * (d > 650 ? 4.2 : d > 300 ? 2.8 : 2), col = layerCol(d, x).map((v, k) => v * 0.55 + [150, 140, 128][k] * 0.45), rot = R0() * 3, e = 0.6 + R0() * 0.4;
@@ -142,7 +159,7 @@ export function genWorld(R) {
   world.soil = soil; world.cav = cav; world.sx = sx;
   world.comp = makeCanvas(W * R, h * R); world.cx = world.comp.getContext('2d');
   darkG = world.cx.createLinearGradient(0, SURF + 20, 0, SURF + 1600); darkG.addColorStop(0, 'rgba(6,4,6,0)'); darkG.addColorStop(0.15, 'rgba(6,4,8,.28)'); darkG.addColorStop(1, 'rgba(4,4,10,.72)');
-  compose(0, Y0, W, h);
+  bandOk = new Array(Math.ceil(h / BAND)).fill(false);
   // Minerais : plus nombreux et plus précieux en profondeur.
   for (let y = SURF + 16; y < H - 12; y += 10) {
     const d = y - SURF, lam = Math.min(4, 0.5 + d / 140);

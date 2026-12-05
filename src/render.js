@@ -2,7 +2,7 @@
 // ici : paysage en couches, sous-sol, minerais, bâtiments, créatures, lumière du jour et de la nuit, effets.
 import { W, SURF, H, Y0, LAB_X, HOLES, FX, WORM, FORGE } from './config.js';
 import { TAU, clamp, rgba, lite, grad, lin, rrect, fmt, fm, seeded, hash, ease } from './util.js';
-import { surfAt, world } from './world.js';
+import { surfAt, world, ensureComp } from './world.js';
 import { blitOre, blitGlow, blitSoft, blitCoin, getK } from './sprites.js';
 import { drawWorm } from './worm.js';
 import { drawSnail } from './snail.js';
@@ -158,6 +158,7 @@ export function render() {
   }
   // Sous-sol (une seule image pré-composée).
   const y0 = Math.max(Y0, camY - 2), y1 = Math.min(H, camY + viewH + 2), R = world.R;
+  ensureComp(y0, y1);
   if (y1 > y0) {
     const sy0 = (y0 - Y0) * R, sh = (y1 - y0) * R;
     c.drawImage(world.comp, 0, sy0, world.comp.width, sh, 0, y0, W, y1 - y0);

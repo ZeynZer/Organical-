@@ -11,14 +11,14 @@ Tycoon minier mobile : des organismes creusent, transportent et font prospérer 
 
 ## Interface
 
-- **En haut** : crédits et revenus par seconde, minerais remontés par minute, profondeur record et minerais découverts. Boutons Statistiques, Missions et Réglages (son, vibrations, réinitialisation).
+- **En haut** (posé au-dessus de la surface, il défile avec le terrain quand on descend) : crédits et revenus par seconde, minerais remontés par minute, profondeur record et minerais découverts. Boutons Statistiques, Missions et Réglages (son, vibrations, réinitialisation).
 - **Mission en cours** : description, progression, prime à récupérer d'un toucher.
 - **Navigation** : Labo (le terrain), Organismes, Cartes (collection des minerais), Améliorations (raffinerie), Boutique (accélérateurs temporaires payés en crédits). Les pastilles comptent les achats possibles et les nouvelles cartes.
 
 À côté de la boucle :
 
 - **Tutoriel** : à la première partie, un projecteur montre tour à tour le labo, le ver, l'escargot, la raffinerie, la mission et l'évolution, et attend chaque action. Il peut être passé.
-- **Loupe** : restez appuyé sur une zone pour zoomer dessus ; le doigt promène la loupe, relâcher dézoome.
+- **Loupe** : restez appuyé sur une zone pour zoomer dessus. Le zoom reste après le relâchement : on s'y déplace en glissant, on y touche normalement, et un nouvel appui long dézoome.
 - **Stimuler** : touchez un ver qui creuse ou un escargot en route pour l'accélérer quelques secondes.
 - **Objectifs** : une suite d'objectifs guide la progression ; chacun rapporte une prime à récupérer d'un toucher.
 - **Découvertes** : chaque nouveau minerai est annoncé et rejoint la collection du labo.

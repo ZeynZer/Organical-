@@ -13,26 +13,29 @@ import { initTuto, tickTuto, noteDrag, restartTuto } from './tuto.js';
 import { initHud, hudFrame, setNav, toast, gain, buzz, onClaimCoins, onReset } from './hud.js';
 
 const $ = (s) => document.querySelector(s);
-const cv = $('#cv'), skyCv = $('#sky'), fpsEl = $('#fps'), fx = $('#zfx'), stats = $('.stats'), nav = $('#nav');
+const top = $('header.top'), toastsEl = $('#toasts'), cv = $('#cv'), skyCv = $('#sky'), fpsEl = $('#fps'), fx = $('#zfx'), stats = $('.stats'), nav = $('#nav');
 V.c = cv.getContext('2d');
 V.ui = true;
 setFmt(fmt);
 const sky = /nosky/.test(location.search) ? null : createSky(skyCv); // sans WebGL, le canvas garde son dégradé CSS
 let camV = 0, camT = null, dragging = false, speed = 1;
-// Loupe : rester appuyé sur une zone zoome dessus, le doigt promène la loupe, relâcher dézoome.
-const HZ = { k: 0, dir: 0, px: 0, py: 0, timer: 0, M: 2.6 };
+// Loupe : rester appuyé zoome sur la zone (le doigt la promène tant qu'il reste posé), le zoom reste après
+// le relâchement ; on s'y déplace en glissant, on y touche normalement, et un nouvel appui long dézoome.
+const HZ = { k: 0, dir: 0, fx: 0, fy: 0, ax: 0, ay: 0, hold: false, timer: 0, M: 2.6 };
+const zoomed = () => HZ.k > 0 || HZ.dir !== 0;
+let hudY = 0; // décalage du HUD du haut : il reste au-dessus de la surface et défile avec le terrain
 
 // Le haut de l'écran est occupé par le HUD, le bas par la navigation : la caméra en tient compte.
 const clampCam = (v) => clamp(v, SURF - V.viewH * 0.62, H - V.viewH + 10 + (V.insB || 0) / V.sc);
 function layout() {
   const g = $('#goal'), gb = g.hidden ? stats.getBoundingClientRect() : g.getBoundingClientRect(), nb = nav.getBoundingClientRect();
-  V.insT = gb.bottom; V.insB = V.cssH - nb.top;
-  document.documentElement.style.setProperty('--labT', Math.round(stats.getBoundingClientRect().bottom + 10) + 'px');
+  V.hudH = top.offsetHeight; V.insT0 = gb.bottom + hudY; V.insT = Math.max(0, V.insT0 - hudY); V.insB = V.cssH - nb.top;
+  document.documentElement.style.setProperty('--labT', Math.round(stats.getBoundingClientRect().bottom + hudY + 10) + 'px');
   document.documentElement.style.setProperty('--labB', Math.round(V.cssH - nb.top + 8) + 'px');
   const r = $('.sc.cr .ic').getBoundingClientRect(); V.hud.x = r.left + r.width / 2; V.hud.y = r.top + r.height / 2;
 }
 // Position de repos : la surface juste sous le HUD, avec le dôme entier visible.
-const restCam = () => SURF - (V.insT + Math.max(110 * V.sc, (V.cssH - V.insT - V.insB) * 0.3)) / V.sc;
+const restCam = () => SURF - (V.insT0 + Math.max(110 * V.sc, (V.cssH - V.insT0 - V.insB) * 0.3)) / V.sc;
 function resize() {
   V.cssW = innerWidth; V.cssH = innerHeight; V.dpr = Math.min(devicePixelRatio || 1, 2);
   cv.width = Math.round(V.cssW * V.dpr); cv.height = Math.round(V.cssH * V.dpr);
@@ -54,20 +57,31 @@ function zoomView() {
   const fsx = fs0[0] + (fs1[0] - fs0[0]) * e, fsy = fs0[1] + (fs1[1] - fs0[1]) * e;
   return { sc: zs, offX: fsx - F[0] * zs, camY: F[1] - fsy / zs, viewH: V.cssH / zs, e };
 }
+// Le point visé F glisse de sa place dans la vue normale vers l'ancre A (là où le doigt l'a désigné).
 function holdView() {
-  const e = eio(HZ.k), m = 1 + (HZ.M - 1) * e, sc = V.sc * m, wx = (HZ.px - V.offX) / V.sc, wy = HZ.py / V.sc + V.camY;
-  return { sc, offX: HZ.px - wx * sc, camY: wy - HZ.py / sc, viewH: V.cssH / sc, e: 0 };
+  const e = eio(HZ.k), sc = V.sc * (1 + (HZ.M - 1) * e);
+  const s0x = V.offX + HZ.fx * V.sc, s0y = (HZ.fy - V.camY) * V.sc, ax = s0x + (HZ.ax - s0x) * e, ay = s0y + (HZ.ay - s0y) * e;
+  return { sc, offX: ax - HZ.fx * sc, camY: HZ.fy - ay / sc, viewH: V.cssH / sc, e: 0 };
+}
+function zoomIn(px, py) { HZ.fx = (px - V.offX) / V.sc; HZ.fy = py / V.sc + V.camY; HZ.ax = px; HZ.ay = py; HZ.dir = 1; HZ.hold = true; camV = 0; camT = null; buzz(12); sfx.whoosh(true); }
+function zoomOut() { if (!zoomed()) return; HZ.hold = false; HZ.dir = -1; V.camY = clampCam(HZ.fy - HZ.ay / V.sc); camT = null; camV = 0; buzz(10); sfx.whoosh(false); }
+// Garde la vue zoomée à l'intérieur du terrain.
+function clampZoom() {
+  const sc = V.sc * HZ.M, L = -V.offX / V.sc, Rr = (V.cssW - V.offX) / V.sc;
+  HZ.fx = clamp(HZ.fx, L + HZ.ax / sc, Math.max(L + HZ.ax / sc, Rr - (V.cssW - HZ.ax) / sc));
+  HZ.fy = clamp(HZ.fy, SURF - V.viewH * 0.62 + HZ.ay / sc, H + 10 - (V.cssH - HZ.ay) / sc);
 }
 function enterLab(tab) {
   Z.tab = tab; setNav(tab);
   if (isOpen()) { setTab(tab); return; }
   if (Z.dir > 0) return;
-  camT = null; camV = 0; Z.dir = 1; HZ.dir = 0; HZ.k = 0; sfx.whoosh(true); buzz(8);
+  if (zoomed()) { V.camY = clampCam(HZ.fy - HZ.ay / V.sc); HZ.dir = 0; HZ.k = 0; HZ.hold = false; }
+  camT = null; camV = 0; Z.dir = 1; sfx.whoosh(true); buzz(8);
   document.body.classList.add('zooming');
 }
 function leaveLab() { setNav('home'); Z.dir = -1; Z.k = Math.min(Z.k, 1); sfx.whoosh(false); document.body.classList.remove('inlab'); document.body.classList.add('zooming'); }
 function nav2(t) {
-  if (t === 'home') { if (isOpen()) closeLab(); else if (Z.dir > 0) leaveLab(); else camT = clampCam(restCam()); return; }
+  if (t === 'home') { if (zoomed() && !isOpen()) { zoomOut(); return; } if (isOpen()) closeLab(); else if (Z.dir > 0) leaveLab(); else camT = clampCam(restCam()); return; }
   enterLab(t);
 }
 
@@ -91,29 +105,45 @@ function tap(px, py) {
     else { sfx.nope(); G.pops.push({ x: FX, y: bf - 104, txt: G.forge.cur || G.forge.queue.length ? 'Raffinage en cours' : 'Rien à vendre', t0: G.T, col: '#bfefff' }); }
   }
 }
-let pid = null, src = null, lx = 0, sy0 = 0, ly = 0, lt = 0, moved = false;
+let pid = null, src = null, lx = 0, sx0 = 0, sy0 = 0, ly = 0, lt = 0, moved = false;
 const busy = () => Z.dir || isOpen();
 const goalEl = $('#goal');
-const down = (e) => { initAudio(); if (busy() || pid !== null) return; pid = e.pointerId; src = e.currentTarget; try { src.setPointerCapture(pid); } catch (x) { /* déjà relâché */ } dragging = true; moved = false; sy0 = ly = e.clientY; lx = e.clientX; lt = performance.now(); camV = 0; camT = null;
+const down = (e) => {
+  initAudio(); if (busy() || pid !== null) return;
+  pid = e.pointerId; src = e.currentTarget; try { src.setPointerCapture(pid); } catch (x) { /* déjà relâché */ }
+  dragging = true; moved = false; sx0 = lx = e.clientX; sy0 = ly = e.clientY; lt = performance.now(); camV = 0; camT = null;
   clearTimeout(HZ.timer);
-  if (src === cv) HZ.timer = setTimeout(() => { if (pid !== null && !moved && !busy()) { HZ.dir = 1; HZ.px = lx; HZ.py = ly; camV = 0; buzz(12); sfx.tap(); } }, 380);
+  if (src === cv) HZ.timer = setTimeout(() => { if (pid === null || moved || busy()) return; moved = true; if (HZ.k > 0 && HZ.dir >= 0) zoomOut(); else zoomIn(lx, ly); }, 420);
 };
 cv.addEventListener('pointerdown', down); goalEl.addEventListener('pointerdown', down);
 const mv = (e) => {
   if (e.pointerId !== pid) return;
-  if (HZ.dir > 0) { HZ.px = e.clientX; HZ.py = e.clientY; return; }
+  const dx = e.clientX - lx, dy = e.clientY - ly, now = performance.now();
   lx = e.clientX;
-  const dy = e.clientY - ly, now = performance.now(); if (Math.abs(e.clientY - sy0) > 7) { moved = true; clearTimeout(HZ.timer); noteDrag(); }
+  if (HZ.hold) { HZ.fx = (e.clientX - V.offX) / V.sc; HZ.fy = e.clientY / V.sc + V.camY; HZ.ax = e.clientX; HZ.ay = e.clientY; ly = e.clientY; return; }
+  if (!moved && Math.hypot(e.clientX - sx0, e.clientY - sy0) > 7) { moved = true; clearTimeout(HZ.timer); noteDrag(); }
+  if (!moved) return;
+  if (HZ.k > 0 && HZ.dir >= 0) { const sc = V.sc * HZ.M; HZ.fx -= dx / sc; HZ.fy -= dy / sc; clampZoom(); ly = e.clientY; return; }
   V.camY = clampCam(V.camY - dy / V.sc); const dt = Math.max(1, now - lt) / 1000; camV = camV * 0.6 + (-dy / V.sc / dt) * 0.4; ly = e.clientY; lt = now;
 };
 cv.addEventListener('pointermove', mv); goalEl.addEventListener('pointermove', mv);
-const end = (e) => { if (e.pointerId !== pid) return; pid = null; dragging = false; clearTimeout(HZ.timer);
-  if (HZ.dir > 0) { HZ.dir = -1; camV = 0; src = null; return; } const fromGoal = src === goalEl; src = null;
-  if (fromGoal) { if (moved) goalEl.dataset.drag = String(Date.now()); else delete goalEl.dataset.drag; if (!moved) camV = 0; else if (performance.now() - lt > 90) camV = 0; return; }
-  if (!moved) { camV = 0; tap(e.clientX, e.clientY); } else if (performance.now() - lt > 90) camV = 0; };
+const end = (e) => {
+  if (e.pointerId !== pid) return; pid = null; dragging = false; clearTimeout(HZ.timer);
+  const fromGoal = src === goalEl; src = null;
+  if (HZ.hold) { HZ.hold = false; clampZoom(); camV = 0; return; }
+  if (fromGoal) { if (moved) goalEl.dataset.drag = String(Date.now()); else delete goalEl.dataset.drag; if (!moved || performance.now() - lt > 90) camV = 0; return; }
+  if (moved) { if (performance.now() - lt > 90 || HZ.k > 0) camV = 0; return; }
+  camV = 0;
+  if (HZ.k > 0) { if (HZ.dir < 0) return; const b = { sc: V.sc, offX: V.offX, camY: V.camY, viewH: V.viewH }; Object.assign(V, holdView()); tap(e.clientX, e.clientY); Object.assign(V, b); return; }
+  tap(e.clientX, e.clientY);
+};
 for (const el of [cv, goalEl]) { el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end); }
-cv.addEventListener('wheel', (e) => { e.preventDefault(); if (busy()) return; camT = null; camV = 0; V.camY = clampCam(V.camY + e.deltaY / V.sc); }, { passive: false });
-addEventListener('keydown', (e) => { if (busy()) return; if (e.key === 'ArrowDown' || e.key === 'ArrowUp') camT = clampCam((camT ?? V.camY) + (e.key === 'ArrowDown' ? 140 : -140)); });
+cv.addEventListener('wheel', (e) => {
+  e.preventDefault(); if (busy()) return; camT = null; camV = 0;
+  if (HZ.k > 0 && HZ.dir >= 0) { HZ.fy += e.deltaY / (V.sc * HZ.M); clampZoom(); return; }
+  V.camY = clampCam(V.camY + e.deltaY / V.sc);
+}, { passive: false });
+addEventListener('keydown', (e) => { if (busy() || zoomed()) return; if (e.key === 'ArrowDown' || e.key === 'ArrowUp') camT = clampCam((camT ?? V.camY) + (e.key === 'ArrowDown' ? 140 : -140)); });
 addEventListener('resize', resize);
 addEventListener('pointerdown', () => initAudio(), { capture: true });
 
@@ -140,7 +170,7 @@ onClaimCoins((x, y) => { for (let i = 0; i < 12; i++) G.coins.push({ x: (x - V.o
 onReset(() => { try { localStorage.removeItem(KEY); } catch (e) { /* ignore */ } location.hash = 'reset'; location.reload(); });
 
 /* ---------- Boucle ---------- */
-let last = performance.now(), fpsN = 0, fpsT = 0, layT = 0;
+let bootEl = document.getElementById('boot'), last = performance.now(), fpsN = 0, fpsT = 0, layT = 0;
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
   if (camT !== null) { V.camY += (camT - V.camY) * Math.min(1, dt * 7); if (Math.abs(camT - V.camY) < 0.5) camT = null; }
@@ -156,8 +186,7 @@ function frame(now) {
     if (Z.dir > 0 && Z.k >= 1) { Z.dir = 0; document.body.classList.remove('zooming'); document.body.classList.add('inlab'); openLab(Z.tab); sfx.glass(); }
     if (Z.dir < 0 && Z.k <= 0) { Z.dir = 0; document.body.classList.remove('zooming'); }
   }
-  if (isOpen() && !Z.dir) tickLab(G.T);
-  else {
+  if (isOpen() && !Z.dir) { tickLab(G.T); tickTuto(dt, false); } else {
     // Vue effective (zoomée ou non) pour le ciel et la scène.
     const base = { sc: V.sc, offX: V.offX, camY: V.camY, viewH: V.viewH }, zv = Z.k > 0 ? zoomView() : HZ.k > 0 ? holdView() : null;
     if (zv) Object.assign(V, zv);
@@ -168,11 +197,21 @@ function frame(now) {
     if (sky) { if (surfY > 0) { skyCv.style.visibility = ''; sky.draw(G.T, S.e, horY, sun, moon, V.camY * 0.004); } else skyCv.style.visibility = 'hidden'; }
     V.labHot = !G.labSeen && G.st.sales > 0 && !Z.dir;
     render();
-    if (zv) { fx.style.opacity = (zv.e * 0.95).toFixed(3); Object.assign(V, base); } else if (fx.style.opacity !== '0') fx.style.opacity = '0';
+    if (zv) fx.style.opacity = (zv.e * 0.95).toFixed(3); else if (fx.style.opacity !== '0') fx.style.opacity = '0';
+    // Le tutoriel vise les objets dans la vue affichée (loupe comprise).
+    tickTuto(dt, Z.dir !== 0 || Z.k > 0 || HZ.dir < 0);
+    if (zv) Object.assign(V, base);
   }
-  tickTuto(dt, Z.dir !== 0 || HZ.k > 0.02);
+  // HUD du haut : posé au-dessus de la surface, il défile avec le terrain (et revient pour le labo).
+  {
+    const lab = Z.k > 0 || Z.dir !== 0 || isOpen(), tgt = lab ? 0 : clamp((V.camY - V.cam0) * V.sc, 0, (V.hudH || 0) + 12);
+    hudY = lab ? hudY + (tgt - hudY) * Math.min(1, dt * 10) : tgt; if (hudY < 0.3) hudY = 0;
+    const t = hudY ? `translateY(${(-hudY).toFixed(1)}px)` : ''; if (top.style.transform !== t) top.style.transform = t;
+    V.insT = Math.max(0, (V.insT0 || 0) - hudY); toastsEl.style.top = Math.round(Math.max(V.insT, 0) + 8) + 'px';
+  }
   hudFrame(dt);
   if ((layT -= dt) <= 0) { layT = 0.5; layout(); }
+  if (bootEl) { bootEl.classList.add('gone'); const b = bootEl; bootEl = null; setTimeout(() => b.remove(), 600); }
   if (fpsEl && !fpsEl.hidden) { fpsN++; fpsT += dt; if (fpsT >= 0.5) { fpsEl.textContent = Math.round(fpsN / fpsT) + ' fps'; fpsN = 0; fpsT = 0; } }
   requestAnimationFrame(frame);
 }

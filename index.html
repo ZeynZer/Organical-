@@ -4,7 +4,8 @@
 <meta name="theme-color" content="#050d16">
 <title>Zeynzer Labs</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Exo+2:wght@400;500;600;700&family=Orbitron:wght@600;700&display=swap" rel="stylesheet">
+<link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Exo+2:wght@400;500;600;700&family=Orbitron:wght@600;700&display=swap" onload="this.onload=null;this.rel='stylesheet'">
+<link rel="modulepreload" href="src/audio.js"><link rel="modulepreload" href="src/buildings.js"><link rel="modulepreload" href="src/config.js"><link rel="modulepreload" href="src/game.js"><link rel="modulepreload" href="src/goals.js"><link rel="modulepreload" href="src/hud.js"><link rel="modulepreload" href="src/lab.js"><link rel="modulepreload" href="src/main.js"><link rel="modulepreload" href="src/render.js"><link rel="modulepreload" href="src/sky.js"><link rel="modulepreload" href="src/snail.js"><link rel="modulepreload" href="src/sprites.js"><link rel="modulepreload" href="src/tuto.js"><link rel="modulepreload" href="src/util.js"><link rel="modulepreload" href="src/world.js"><link rel="modulepreload" href="src/worm.js">
 <style>
 /* VOICE: tycoon mobile premium, laboratoire scientifique futuriste, précis et vivant
    IDEA: une coupe de terrain pilotée depuis un poste de commande holographique
@@ -28,7 +29,7 @@ svg.i{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.6;stro
 .gl::before{content:"";position:absolute;left:14px;right:14px;top:-1px;height:1px;background:linear-gradient(90deg,transparent,rgba(120,232,255,.75),transparent);pointer-events:none}
 
 /* ---------- Haut ---------- */
-.top{position:fixed;z-index:6;top:0;left:0;right:0;padding:calc(var(--sat) + 8px) 12px 0;display:grid;gap:8px;pointer-events:none;max-width:560px;margin:0 auto}
+.top{position:fixed;z-index:6;will-change:transform;top:0;left:0;right:0;padding:calc(var(--sat) + 8px) 12px 0;display:grid;gap:8px;pointer-events:none;max-width:560px;margin:0 auto}
 .bar{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .brand{display:flex;align-items:center;gap:8px;color:var(--cy);filter:drop-shadow(0 0 8px rgba(95,227,255,.35))}
 .brand svg{width:28px;height:28px}
@@ -88,7 +89,7 @@ svg.i{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.6;stro
 .bf{display:flex;align-items:center;gap:6px;padding:4px 10px 4px 6px;border-radius:999px;font-size:12px;font-weight:600;color:#cdf4ff}
 .bf svg{width:15px;height:15px;color:var(--cy)}
 .bf b{font-variant-numeric:tabular-nums;color:var(--cy)}
-#toasts{pointer-events:none;display:grid;gap:6px;justify-items:center}
+#toasts{position:fixed;z-index:6;left:12px;right:12px;top:150px;max-width:536px;margin:0 auto;pointer-events:none;display:grid;gap:6px;justify-items:center}
 .toast{display:flex;align-items:center;gap:10px;padding:9px 16px 9px 10px;border-radius:16px;opacity:0;transform:translateY(-8px) scale(.97);transition:opacity .35s,transform .45s cubic-bezier(.2,1.3,.4,1)}
 .toast.in{opacity:1;transform:none}.toast.out{opacity:0;transform:translateY(-6px)}
 .toast b{display:block;font-size:14px}.toast span{font-size:12px;color:var(--dim)}
@@ -232,6 +233,16 @@ button:focus-visible{outline:2px solid var(--cy);outline-offset:2px}
 .sp button[aria-pressed="true"]{border-color:var(--cy);background:rgba(95,227,255,.25);box-shadow:0 0 12px rgba(95,227,255,.4)}
 .sbh{margin:8px 2px 0;font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--dim)}
 
+/* ---------- Démarrage ---------- */
+#boot{position:fixed;inset:0;z-index:20;display:grid;place-items:center;align-content:center;gap:18px;background:radial-gradient(80% 60% at 50% 42%,#0c2a40,#050d16 70%);transition:opacity .45s,visibility .45s}
+#boot.gone{opacity:0;visibility:hidden}
+#boot svg{width:58px;height:58px;color:var(--cy);filter:drop-shadow(0 0 14px rgba(95,227,255,.7));animation:bspin 2.4s ease-in-out infinite}
+@keyframes bspin{50%{transform:scale(1.08);filter:drop-shadow(0 0 22px rgba(95,227,255,.95))}}
+#boot b{font:700 20px Orbitron,"Exo 2",sans-serif;letter-spacing:.3em;color:#bdf3ff;margin-left:.3em}
+#boot i{display:block;width:150px;height:3px;border-radius:2px;background:rgba(95,227,255,.15);overflow:hidden}
+#boot i::after{content:"";display:block;width:40%;height:100%;background:linear-gradient(90deg,transparent,var(--cy),transparent);animation:bload 1s ease-in-out infinite}
+@keyframes bload{from{transform:translateX(-100%)}to{transform:translateX(250%)}}
+
 /* ---------- Retour hors ligne ---------- */
 .away{position:fixed;inset:0;z-index:10;display:grid;place-items:center;padding:20px;background:rgba(2,8,14,.55);opacity:0;transition:opacity .35s}
 .away.in{opacity:1}.away[hidden]{display:none}
@@ -270,6 +281,7 @@ button:focus-visible{outline:2px solid var(--cy);outline-offset:2px}
   <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13 3 5 13.5h6L10 21l8-10.5h-6z"/></symbol>
 </svg>
 
+<div id="boot" aria-hidden="true"><svg class="i"><use href="#i-dna"/></svg><b>ZEYNZER LABS</b><i></i></div>
 <canvas id="sky" aria-hidden="true"></canvas>
 <canvas id="cv" aria-label="Terrain de jeu. Glissez verticalement pour descendre sous terre."></canvas>
 <div id="vig"></div>
@@ -297,8 +309,8 @@ button:focus-visible{outline:2px solid var(--cy);outline-offset:2px}
     <span class="grw"><span class="gr"><span class="lb">Récompense</span><b></b></span><span class="gc"><svg class="i"><use href="#i-next"/></svg></span></span>
   </button>
   <div id="buffs"></div>
-  <div id="toasts" aria-live="polite"></div>
 </header>
+<div id="toasts" aria-live="polite"></div>
 
 <nav id="nav" class="gl" aria-label="Navigation">
   <span class="hl"></span>
