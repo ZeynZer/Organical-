@@ -202,6 +202,36 @@ button:focus-visible{outline:2px solid var(--cy);outline-offset:2px}
 .danger{width:100%;min-height:46px;margin-top:6px;border-radius:12px;border:1px solid rgba(255,120,120,.45);background:rgba(255,80,80,.08);color:#ffc4c4;font-weight:700;cursor:pointer}
 .danger.arm{background:rgba(255,80,80,.3);color:#fff}
 
+/* ---------- Tutoriel ---------- */
+#tut{position:fixed;inset:0;z-index:8;pointer-events:none;opacity:0;transition:opacity .4s}
+#tut.in{opacity:1}#tut.hide .spot,#tut.hide .tip{opacity:0!important}
+#tut .spot{position:fixed;left:0;top:0;opacity:0;box-shadow:0 0 0 200vmax rgba(2,8,14,.62),0 0 0 2px rgba(95,227,255,.9),0 0 26px 4px rgba(95,227,255,.55);transition:opacity .35s,border-radius .3s;will-change:transform}
+#tut .spot::after{content:"";position:absolute;inset:-8px;border-radius:inherit;border:2px solid rgba(95,227,255,.6);animation:tring 1.6s ease-out infinite}
+@keyframes tring{from{transform:scale(.92);opacity:1}to{transform:scale(1.18);opacity:0}}
+#tut .tip{position:fixed;left:0;right:0;top:0;margin:0 auto;width:min(420px,calc(100% - 24px));background:linear-gradient(160deg,#0f2738,#06111d);padding:12px 14px 12px;border-radius:18px;pointer-events:auto;transition:opacity .3s,transform .35s var(--ease)}
+#tut .tip.pop{animation:tpop .45s var(--ease)}
+@keyframes tpop{from{opacity:0;scale:.94}}
+#tut small{display:block;font-size:10px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--cy)}
+#tut .tip b{display:block;margin:2px 0 3px;font-size:16px;letter-spacing:.03em}
+#tut .tip p{margin:0;font-size:13.5px;line-height:1.4;color:#cfe6f0}
+#tut .ta{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:10px}
+#tut .ta button{min-height:38px;border-radius:11px;cursor:pointer;font-weight:700;font-size:13px}
+#tut .skip{padding:0 6px;border:0;background:none;color:var(--dim);text-decoration:underline;text-underline-offset:3px}
+#tut .nx{padding:0 18px;margin-left:auto;border:1px solid rgba(200,245,255,.8);color:#02202c;background:linear-gradient(180deg,#8eecff,#26b8e6);box-shadow:0 4px 14px rgba(30,180,230,.35)}
+#tut .nx[hidden],#tut .skip[hidden]{display:none}
+
+/* ---------- Mode admin ---------- */
+.adm{display:none;padding:2px 7px;border-radius:6px;font:700 9px Orbitron,"Exo 2",sans-serif;letter-spacing:.12em;color:#03202c;background:var(--gold);margin-left:4px}
+.admin .adm{display:inline-block}
+#bAdm{display:none}.admin #bAdm{display:grid;color:var(--gold)}
+.ag{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.ag button,.sp button{min-height:44px;border-radius:12px;border:1px solid rgba(110,225,255,.3);background:rgba(95,227,255,.07);color:var(--ink);font-weight:700;font-size:13px;cursor:pointer}
+.ag button.big{grid-column:1 / -1;border-color:rgba(255,209,102,.6);background:rgba(255,209,102,.12);color:var(--gold)}
+.ag button:active,.sp button:active{transform:scale(.97)}
+.sp{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.sp button[aria-pressed="true"]{border-color:var(--cy);background:rgba(95,227,255,.25);box-shadow:0 0 12px rgba(95,227,255,.4)}
+.sbh{margin:8px 2px 0;font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--dim)}
+
 /* ---------- Retour hors ligne ---------- */
 .away{position:fixed;inset:0;z-index:10;display:grid;place-items:center;padding:20px;background:rgba(2,8,14,.55);opacity:0;transition:opacity .35s}
 .away.in{opacity:1}.away[hidden]{display:none}
@@ -235,6 +265,8 @@ button:focus-visible{outline:2px solid var(--cy);outline-offset:2px}
   <symbol id="i-sound" viewBox="0 0 24 24"><path d="M4 9.5v5h3.5L12 18V6L7.5 9.5zM15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/></symbol>
   <symbol id="i-vib" viewBox="0 0 24 24"><rect x="8" y="4" width="8" height="16" rx="2"/><path d="M4.5 9v6M19.5 9v6M2 11v2M22 11v2"/></symbol>
   <symbol id="i-leaf" viewBox="0 0 24 24"><path d="M5 19c0-8 5-13 15-14-1 10-6 15-14 15M5 19l7-7"/></symbol>
+  <symbol id="i-key" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4.5"/><path d="M11.2 11.8 20 3M16.5 6.5l2.5 2.5M14 9l2 2"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.5v13l10-6.5z"/></symbol>
   <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13 3 5 13.5h6L10 21l8-10.5h-6z"/></symbol>
 </svg>
 
@@ -246,8 +278,9 @@ button:focus-visible{outline:2px solid var(--cy);outline-offset:2px}
 
 <header class="top">
   <div class="bar">
-    <div class="brand"><svg class="i"><use href="#i-dna"/></svg><div><b>ZEYNZER</b><span>LABS</span></div></div>
+    <div class="brand"><svg class="i"><use href="#i-dna"/></svg><div><b>ZEYNZER</b><span>LABS<em class="adm">ADMIN</em></span></div></div>
     <div class="tools">
+      <button class="tb gl" id="bAdm" type="button" aria-label="Mode admin"><svg class="i"><use href="#i-key"/></svg></button>
       <button class="tb gl" id="bStats" type="button" aria-label="Statistiques"><svg class="i"><use href="#i-stats"/></svg></button>
       <button class="tb gl" id="bGoals" type="button" aria-label="Missions"><svg class="i"><use href="#i-trophy"/></svg></button>
       <button class="tb gl" id="bSet" type="button" aria-label="Réglages"><svg class="i"><use href="#i-gear"/></svg></button>

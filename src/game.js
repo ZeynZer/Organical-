@@ -14,7 +14,7 @@ export const G = {
   worms: [], snails: [], piles: HOLES.map(() => []), res: HOLES.map(() => 0),
   forge: { queue: [], cur: null, prog: 0, stock: [], autoT: 0, smoke: 0, pend: 0 },
   parts: [], fly: [], pops: [], coins: [], slime: [], puffs: [], taps: [], rings: [],
-  buf: { bio: 0, cat: 0 }, shopN: { bio: 0, cat: 0 }, rec: [], cardsSeen: 0,
+  buf: { bio: 0, cat: 0 }, shopN: { bio: 0, cat: 0 }, rec: [], cardsSeen: 0, tut: 0,
   emit: () => {},
 };
 
@@ -244,14 +244,16 @@ export function update(dt) {
 }
 
 /* ---------- Sauvegarde ---------- */
-const KEY = 'organical-v2';
+// Le mode admin joue sur une sauvegarde à part : la vraie progression n'est jamais touchée.
+export const ADMIN = typeof location !== 'undefined' && /[?&]admin\b/.test(location.search);
+export const KEY = ADMIN ? 'organical-admin' : 'organical-v2';
 const oi = (it) => [ORES.indexOf(it.o), it.v];
 const io = (a) => ({ o: ORES[a[0]] || ORES[0], v: a[1] | 0 });
 export function save() {
   try {
     const f = G.forge;
     localStorage.setItem(KEY, JSON.stringify({
-      at: Date.now(), r: rate(), m: G.money, wl: G.wormLvl, sl: G.snailLvl, fl: G.forgeLvl, ls: G.labSeen, g: G.goal, st: G.st, cs: G.cardsSeen, sh: G.shopN, bf: G.buf, d: [...G.disc], sn: G.snails.length,
+      at: Date.now(), r: rate(), m: G.money, wl: G.wormLvl, sl: G.snailLvl, fl: G.forgeLvl, ls: G.labSeen, g: G.goal, st: G.st, cs: G.cardsSeen, tu: G.tut, sh: G.shopN, bf: G.buf, d: [...G.disc], sn: G.snails.length,
       w: G.worms.map((w) => ({ n: w.trips, t: w.tun.map((p) => { const a = []; for (let k = 0; k < p.x.length; k++) a.push(Math.round(p.x[k] * 10) / 10, Math.round(p.y[k] * 10) / 10); return a; }) })),
       pl: G.piles.map((p) => p.map(oi)), fq: [...(f.cur ? [f.cur] : []), ...f.queue].map(oi), fs: f.stock.map(oi),
       sload: G.snails.map((s) => s.load.map(oi)),
@@ -266,7 +268,7 @@ export function load() {
   if (!d) { addWorm(); addSnail(); return 0; }
   G.money = d.m || 0; G.wormLvl = d.wl || 1; G.snailLvl = d.sl || 1; G.forgeLvl = d.fl || 1; G.labSeen = !!d.ls; G.goal = d.g || 0;
   Object.assign(G.st, d.st || {}); (d.d || []).forEach((k) => G.disc.add(k));
-  G.cardsSeen = d.cs ?? G.disc.size; Object.assign(G.shopN, d.sh || {}); Object.assign(G.buf, d.bf || {});
+  G.cardsSeen = d.cs ?? G.disc.size; G.tut = d.tu ?? (G.st.sales > 0 ? -1 : 0); Object.assign(G.shopN, d.sh || {}); Object.assign(G.buf, d.bf || {});
   (d.tk || []).forEach((i) => { const o = world.ores[i]; if (o) { o.tk = 1; o.rv = 1; } });
   (d.rv || []).forEach((i) => { const o = world.ores[i]; if (o) o.rv = 1; });
   const ws = d.w && d.w.length ? d.w : [{ n: 0, t: [] }];
@@ -290,5 +292,15 @@ export function load() {
   if (away > 90 && WORM(G.wormLvl).auto && FORGE(G.forgeLvl).auto && d.r > 0) return Math.round((d.r / 60) * Math.min(away, 7200) * 0.4);
   return 0;
 }
+/* ---------- Mode admin ---------- */
+export function adminGive(v) { G.money += v; save(); }
+export function adminAll() {
+  G.wormLvl = Math.max(G.wormLvl, 12); G.snailLvl = Math.max(G.snailLvl, 12); G.forgeLvl = Math.max(G.forgeLvl, 12);
+  while (G.worms.length < HOLES.length) addWorm();
+  while (G.snails.length < 3) addSnail();
+  for (const o of ORES) G.disc.add(o.k);
+  G.money = Math.max(G.money, 1e6); G.labSeen = true; G.emit('evolve', 'all'); save();
+}
+export function adminSkipGoal() { if (G.goal < GOALS.length) { G.goal++; save(); } }
 export function grantOffline(v) { G.money += v; G.st.earned += v; save(); }
 export { GOALS };

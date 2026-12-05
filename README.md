@@ -17,6 +17,8 @@ Tycoon minier mobile : des organismes creusent, transportent et font prospérer 
 
 À côté de la boucle :
 
+- **Tutoriel** : à la première partie, un projecteur montre tour à tour le labo, le ver, l'escargot, la raffinerie, la mission et l'évolution, et attend chaque action. Il peut être passé.
+- **Loupe** : restez appuyé sur une zone pour zoomer dessus ; le doigt promène la loupe, relâcher dézoome.
 - **Stimuler** : touchez un ver qui creuse ou un escargot en route pour l'accélérer quelques secondes.
 - **Objectifs** : une suite d'objectifs guide la progression ; chacun rapporte une prime à récupérer d'un toucher.
 - **Découvertes** : chaque nouveau minerai est annoncé et rejoint la collection du labo.
@@ -38,6 +40,17 @@ python3 -m http.server 8000
 - `#fps` à la fin de l'adresse affiche un compteur d'images par seconde.
 - `#reset` efface la sauvegarde locale.
 
+En ligne (GitHub Pages) : https://zeynzer.github.io/Organical-/
+
+### Mode admin
+
+Ajoutez `?admin` à l'adresse (par exemple https://zeynzer.github.io/Organical-/?admin). Un badge ADMIN et un bouton clé apparaissent en haut. Le mode admin joue sur une **sauvegarde séparée** : la vraie partie n'est jamais modifiée. Il permet de :
+
+- tout acquérir d'un coup (niveau 12 partout, donc vers et vente autonomes ; 3 vers ; 3 escargots ; tous les minerais ; 1 M €) ;
+- ajouter des crédits, valider la mission en cours ;
+- accélérer le temps (×1, ×2, ×5, ×10) ;
+- rejouer le tutoriel ou repartir de zéro.
+
 ## Structure
 
 | Fichier | Rôle |
@@ -53,8 +66,9 @@ python3 -m http.server 8000
 | `src/buildings.js` | Labo (dôme et complexe souterrain) et raffinerie |
 | `src/sprites.js` | Sprites mis en cache (minerais, halos, fumée, nuages, pièces) |
 | `src/lab.js` | Intérieur du labo : organismes, améliorations, cartes, boutique |
+| `src/tuto.js` | Tutoriel guidé (projecteur, bulles, suivi caméra) |
 | `src/hud.js` | Compteurs, mission, navigation, statistiques, missions, réglages, notifications |
-| `src/main.js` | Démarrage, caméra verticale, zoom d'entrée dans le labo, HUD, boucle |
+| `src/main.js` | Démarrage, caméra verticale, zoom d'entrée dans le labo, loupe, mode admin, boucle |
 
 ## Performances
 

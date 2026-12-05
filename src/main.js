@@ -4,11 +4,12 @@ import { clamp, fmt } from './util.js';
 import { surfAt, genWorld } from './world.js';
 import { setK } from './sprites.js';
 import { bakeBuildings } from './buildings.js';
-import { G, update, load, save, sendWorm, boostWorm, boostSnail, sell, pat, wormPts, setFmt, grantOffline, SHOP } from './game.js';
+import { G, update, load, save, sendWorm, boostWorm, boostSnail, sell, pat, wormPts, setFmt, grantOffline, SHOP, KEY, ADMIN, adminGive, adminAll, adminSkipGoal } from './game.js';
 import { V, render } from './render.js';
 import { createSky, sunState } from './sky.js';
 import { initAudio, sfx, ambient } from './audio.js';
 import { initLab, openLab, closeLab, isOpen, tickLab, setTab } from './lab.js';
+import { initTuto, tickTuto, noteDrag, restartTuto } from './tuto.js';
 import { initHud, hudFrame, setNav, toast, gain, buzz, onClaimCoins, onReset } from './hud.js';
 
 const $ = (s) => document.querySelector(s);
@@ -17,7 +18,9 @@ V.c = cv.getContext('2d');
 V.ui = true;
 setFmt(fmt);
 const sky = /nosky/.test(location.search) ? null : createSky(skyCv); // sans WebGL, le canvas garde son dégradé CSS
-let camV = 0, camT = null, dragging = false;
+let camV = 0, camT = null, dragging = false, speed = 1;
+// Loupe : rester appuyé sur une zone zoome dessus, le doigt promène la loupe, relâcher dézoome.
+const HZ = { k: 0, dir: 0, px: 0, py: 0, timer: 0, M: 2.6 };
 
 // Le haut de l'écran est occupé par le HUD, le bas par la navigation : la caméra en tient compte.
 const clampCam = (v) => clamp(v, SURF - V.viewH * 0.62, H - V.viewH + 10 + (V.insB || 0) / V.sc);
@@ -51,11 +54,15 @@ function zoomView() {
   const fsx = fs0[0] + (fs1[0] - fs0[0]) * e, fsy = fs0[1] + (fs1[1] - fs0[1]) * e;
   return { sc: zs, offX: fsx - F[0] * zs, camY: F[1] - fsy / zs, viewH: V.cssH / zs, e };
 }
+function holdView() {
+  const e = eio(HZ.k), m = 1 + (HZ.M - 1) * e, sc = V.sc * m, wx = (HZ.px - V.offX) / V.sc, wy = HZ.py / V.sc + V.camY;
+  return { sc, offX: HZ.px - wx * sc, camY: wy - HZ.py / sc, viewH: V.cssH / sc, e: 0 };
+}
 function enterLab(tab) {
   Z.tab = tab; setNav(tab);
   if (isOpen()) { setTab(tab); return; }
   if (Z.dir > 0) return;
-  camT = null; camV = 0; Z.dir = 1; V.ui = false; sfx.whoosh(true); buzz(8);
+  camT = null; camV = 0; Z.dir = 1; HZ.dir = 0; HZ.k = 0; sfx.whoosh(true); buzz(8);
   document.body.classList.add('zooming');
 }
 function leaveLab() { setNav('home'); Z.dir = -1; Z.k = Math.min(Z.k, 1); sfx.whoosh(false); document.body.classList.remove('inlab'); document.body.classList.add('zooming'); }
@@ -84,18 +91,24 @@ function tap(px, py) {
     else { sfx.nope(); G.pops.push({ x: FX, y: bf - 104, txt: G.forge.cur || G.forge.queue.length ? 'Raffinage en cours' : 'Rien à vendre', t0: G.T, col: '#bfefff' }); }
   }
 }
-let pid = null, src = null, sy0 = 0, ly = 0, lt = 0, moved = false;
+let pid = null, src = null, lx = 0, sy0 = 0, ly = 0, lt = 0, moved = false;
 const busy = () => Z.dir || isOpen();
 const goalEl = $('#goal');
-const down = (e) => { initAudio(); if (busy() || pid !== null) return; pid = e.pointerId; src = e.currentTarget; try { src.setPointerCapture(pid); } catch (x) { /* déjà relâché */ } dragging = true; moved = false; sy0 = ly = e.clientY; lt = performance.now(); camV = 0; camT = null; };
+const down = (e) => { initAudio(); if (busy() || pid !== null) return; pid = e.pointerId; src = e.currentTarget; try { src.setPointerCapture(pid); } catch (x) { /* déjà relâché */ } dragging = true; moved = false; sy0 = ly = e.clientY; lx = e.clientX; lt = performance.now(); camV = 0; camT = null;
+  clearTimeout(HZ.timer);
+  if (src === cv) HZ.timer = setTimeout(() => { if (pid !== null && !moved && !busy()) { HZ.dir = 1; HZ.px = lx; HZ.py = ly; camV = 0; buzz(12); sfx.tap(); } }, 380);
+};
 cv.addEventListener('pointerdown', down); goalEl.addEventListener('pointerdown', down);
 const mv = (e) => {
   if (e.pointerId !== pid) return;
-  const dy = e.clientY - ly, now = performance.now(); if (Math.abs(e.clientY - sy0) > 7) moved = true;
+  if (HZ.dir > 0) { HZ.px = e.clientX; HZ.py = e.clientY; return; }
+  lx = e.clientX;
+  const dy = e.clientY - ly, now = performance.now(); if (Math.abs(e.clientY - sy0) > 7) { moved = true; clearTimeout(HZ.timer); noteDrag(); }
   V.camY = clampCam(V.camY - dy / V.sc); const dt = Math.max(1, now - lt) / 1000; camV = camV * 0.6 + (-dy / V.sc / dt) * 0.4; ly = e.clientY; lt = now;
 };
 cv.addEventListener('pointermove', mv); goalEl.addEventListener('pointermove', mv);
-const end = (e) => { if (e.pointerId !== pid) return; pid = null; dragging = false; const fromGoal = src === goalEl; src = null;
+const end = (e) => { if (e.pointerId !== pid) return; pid = null; dragging = false; clearTimeout(HZ.timer);
+  if (HZ.dir > 0) { HZ.dir = -1; camV = 0; src = null; return; } const fromGoal = src === goalEl; src = null;
   if (fromGoal) { if (moved) goalEl.dataset.drag = String(Date.now()); else delete goalEl.dataset.drag; if (!moved) camV = 0; else if (performance.now() - lt > 90) camV = 0; return; }
   if (!moved) { camV = 0; tap(e.clientX, e.clientY); } else if (performance.now() - lt > 90) camV = 0; };
 for (const el of [cv, goalEl]) { el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end); }
@@ -124,7 +137,7 @@ G.emit = (ev, a) => {
   }
 };
 onClaimCoins((x, y) => { for (let i = 0; i < 12; i++) G.coins.push({ x: (x - V.offX) / V.sc, y: y / V.sc + V.camY, t0: G.T + i * 0.04, d: 0.55 + Math.random() * 0.2, sx: (Math.random() - 0.5) * 120, sy: 30 + Math.random() * 40 }); });
-onReset(() => { try { localStorage.removeItem('organical-v2'); } catch (e) { /* ignore */ } location.hash = 'reset'; location.reload(); });
+onReset(() => { try { localStorage.removeItem(KEY); } catch (e) { /* ignore */ } location.hash = 'reset'; location.reload(); });
 
 /* ---------- Boucle ---------- */
 let last = performance.now(), fpsN = 0, fpsT = 0, layT = 0;
@@ -133,18 +146,20 @@ function frame(now) {
   if (camT !== null) { V.camY += (camT - V.camY) * Math.min(1, dt * 7); if (Math.abs(camT - V.camY) < 0.5) camT = null; }
   else if (!dragging) { V.camY += camV * dt; camV *= Math.exp(-3.2 * dt); if (Math.abs(camV) < 1) camV = 0; }
   const cc = clampCam(V.camY); if (cc !== V.camY) { V.camY = cc; camV = 0; }
-  update(dt);
+  for (let i = 0; i < speed; i++) update(dt);
+  if (HZ.dir) { HZ.k = clamp(HZ.k + HZ.dir * dt / (HZ.dir > 0 ? 0.32 : 0.26), 0, 1); if (HZ.dir < 0 && HZ.k <= 0) HZ.dir = 0; }
+  V.ui = Z.k === 0 && !Z.dir && HZ.k < 0.02; if (!V.ui) V.marks = [];
   const S = sunState(G.T);
   ambient(dt, S.day, S.night);
   if (Z.dir) {
     Z.k = clamp(Z.k + (Z.dir * dt) / Z.D, 0, 1);
     if (Z.dir > 0 && Z.k >= 1) { Z.dir = 0; document.body.classList.remove('zooming'); document.body.classList.add('inlab'); openLab(Z.tab); sfx.glass(); }
-    if (Z.dir < 0 && Z.k <= 0) { Z.dir = 0; V.ui = true; document.body.classList.remove('zooming'); }
+    if (Z.dir < 0 && Z.k <= 0) { Z.dir = 0; document.body.classList.remove('zooming'); }
   }
   if (isOpen() && !Z.dir) tickLab(G.T);
   else {
     // Vue effective (zoomée ou non) pour le ciel et la scène.
-    const base = { sc: V.sc, offX: V.offX, camY: V.camY, viewH: V.viewH }, zv = Z.k > 0 ? zoomView() : null;
+    const base = { sc: V.sc, offX: V.offX, camY: V.camY, viewH: V.viewH }, zv = Z.k > 0 ? zoomView() : HZ.k > 0 ? holdView() : null;
     if (zv) Object.assign(V, zv);
     const horW = SURF - 40 + (V.camY - V.cam0) * 0.5, horY = (horW - V.camY) * V.sc, surfY = (SURF - V.camY) * V.sc;
     const sp = (p) => { const e = -Math.cos(p * Math.PI * 2) * 0.85 + 0.28, u = (p - 0.196) / 0.608; return [V.cssW * (0.06 + 0.88 * u), horY - e * Math.max(120, horY) * 0.78, e]; };
@@ -155,6 +170,7 @@ function frame(now) {
     render();
     if (zv) { fx.style.opacity = (zv.e * 0.95).toFixed(3); Object.assign(V, base); } else if (fx.style.opacity !== '0') fx.style.opacity = '0';
   }
+  tickTuto(dt, Z.dir !== 0 || HZ.k > 0.02);
   hudFrame(dt);
   if ((layT -= dt) <= 0) { layT = 0.5; layout(); }
   if (fpsEl && !fpsEl.hidden) { fpsN++; fpsT += dt; if (fpsT >= 0.5) { fpsEl.textContent = Math.round(fpsN / fpsT) + ' fps'; fpsN = 0; fpsT = 0; } }
@@ -162,7 +178,19 @@ function frame(now) {
 }
 
 /* ---------- Démarrage ---------- */
-initHud({ onNav: nav2 });
+const band = () => V.cssH - (V.insT || 0) - (V.insB || 0);
+initHud({
+  onNav: nav2,
+  admin: ADMIN ? {
+    give: adminGive, all: adminAll, skip: adminSkipGoal, tuto: () => { restartTuto(); if (isOpen()) closeLab(); camT = clampCam(restCam()); },
+    speed: (v) => { if (v != null) speed = v; return speed; },
+  } : null,
+});
+initTuto({
+  camTo: (wy) => { camT = clampCam(wy - (V.insT + band() * 0.5) / V.sc); camV = 0; },
+  follow: (wy) => { const y = (wy - V.camY) * V.sc, t = V.insT + band() * 0.3, b = V.insT + band() * 0.7; if (y < t || y > b) { camT = clampCam(wy - (V.insT + band() * 0.5) / V.sc); camV = 0; } },
+});
+if (ADMIN) document.body.classList.add('admin');
 resize();
 genWorld(clamp(V.sc * V.dpr, 1, 2.2));
 const off = load();
@@ -178,5 +206,5 @@ if (off > 0) {
 }
 setInterval(save, 5000); addEventListener('visibilitychange', () => { if (document.hidden) save(); }); addEventListener('pagehide', save);
 document.fonts && document.fonts.ready.then(() => { bakeBuildings(V.sc * V.dpr); layout(); setNav('home', false); });
-window.__organical = { G, V, Z, ORES };
+window.__organical = { G, V, Z, HZ, ORES };
 requestAnimationFrame(frame);

@@ -14,9 +14,9 @@ let vib = true; try { vib = localStorage.getItem('zl-vib') !== '0'; } catch (e) 
 export const buzz = (p) => { if (!vib) return; try { navigator.vibrate && navigator.vibrate(p); } catch (e) { /* non pris en charge */ } };
 
 const E = {};
-let onNav = () => {}, cur = 'home';
+let onNav = () => {}, cur = 'home', adm = null;
 export function initHud(o) {
-  onNav = o.onNav;
+  onNav = o.onNav; adm = o.admin;
   for (const k of ['mv', 'rv', 'recV', 'recS', 'depV', 'depS', 'goal', 'buffs', 'toasts', 'nav', 'sheet', 'shT', 'shB', 'shI']) E[k] = document.getElementById(k);
   E.cr = $('.sc.cr'); E.gt = $('#goal .gt'); E.gd = $('#goal .gd'); E.gbar = $('#goal .gb i'); E.gbl = $('#goal .gb span'); E.gr = $('#goal .gr b'); E.hl = $('#nav .hl');
   E.nbs = [...document.querySelectorAll('.nb')];
@@ -25,6 +25,7 @@ export function initHud(o) {
   $('#bStats').addEventListener('click', () => sheet('stats'));
   $('#bGoals').addEventListener('click', () => sheet('goals'));
   $('#bSet').addEventListener('click', () => sheet('set'));
+  if (adm) $('#bAdm').addEventListener('click', () => sheet('admin'));
   $('#shX').addEventListener('click', closeSheet);
   E.sheet.addEventListener('click', (e) => { if (e.target === E.sheet) closeSheet(); });
   addEventListener('keydown', (e) => { if (e.key === 'Escape') closeSheet(); });
@@ -127,6 +128,28 @@ function sheet(kind) {
       return `<div class="mi ${st}"><svg class="i"><use href="#${st === 'ok' ? 'i-check' : st === 'cur' ? 'i-star' : 'i-lock'}"/></svg><div><b>${g.t}</b><small>${sub}</small></div><em>+${fmt(g.r)}</em></div>`;
     }).join('');
     requestAnimationFrame(() => { const c = E.shB.querySelector('.cur'); if (c) E.shB.scrollTop = c.offsetTop - E.shB.offsetTop - 60; });
+  } else if (kind === 'admin') {
+    E.shT.textContent = 'Mode admin'; E.shI.setAttribute('href', '#i-key');
+    const sp = adm.speed();
+    E.shB.innerHTML = `<div class="row"><span>Sauvegarde séparée : votre vraie partie n'est pas modifiée.</span></div>
+      <div class="ag"><button class="big" data-a="all" type="button">Tout acquérir (niveau 12, 3 vers, 3 escargots, tous les minerais, 1 M €)</button>
+      <button data-a="g3" type="button">+1 000 €</button><button data-a="g5" type="button">+100 000 €</button>
+      <button data-a="g7" type="button">+10 M €</button><button data-a="skip" type="button">Valider la mission</button>
+      <button data-a="tuto" type="button">Rejouer le tutoriel</button><button data-a="reset" type="button">Repartir de zéro</button></div>
+      <div class="sbh">Vitesse du jeu</div><div class="sp">${[1, 2, 5, 10].map((v) => `<button type="button" data-s="${v}" aria-pressed="${v === sp}">×${v}</button>`).join('')}</div>`;
+    E.shB.querySelectorAll('[data-a]').forEach((b) => b.addEventListener('click', () => {
+      const a = b.dataset.a; buzz(8);
+      if (a === 'all') { adm.all(); toast('<svg class="i" style="color:var(--gold);width:24px;height:24px"><use href="#i-key"/></svg><div><b>Tout est acquis</b><span>Chaîne complète et automatique.</span></div>'); }
+      else if (a[0] === 'g') { const v = 10 ** +a.slice(1); adm.give(v); gain(v); }
+      else if (a === 'skip') { adm.skip(); gKey = ''; }
+      else if (a === 'tuto') { closeSheet(); adm.tuto(); return; }
+      else if (a === 'reset') { if (sheet.onReset) sheet.onReset(); return; }
+      sfx.claim();
+    }));
+    E.shB.querySelectorAll('[data-s]').forEach((b) => b.addEventListener('click', () => {
+      adm.speed(+b.dataset.s); sfx.tap();
+      E.shB.querySelectorAll('[data-s]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+    }));
   } else {
     E.shT.textContent = 'Réglages'; E.shI.setAttribute('href', '#i-gear');
     const tg = (id, ic, t, on) => `<div class="row"><span style="display:flex;align-items:center;gap:10px"><svg class="i"><use href="#${ic}"/></svg>${t}</span><button class="tg" id="${id}" type="button" role="switch" aria-checked="${on}" aria-label="${t}"></button></div>`;
