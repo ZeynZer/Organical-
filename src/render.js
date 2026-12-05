@@ -158,7 +158,15 @@ export function render() {
   }
   // Sous-sol (une seule image pré-composée).
   const y0 = Math.max(Y0, camY - 2), y1 = Math.min(H, camY + viewH + 2), R = world.R;
-  if (y1 > y0) c.drawImage(world.comp, 0, (y0 - Y0) * R, world.comp.width, (y1 - y0) * R, 0, y0, W, y1 - y0);
+  if (y1 > y0) {
+    const sy0 = (y0 - Y0) * R, sh = (y1 - y0) * R;
+    c.drawImage(world.comp, 0, sy0, world.comp.width, sh, 0, y0, W, y1 - y0);
+    // Écran plus large que le terrain (paysage, tablette) : sol prolongé en miroir, assombri.
+    if (xl < 0 || xr > W) {
+      for (const sd of [-1, 1]) { if (sd < 0 ? xl >= 0 : xr <= W) continue; c.save(); c.translate(sd < 0 ? 0 : 2 * W, 0); c.scale(-1, 1); c.drawImage(world.comp, 0, sy0, world.comp.width, sh, 0, y0, W, y1 - y0); c.restore(); }
+      c.fillStyle = 'rgba(4,8,14,.4)'; if (xl < 0) c.fillRect(xl, y0, -xl, y1 - y0); if (xr > W) c.fillRect(W, y0, xr - W, y1 - y0);
+    }
+  }
   if (camY + viewH > SURF) {
     c.globalCompositeOperation = 'lighter';
     for (const d of world.deco) { if (d.y < camY - 30 || d.y > camY + viewH + 30) continue; const p = 0.6 + 0.4 * Math.sin(T * 1.3 + d.ph); blitGlow(c, d.col, d.x, d.y - 4 * d.s, 18 * d.s, 0.22 * p); blitGlow(c, d.col, d.x, d.y - 5 * d.s, 6 * d.s, 0.3 * p); }
@@ -266,7 +274,7 @@ export function render() {
   // Écran : bandes latérales, règle, marqueurs, effleurements, pièces.
   c.setTransform(dpr, 0, 0, dpr, 0, 0);
   if (offX > 1) {
-    const ys = Math.max(0, sy + 4 * sc); c.fillStyle = '#0d0a0c'; c.fillRect(0, ys, offX, cssH); c.fillRect(offX + W * sc, ys, cssW, cssH);
+    const ys = Math.max(0, sy + 4 * sc); 
     for (const [x, d] of [[offX, 1], [offX + W * sc, -1]]) { const g = c.createLinearGradient(x, 0, x + d * 24, 0); g.addColorStop(0, 'rgba(0,0,0,.35)'); g.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = g; c.fillRect(Math.min(x, x + d * 24), ys, 24, cssH); }
   }
   if (V.ui) {

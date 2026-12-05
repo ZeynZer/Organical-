@@ -67,6 +67,7 @@ function nav2(t) {
 /* ---------- Entrées ---------- */
 function tap(px, py) {
   for (const m of V.marks) if (px >= m.x && px <= m.x + m.w && py >= m.y && py <= m.y + m.h) { camT = clampCam(pat(m.w2.path, m.w2.s)[1] - V.viewH * 0.5); camV = 0; sfx.tap(); return; }
+  if (py < V.insT || py > V.cssH - V.insB) return;
   const wx = (px - V.offX) / V.sc, wy = py / V.sc + V.camY, tol = 14 / Math.min(1.4, V.sc);
   G.taps.push({ x: px, y: py, t0: G.T });
   // Ver au repos : l'envoyer. Ver en route : le stimuler.
@@ -83,16 +84,21 @@ function tap(px, py) {
     else { sfx.nope(); G.pops.push({ x: FX, y: bf - 104, txt: G.forge.cur || G.forge.queue.length ? 'Raffinage en cours' : 'Rien à vendre', t0: G.T, col: '#bfefff' }); }
   }
 }
-let pid = null, sy0 = 0, ly = 0, lt = 0, moved = false;
+let pid = null, src = null, sy0 = 0, ly = 0, lt = 0, moved = false;
 const busy = () => Z.dir || isOpen();
-cv.addEventListener('pointerdown', (e) => { initAudio(); if (busy()) return; pid = e.pointerId; cv.setPointerCapture(pid); dragging = true; moved = false; sy0 = ly = e.clientY; lt = performance.now(); camV = 0; camT = null; });
-cv.addEventListener('pointermove', (e) => {
+const goalEl = $('#goal');
+const down = (e) => { initAudio(); if (busy() || pid !== null) return; pid = e.pointerId; src = e.currentTarget; try { src.setPointerCapture(pid); } catch (x) { /* déjà relâché */ } dragging = true; moved = false; sy0 = ly = e.clientY; lt = performance.now(); camV = 0; camT = null; };
+cv.addEventListener('pointerdown', down); goalEl.addEventListener('pointerdown', down);
+const mv = (e) => {
   if (e.pointerId !== pid) return;
   const dy = e.clientY - ly, now = performance.now(); if (Math.abs(e.clientY - sy0) > 7) moved = true;
   V.camY = clampCam(V.camY - dy / V.sc); const dt = Math.max(1, now - lt) / 1000; camV = camV * 0.6 + (-dy / V.sc / dt) * 0.4; ly = e.clientY; lt = now;
-});
-const end = (e) => { if (e.pointerId !== pid) return; pid = null; dragging = false; if (!moved) { camV = 0; tap(e.clientX, e.clientY); } else if (performance.now() - lt > 90) camV = 0; };
-cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
+};
+cv.addEventListener('pointermove', mv); goalEl.addEventListener('pointermove', mv);
+const end = (e) => { if (e.pointerId !== pid) return; pid = null; dragging = false; const fromGoal = src === goalEl; src = null;
+  if (fromGoal) { if (moved) goalEl.dataset.drag = String(Date.now()); else delete goalEl.dataset.drag; if (!moved) camV = 0; else if (performance.now() - lt > 90) camV = 0; return; }
+  if (!moved) { camV = 0; tap(e.clientX, e.clientY); } else if (performance.now() - lt > 90) camV = 0; };
+for (const el of [cv, goalEl]) { el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end); }
 cv.addEventListener('wheel', (e) => { e.preventDefault(); if (busy()) return; camT = null; camV = 0; V.camY = clampCam(V.camY + e.deltaY / V.sc); }, { passive: false });
 addEventListener('keydown', (e) => { if (busy()) return; if (e.key === 'ArrowDown' || e.key === 'ArrowUp') camT = clampCam((camT ?? V.camY) + (e.key === 'ArrowDown' ? 140 : -140)); });
 addEventListener('resize', resize);

@@ -21,7 +21,7 @@ export function initHud(o) {
   E.cr = $('.sc.cr'); E.gt = $('#goal .gt'); E.gd = $('#goal .gd'); E.gbar = $('#goal .gb i'); E.gbl = $('#goal .gb span'); E.gr = $('#goal .gr b'); E.hl = $('#nav .hl');
   E.nbs = [...document.querySelectorAll('.nb')];
   E.nbs.forEach((b) => b.addEventListener('click', () => { initAudio(); sfx.tap(); onNav(b.dataset.go); }));
-  E.goal.addEventListener('click', claim);
+  E.goal.addEventListener('click', (e) => { const dg = +E.goal.dataset.drag || 0; delete E.goal.dataset.drag; if (Date.now() - dg < 600) return; claim(e); });
   $('#bStats').addEventListener('click', () => sheet('stats'));
   $('#bGoals').addEventListener('click', () => sheet('goals'));
   $('#bSet').addEventListener('click', () => sheet('set'));
@@ -38,7 +38,7 @@ export function setNav(t, anim = true) {
   const i = Math.max(0, E.nbs.findIndex((b) => b.dataset.go === t)), b = E.nbs[i];
   E.nbs.forEach((n, k) => n.classList.toggle('on', k === i));
   if (!anim) E.hl.style.transition = 'none';
-  E.hl.style.width = b.offsetWidth + 'px'; E.hl.style.transform = `translateX(${b.offsetLeft - 6}px)`;
+  E.hl.style.width = b.offsetWidth + 'px'; E.hl.style.transform = `translateX(${b.offsetLeft}px)`;
   if (!anim) { void E.hl.offsetWidth; E.hl.style.transition = ''; }
 }
 
@@ -70,7 +70,7 @@ function goal() {
   if (!g) { E.goal.hidden = true; return; }
   const k = g.t + g.a + g.done; if (k === gKey) return; gKey = k;
   E.goal.hidden = false; E.goal.classList.toggle('done', g.done);
-  E.gt.textContent = g.t; E.gd.textContent = g.done ? 'Mission accomplie : touchez pour récupérer la prime.' : g.d;
+  E.gt.textContent = g.t; E.gd.textContent = g.done ? 'Touchez pour récupérer la prime' : g.d;
   E.gbar.style.transform = `scaleX(${g.b ? clamp(g.a / g.b, 0, 1) : 0})`;
   E.gbl.textContent = g.b >= 1000 ? `${nf0.format(g.a)} / ${nf0.format(g.b)}` : `${g.a} / ${g.b}`;
   E.gr.textContent = '+' + fmt(g.r);
