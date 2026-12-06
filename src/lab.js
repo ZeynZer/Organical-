@@ -53,6 +53,21 @@ export function badges() {
 
 let el, list, open = false, tab = 'org', view = 'list', cur = 'worm', cards = [], dpr = 1, flash = {}, ores = [], shops = [];
 export const isOpen = () => open;
+// Branchements du labo 3D : il est prévenu de chaque changement de vue, et peut piloter le panneau.
+export const hooks = { view: null };
+const notify = () => hooks.view && hooks.view(tab, view, cur);
+export const labState = () => ({ tab, view, cur, fu: FU && { id: FU.id, ch: FU.ch, ph: FU.ph, t0: FU.t0 }, so: SO && { ch: SO.ch, done: SO.done } });
+// Navigation demandée depuis la scène 3D (poste touché, balayage).
+export function labGo(st, sp) {
+  if (!open) return;
+  if (st === 'tank') { setTab('org'); if (owns(sp)) openFiche(sp); else openFusion(FUS(sp) ? sp : 'larve'); return; }
+  if (st === 'org') { if (tab !== 'org') setTab('org'); else if (view !== 'list') showView('list'); else notify(); return; }
+  if (st === 'fusion') { if (tab !== 'org') setTab('org', false); openFusion(FU.id); return; }
+  if (st === 'souche') { if (tab !== 'org') setTab('org', false); showView('souche'); return; }
+  setTab(st);
+}
+// Carte de minerai mise en avant (touchée dans la vitrine 3D).
+export function focusOre(k) { const n = list.querySelector(`.oc[data-k="${k}"]`); if (!n) return; n.scrollIntoView({ block: 'center', behavior: 'smooth' }); n.classList.remove('hl'); void n.offsetWidth; n.classList.add('hl'); }
 export const curTab = () => tab;
 export const curView = () => view;
 const sec = {};
@@ -136,6 +151,7 @@ export function setTab(t, anim = true) {
   list.scrollTop = 0;
   if (anim && ch) swap();
   if (open) { sizeCanvases(); refresh(); }
+  notify();
 }
 function swap() { list.classList.remove('swap'); void list.offsetWidth; list.classList.add('swap'); }
 function applyView() {
@@ -143,7 +159,7 @@ function applyView() {
   for (const c of cards) c.n.hidden = c.o.tab === 'ins' && tab !== 'ins';
   for (const k in sec) sec[k].hidden = k !== vt;
 }
-function showView(v) { view = v; applyView(); list.scrollTop = 0; swap(); sizeCanvases(); refresh(); }
+function showView(v) { view = v; applyView(); list.scrollTop = 0; swap(); sizeCanvases(); refresh(); notify(); }
 function sizeCanvases() {
   dpr = Math.min(devicePixelRatio || 1, 2.5);
   const fit = (cv, o) => { const r = cv.getBoundingClientRect(); o.w = r.width || o.w || 84; o.h = r.height || o.h || 146; cv.width = Math.round(o.w * dpr); cv.height = Math.round(o.h * dpr); };
@@ -160,7 +176,7 @@ export function openLab(t) {
   if (pendFiche && tab === 'org' && owns(pendFiche)) openFiche(pendFiche); pendFiche = null;
   sizeCanvases(); refresh();
 }
-export function closeLab() { if (!open) return; open = false; view = 'list'; sfx.glass(); el.classList.remove('open'); el.setAttribute('aria-hidden', 'true'); el._onClose && el._onClose(); }
+export function closeLab() { if (!open) return; open = false; hooks.close && hooks.close(); view = 'list'; sfx.glass(); el.classList.remove('open'); el.setAttribute('aria-hidden', 'true'); el._onClose && el._onClose(); }
 
 /* ---------- Fiche d'un organisme ---------- */
 function initFiche() {
@@ -364,7 +380,7 @@ function drawFusion(dt, T) {
   $('.hold i', FU.s).style.transform = `scaleX(${FU.ch})`;
 }
 // Un organisme dessiné à une position et une échelle données (capsules, chambre).
-function specimenAt(g, id, x, y, s, T, seed) {
+export function specimenAt(g, id, x, y, s, T, seed) {
   g.save(); g.translate(x, y); g.scale(s, s);
   if (id === 'worm') { const Q = []; for (let j = 0; j < N; j++) Q.push([Math.sin(j * 0.42 + T * 1.6 + seed) * 6, -34 + j * 4.3]); drawWorm(g, Q, T * 4, T, 0, 2.6); }
   else if (id === 'larve') { const Q = [], br = 1 + Math.sin(T * 2) * 0.04; for (let j = 0; j < 11; j++) { const a = -0.6 + j * 0.44; Q.push([Math.cos(a) * 13 * br, Math.sin(a) * 13 * br]); } drawLarva(g, Q, T * 2, T, 0, 4.6); }
@@ -489,7 +505,7 @@ function refresh() {
 function chips(n, rows) { const h = rows.map((r) => `<div class="chip"><span>${r[0]}</span><b>${r[1]}</b></div>`).join(''); const c = n.querySelector('.chips'); if (c._h !== h) { c._h = h; c.innerHTML = h; } }
 
 /* ---------- Cuves des cartes ---------- */
-function specimen(g, id, w, h, T, y0, th) {
+export function specimen(g, id, w, h, T, y0, th) {
   if (id === 'worm') {
     const Q = []; for (let j = 0; j < N; j++) Q.push([w / 2 + Math.sin(j * 0.42 + T * 1.4) * w * 0.13, y0 + 20 + j * ((th - 44) / N) + Math.sin(T * 0.8) * 2]);
     drawWorm(g, Q, T * 4, T, 0, w * 0.052);

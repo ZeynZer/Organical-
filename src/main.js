@@ -180,6 +180,17 @@ G.emit = (ev, a) => {
 onClaimCoins((x, y) => { for (let i = 0; i < 12; i++) G.coins.push({ x: (x - V.offX) / V.sc, y: y / V.sc + V.camY, t0: G.T + i * 0.04, d: 0.55 + Math.random() * 0.2, sx: (Math.random() - 0.5) * 120, sy: 30 + Math.random() * 40 }); });
 onReset(() => { try { localStorage.removeItem(KEY); } catch (e) { /* ignore */ } location.hash = 'reset'; location.reload(); });
 
+/* ---------- Labo 3D ---------- */
+// Chargé en différé après le démarrage (moteur 3D compris), puis préparé quand le navigateur est libre.
+// Sans WebGL, ou avec ?no3d, le labo reste le panneau habituel.
+let L3 = null;
+if (!/[?&]no3d\b/.test(location.search)) setTimeout(() => {
+  import('./lab3d.js').then((m) => {
+    const go = () => { if (m.init({ onNav: (t) => { Z.tab = t; setNav(t); } })) { L3 = m; if (isOpen()) m.show(); } };
+    (window.requestIdleCallback || ((f) => setTimeout(f, 200)))(go, { timeout: 2500 });
+  }).catch(() => { /* labo 2D */ });
+}, 1800);
+
 /* ---------- Boucle ---------- */
 const PROF = { u: 0, s: 0, r: 0, h: 0, n: 0 }; // temps par partie (mesures, #fps)
 let bootEl = document.getElementById('boot'), last = performance.now(), fpsN = 0, fpsT = 0, layT = 0;
@@ -195,9 +206,10 @@ function frame(now) {
   ambient(dt, S.day, S.night);
   if (Z.dir) {
     Z.k = clamp(Z.k + (Z.dir * dt) / Z.D, 0, 1);
-    if (Z.dir > 0 && Z.k >= 1) { Z.dir = 0; document.body.classList.remove('zooming'); document.body.classList.add('inlab'); openLab(Z.tab); sfx.glass(); }
+    if (Z.dir > 0 && Z.k >= 1) { Z.dir = 0; document.body.classList.remove('zooming'); document.body.classList.add('inlab'); openLab(Z.tab); if (L3 && L3.ready()) L3.show(); sfx.glass(); }
     if (Z.dir < 0 && Z.k <= 0) { Z.dir = 0; document.body.classList.remove('zooming'); }
   }
+  if (L3) L3.frame(dt);
   if (isOpen() && !Z.dir) { tickLab(G.T); tickTuto(dt, false); } else {
     // Vue effective (zoomée ou non) pour le ciel et la scène.
     const base = { sc: V.sc, offX: V.offX, camY: V.camY, viewH: V.viewH }, zv = Z.k > 0 ? zoomView() : HZ.k > 0 ? holdView() : null;

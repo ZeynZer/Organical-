@@ -133,6 +133,29 @@ svg.i{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.6;stro
 .inlab .labbg{opacity:1}
 .panel{width:min(544px,100%);display:flex;flex-direction:column;border-radius:24px;padding:14px 10px 0;overflow:hidden;transform:translateY(16px) scale(.98);transition:transform .45s var(--ease)}
 .lab.open .panel{transform:none}
+/* Labo 3D : la scène occupe l'écran, le panneau devient une feuille à trois hauteurs. */
+#lab3d{position:fixed;inset:0;width:100%;height:100%;z-index:4;opacity:0;pointer-events:none;touch-action:none;display:block}
+.in3d #lab3d{pointer-events:auto}
+.lab3d.in3d .labbg{opacity:0}
+.lab3d .lab{top:auto;height:var(--sh,60%);transition:opacity .3s,height .38s var(--ease)}
+.lab3d .lab.drag{transition:opacity .3s}
+.lab3d .panel{padding-top:0;background:linear-gradient(180deg,rgba(6,20,32,.86),rgba(4,12,20,.92));box-shadow:0 -12px 40px rgba(0,0,0,.45)}
+.grip{display:none}
+.lab3d .grip{display:flex;justify-content:center;padding:8px 0 6px;cursor:grab;touch-action:none}
+.grip i{width:44px;height:5px;border-radius:3px;background:rgba(190,236,255,.45)}
+.lab3d .lh{touch-action:none;cursor:grab;padding-bottom:8px}
+.lab3d[data-sheet=mini] .lh p{display:none}
+#st3d{position:fixed;left:50%;translate:-50% 0;z-index:6;display:none;align-items:center;gap:6px;padding:4px;border-radius:999px;background:rgba(4,14,24,.6);border:1px solid var(--line);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);opacity:0;transition:opacity .3s}
+.in3d #st3d{display:flex;opacity:1}
+#st3d .ar{width:42px;height:42px;border-radius:50%;border:1px solid rgba(110,225,255,.25);background:rgba(95,227,255,.1);color:var(--ink);display:grid;place-items:center;cursor:pointer}
+#st3d .ar:active{background:rgba(95,227,255,.3)}
+#st3d .ar[data-d="-1"] svg{transform:scaleX(-1)}
+#st3d .nm{display:grid;justify-items:center;gap:5px;min-width:168px;padding:0 4px}
+#st3d b{font-size:12px;letter-spacing:.12em;text-transform:uppercase;white-space:nowrap}
+#st3d .nm span{display:flex;gap:5px;align-items:center}
+#st3d i{width:6px;height:6px;border-radius:3px;background:rgba(190,236,255,.3);cursor:pointer;transition:width .25s,background .25s}
+#st3d i.on{background:var(--cy);box-shadow:0 0 8px var(--cy);width:16px}
+.oc.hl{animation:up .9s ease-out}
 .lh{padding:0 6px 10px}
 .lh h2{margin:0;font-size:19px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;display:flex;align-items:center;gap:8px}
 .lh h2 svg{color:var(--cy);filter:drop-shadow(0 0 6px rgba(95,227,255,.6))}
@@ -215,6 +238,7 @@ button:focus-visible{outline:2px solid var(--cy);outline-offset:2px}
 .fus canvas{width:100%;height:100%;display:block}
 .res{position:absolute;left:10px;right:10px;bottom:10px;padding:8px 12px 10px;border-radius:16px;text-align:center;background:rgba(4,18,28,.88);border:1px solid rgba(190,255,160,.55);box-shadow:0 0 30px rgba(170,255,140,.25);animation:tpop .5s var(--ease)}
 .res[hidden]{display:none}
+.in3d .fus{height:auto}.in3d .fus canvas{display:none}.in3d .res{position:relative;left:0;right:0;bottom:0}
 .res small{font-size:10.5px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:#bfff9a}
 .res b{display:block;font-size:17px;margin:1px 0 8px}.res p{display:none}
 .res .cta{min-height:44px;font-size:14px}

@@ -99,9 +99,29 @@ Une fois le tutoriel terminé et 10 minerais remontés, un événement apparaît
 | Bloc rare | 160 s | il s'use sous les creuseurs et sous vos doigts, puis libère 5 minerais précieux |
 | Fossile | 150 s | dégagé par un creuseur : environ 2,5 minutes de revenus |
 
-## Feuille de route
+## Labo en 3D
 
-- **Labo en 3D** : entrer dans un vrai laboratoire en 3D (caméra qui traverse le dôme, salles explorables : cuves des organismes, labo génétique, centre de contrôle) à la place du panneau actuel.
+En entrant dans le labo, on arrive dans une vraie salle circulaire en 3D, sous un dôme géodésique dont le ciel suit l'heure du jeu. Six postes sont disposés en cercle :
+
+| Poste | Contenu | Onglet ouvert |
+|---|---|---|
+| Cuves des organismes | une cuve animée par espèce, toucher une cuve ouvre sa fiche | Organismes |
+| Labo génétique | les deux parents de la fusion sélectionnée, noyau et anneaux qui s'emballent pendant la fusion | Organismes · fusion |
+| Séquenceur d'ADN | double hélice et hologramme de l'ADN rare disponible | Organismes · souche |
+| Raffinerie | four à plasma, niveau et mode de vente | Améliorations |
+| Vitrine des minerais | chaque minerai sur son socle (silhouette tant qu'il n'est pas découvert) | Cartes |
+| Comptoir | une fiole par accélérateur, remplie selon le temps restant | Boutique |
+
+Ergonomie :
+
+- glisser horizontalement pour tourner d'un poste à l'autre (avec élan), ou utiliser les flèches et les points de la barre ;
+- toucher un objet 3D pour aller directement à l'écran correspondant ;
+- la feuille du bas a trois hauteurs (réduite, moyenne, pleine) : on la tire par sa poignée ou on la règle d'un glissement vertical sur la scène, et la caméra recadre toujours le poste dans l'espace laissé libre ;
+- dans une fiche, les flèches passent d'une espèce à l'autre et la caméra s'approche de sa cuve.
+
+La 3D se charge après le démarrage, sans retarder le jeu. La résolution baisse d'elle-même si les images tardent, et les mouvements sont réduits si le système le demande. Sans WebGL, ou avec `?no3d` dans l'adresse, on garde le panneau 2D.
+
+three.js est embarqué dans `vendor/three.lab.js`, une version allégée qui ne garde que ce qu'utilise le labo. `vendor/README.md` explique comment la régénérer.
 
 ## Lancer le jeu
 
@@ -142,6 +162,7 @@ Ajoutez `?admin` à l'adresse (par exemple https://zeynzer.github.io/Organical-/
 | `src/buildings.js` | Labo (dôme et complexe souterrain) et raffinerie |
 | `src/sprites.js` | Sprites mis en cache (minerais, halos, fumée, nuages, pièces) |
 | `src/lab.js` | Intérieur du labo : organismes, fiches animées, labo génétique (fusion), améliorations, cartes, boutique |
+| `src/lab3d.js` | Labo en 3D : salle, six postes, caméra, gestes, feuille à trois hauteurs |
 | `src/tuto.js` | Tutoriel guidé (projecteur, bulles, suivi caméra) |
 | `src/hud.js` | Compteurs, mission, navigation, statistiques, missions, réglages, notifications |
 | `src/main.js` | Démarrage, caméra verticale, zoom d'entrée dans le labo, loupe, mode admin, boucle |
