@@ -9,6 +9,7 @@ import { hooks, labState, labGo, focusOre, specimen, specimenAt, labNodes, tankI
 import { fmt } from './util.js';
 import { sunState } from './sky.js';
 import { sfx } from './audio.js';
+import { LABART } from './artlist.js';
 
 const TAU = Math.PI * 2, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), lerp = (a, b, t) => a + (b - a) * t;
 const vib = (p) => { try { if (localStorage.getItem('zl-vib') !== '0' && navigator.vibrate) navigator.vibrate(p); } catch (e) { /* non pris en charge */ } };
@@ -27,6 +28,7 @@ export const ST = [
 const NS = ST.length, STEP = TAU / NS, RS = 5.2, EYE = 1.5, ROOM = 8.4;
 const SPECIES = [['worm', [110, 230, 255]], ['snail', [130, 200, 255]], ['larve', [190, 240, 150]], ['fourmi', [230, 170, 120]], ['taupe', [255, 180, 190]], ['serpent', [150, 245, 190]]];
 const TANK_DX = 0.68, TANK_C = (SPECIES.length - 1) / 2; // écart et centre de la rangée de cuves
+const TK = { y: 0.85, h: 1.45 }; // cadrage d'une cuve (fiche ouverte)
 
 let R = null, scene, cam, cv, ray, env, ok = false, active = false, alpha = 0, onNav = () => {};
 const S = { yaw: 0, yawT: 0, st: 0, tank: -1, drag: null, intro: 0, pr: 1, slow: 0, sheet: 'mid', t: 0 };
@@ -34,6 +36,36 @@ const camP = new T.Vector3(0, EYE, 0), camL = new T.Vector3(0, 1, -5), wantP = n
 const groups = [], tankObjs = [];
 const picks = []; // objets touchables : { o: Object3D, go: () => void }
 const tickers = []; // fonctions appelées à chaque image (station visible seulement)
+
+/* ---------- Illustrations peintes ---------- */
+// Machines, panorama, sol et plafond peints (img/lab_*). Chargés à l'entrée du labo ; tant qu'ils ne sont pas
+// prêts, la salle en volumes simples reste affichée. Chaque poste enregistre ici sa mise en peinture.
+const NOART = typeof location !== 'undefined' && /[?&]noart\b/.test(location.search);
+const PAINT = []; let P = false;
+function loadPaint() {
+  const ks = Object.keys(LABART); if (NOART || !ks.length) return;
+  const tx = {}; let n = 0;
+  for (const k of ks) {
+    const im = new Image(); im.decoding = 'async';
+    im.onload = () => {
+      const t = new T.CanvasTexture(im); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 4; t.needsUpdate = true; tx[k.slice(4)] = t;
+      if (++n === ks.length) { P = true; for (const f of PAINT) f(tx); try { R.compile(scene, cam); } catch (e) { /* à la volée */ } }
+    };
+    im.src = LABART[k].f;
+  }
+}
+// Illustration debout face au visiteur : largeur w, sa ligne de sol (fraction de la hauteur) posée en y0, un peu en retrait.
+function plate(g, t, w, ground, z = -0.3, y0 = 0) {
+  const h = (w * t.image.height) / t.image.width;
+  const m = new T.Mesh(new T.PlaneGeometry(w, h), new T.MeshBasicMaterial({ map: t, transparent: true, alphaTest: 0.03, toneMapped: false }));
+  m.position.set(0, y0 + h / 2 - (1 - ground) * h, z); g.add(m);
+  return { m, h, Y: (f) => y0 + (ground - f) * h, X: (f) => (f - 0.5) * w };
+}
+// Zone touchable invisible (les illustrations ne sont pas des volumes).
+function hitArea(g, w, h, x, y, z, go) { const m = new T.Mesh(new T.PlaneGeometry(w, h), new T.MeshBasicMaterial({ colorWrite: false, depthWrite: false })); m.position.set(x, y, z); g.add(m); pick(m, go); return m; }
+// Masque tout ce que le groupe contient, sauf la liste donnée.
+const hideBut = (g, keep) => { for (const c of g.children) if (!keep.includes(c)) c.visible = false; };
+const frame3 = (i, y, h, w) => Object.assign(ST[i], { y, h, w });
 
 /* ---------- Textures procédurales ---------- */
 function canvasTex(w, h, draw, rep) {
@@ -119,6 +151,18 @@ function buildRoom() {
   }, [3, 1]);
   const wall = new T.Mesh(new T.CylinderGeometry(ROOM, ROOM, 3.6, 96, 1, true), new T.MeshBasicMaterial({ map: wt, side: T.BackSide }));
   wall.position.y = 1.8; scene.add(wall);
+  PAINT.push((t) => {
+    // Paroi : panorama du dôme, trois fois sur le tour (proportions de l'image gardées).
+    const HW = (TAU * ROOM) / 3 / 4; t.panorama.wrapS = T.RepeatWrapping; t.panorama.repeat.set(-3, 1);
+    wall.geometry.dispose(); wall.geometry = new T.CylinderGeometry(ROOM, ROOM, HW, 96, 1, true); wall.position.y = HW / 2;
+    wall.material = new T.MeshBasicMaterial({ map: t.panorama, side: T.BackSide, toneMapped: false, color: 0xd8d8e0 });
+    t.sol.wrapS = t.sol.wrapT = T.RepeatWrapping; t.sol.repeat.set(7, 7);
+    floor.material = new T.MeshLambertMaterial({ color: 0xb4c0d0, map: t.sol, emissive: 0xffffff, emissiveMap: t.sol, emissiveIntensity: 0.28 });
+    t.plafond.wrapS = t.plafond.wrapT = T.RepeatWrapping; t.plafond.repeat.set(12, 3);
+    const dome = new T.Mesh(new T.SphereGeometry(ROOM, 64, 12, 0, TAU, 0, Math.PI / 2), new T.MeshBasicMaterial({ map: t.plafond, side: T.BackSide, toneMapped: false, color: 0xb8b8c8 }));
+    dome.scale.y = 0.6; dome.position.y = HW; scene.add(dome);
+    ribs.visible = sky.visible = stars.visible = false;
+  });
   // Dôme géodésique : nervures et verre, ciel derrière.
   const ico = new T.IcosahedronGeometry(ROOM, 3), pos = ico.attributes.position;
   for (let i = 0; i < pos.count; i++) pos.setY(i, Math.max(0, pos.getY(i)) * 0.72);
@@ -159,6 +203,7 @@ function station(i) {
   // Socle commun : estrade et bandeau lumineux.
   const base = new T.Mesh(new T.CylinderGeometry(ST[i].w * 0.62, ST[i].w * 0.66, 0.12, 6), M.dark); base.position.y = 0.06; base.scale.z = 0.5; g.add(base);
   const rim = new T.Mesh(new T.TorusGeometry(ST[i].w * 0.63, 0.012, 6, 6), M.cyan); rim.rotation.x = Math.PI / 2; rim.rotation.z = Math.PI / 6; rim.scale.y = 0.5; rim.position.y = 0.125; g.add(rim);
+  PAINT.push(() => { base.visible = rim.visible = false; }); // chaque illustration a son propre socle
   return g;
 }
 const pick = (o, go) => { o.traverse((m) => { if (m.isMesh || m.isSprite) picks.push({ o: m, go }); }); };
@@ -209,17 +254,25 @@ function buildOrg() {
     const n = 12, bp = new Float32Array(n * 3), bs = []; for (let i = 0; i < n; i++) { bs.push(Math.random()); bp[i * 3] = (Math.random() - 0.5) * 0.3; bp[i * 3 + 2] = (Math.random() - 0.5) * 0.3; }
     const bg = new T.BufferGeometry(); bg.setAttribute('position', new T.BufferAttribute(bp, 3));
     const bub = new T.Points(bg, new T.PointsMaterial({ map: glowTex, color: 0xffffff, size: 0.035, transparent: true, opacity: 0.8, blending: T.AdditiveBlending, depthWrite: false })); tk.t.add(bub);
-    tanks.push({ id, tk, cr, bg, bs, n }); org.push(cr); tankObjs.push(tk.t);
+    const tn = { id, tk, cr, bg, bs, n, by: 0.32, bh: tk.h * 0.9, sh: null }; tanks.push(tn); org.push(cr); tankObjs.push(tk.t);
     pick(tk.t, () => labGo('tank', id));
+    PAINT.push(() => {
+      hideBut(tk.t, [cr.m, bub]); cr.m.position.y = 1.11; tn.by = 0.62; tn.bh = 0.98;
+      // Cuve vide (espèce pas encore créée) : verre assombri.
+      tn.sh = new T.Mesh(new T.PlaneGeometry(0.5, 1.08), new T.MeshBasicMaterial({ color: 0x020812, transparent: true, opacity: 0, depthWrite: false })); tn.sh.position.set(0, 1.11, 0.04); tk.t.add(tn.sh);
+      hitArea(tk.t, 0.58, 1.5, 0, 1.0, 0.06, () => labGo('tank', id));
+    });
   });
   const title = label('CUVES DES ORGANISMES', { size: 46, h: 0.16 }); title.position.set(0, 1.92, 0); g.add(title); titles[station.k] = title;
+  // Peinture : les six cuves peintes tombent exactement sur les cuves du jeu (écart 0,68).
+  PAINT.push((t) => { plate(g, t.cuves, TANK_DX / 0.1467, 0.919); title.position.y = 2.12; frame3(0, 1.0, 2.3, 4.5); TK.y = 1.08; TK.h = 1.75; });
   tickers.push((dt) => {
     if (!visible(0)) return;
     for (const tn of tanks) {
       const own = tn.id === 'worm' || tn.id === 'snail' || (tn.id === 'larve' ? G.larvae.length : tn.id === 'taupe' ? G.moles.length : tn.id === 'serpent' ? G.snakes.length : G.hill);
-      tn.tk.liq.material.opacity = own ? 0.26 + 0.05 * Math.sin(S.t * 2) : 0.07;
+      tn.tk.liq.material.opacity = own ? 0.26 + 0.05 * Math.sin(S.t * 2) : 0.07; if (tn.sh) tn.sh.material.opacity = own ? 0 : 0.5;
       if (S.tank < 0 || SPECIES[S.tank][0] === tn.id) tn.cr.redraw(); faceCam(tn.cr.m);
-      const a = tn.bg.attributes.position.array; for (let i = 0; i < tn.n; i++) { tn.bs[i] = (tn.bs[i] + dt * (0.15 + (i % 4) * 0.05)) % 1; a[i * 3 + 1] = 0.32 + tn.bs[i] * tn.tk.h * 0.9; } tn.bg.attributes.position.needsUpdate = true;
+      const a = tn.bg.attributes.position.array; for (let i = 0; i < tn.n; i++) { tn.bs[i] = (tn.bs[i] + dt * (0.15 + (i % 4) * 0.05)) % 1; a[i * 3 + 1] = tn.by + tn.bs[i] * tn.bh; } tn.bg.attributes.position.needsUpdate = true;
     }
   });
 }
@@ -240,6 +293,16 @@ function buildFusion() {
   const parts = new T.Points(pg, new T.PointsMaterial({ map: glowTex, color: 0xb8fff0, size: 0.07, transparent: true, opacity: 0, blending: T.AdditiveBlending, depthWrite: false })); g.add(parts);
   const title = label('LABO GÉNÉTIQUE', { size: 46, h: 0.16 }); title.position.set(0, 1.92, 0); g.add(title); titles[station.k] = title;
   pick(g, () => labGo('fusion'));
+  let FY = [0.75, 0.25]; // hauteur des brins aspirés : départ, montée
+  PAINT.push((t) => {
+    // Capsules peintes à ±1,05 (écart 0,758 de la largeur) ; chambre centrale au milieu.
+    const pl = plate(g, t.fusion, 2.1 / 0.758, 0.755), cy = pl.Y(0.5);
+    for (const cp of caps) { hideBut(cp.tk.t, [cp.cr.m]); cp.cr.m.position.y = pl.Y(0.48); cp.cr.m.scale.set(0.62, 0.62, 1); }
+    hideBut(g, [pl.m, halo, res.m, parts, title, ...caps.map((c) => c.tk.t)]);
+    halo.position.y = cy; res.m.position.set(0, cy, 0.05); res.m.scale.setScalar(0.85); FY = [pl.Y(0.48), cy - pl.Y(0.48)];
+    title.position.y = pl.Y(0.213) + 0.16; frame3(1, 0.56, 1.3, 2.9);
+    hitArea(g, 2.7, 1.1, 0, cy, 0.1, () => labGo('fusion'));
+  });
   let burst = 0, lastPh = 'idle';
   tickers.push((dt) => {
     if (!visible(1)) return;
@@ -247,12 +310,12 @@ function buildFusion() {
     if (done && lastPh !== 'done') burst = 1; lastPh = st.ph; burst = Math.max(0, burst - dt * 0.8);
     rings.forEach((r, k) => { r.rotation.z += dt * (0.4 + ch * 6 + burst * 4) * (k % 2 ? -1 : 1); r.scale.setScalar(1 + burst * 0.6 * (k + 1) * 0.3); });
     const e = done ? 1 : ch; inner.scale.setScalar(0.7 + e * 0.9 + Math.sin(S.t * 6) * 0.04 * e); halo.material.opacity = 0.35 + e * 0.5 + burst; halo.scale.setScalar(1.6 + e * 1.2 + burst * 3);
-    inner.visible = !done;
+    inner.visible = !done && !P;
     for (const cp of caps) { cp.cr.redraw(dt); faceCam(cp.cr.m); }
     res.m.visible = done; if (done) { res.redraw(dt); faceCam(res.m); }
     parts.material.opacity = ch > 0.02 && !done ? 0.9 : 0;
     const a = pg.attributes.position.array;
-    for (let i = 0; i < n; i++) { ps[i] = (ps[i] + dt * (0.4 + ch * 1.6)) % 1; const sd = i % 2 ? 1 : -1, u = ps[i]; a[i * 3] = sd * 1.05 * (1 - u); a[i * 3 + 1] = 0.75 + u * 0.25 + Math.sin(u * 12 + i) * 0.1 * (1 - u); a[i * 3 + 2] = Math.cos(u * 12 + i) * 0.1 * (1 - u); }
+    for (let i = 0; i < n; i++) { ps[i] = (ps[i] + dt * (0.4 + ch * 1.6)) % 1; const sd = i % 2 ? 1 : -1, u = ps[i]; a[i * 3] = sd * 1.05 * (1 - u); a[i * 3 + 1] = FY[0] + u * FY[1] + Math.sin(u * 12 + i) * 0.1 * (1 - u); a[i * 3 + 2] = Math.cos(u * 12 + i) * 0.1 * (1 - u); }
     pg.attributes.position.needsUpdate = true;
   });
 }
@@ -272,10 +335,16 @@ function buildSouche() {
   const holo = label('0 ADN', { size: 56, h: 0.2, col: '#d8ffc8', sub: 'rare disponible', subCol: '#a8ff8a', fit: 'rare disponible · ventes +000 %' }); holo.position.set(0.95, 1.5, 0.1); g.add(holo);
   const title = label('SÉQUENCEUR D\'ADN', { size: 46, h: 0.16 }); title.position.set(0, 2.62, 0); g.add(title); titles[station.k] = title;
   pick(g, () => labGo('souche'));
+  PAINT.push((t) => {
+    const pl = plate(g, t.sequenceur, 2.7, 0.98);
+    col.visible = b.visible = tp.visible = false; holo.position.x = 1.08; title.position.y = pl.Y(0.014) + 0.14;
+    frame3(2, 1.38, 2.85, 3.0); hitArea(g, 1.4, 2.6, 0, 1.3, 0.1, () => labGo('souche'));
+  });
   const O = new T.Object3D(); let lastA = -1, spin = 0;
   tickers.push((dt) => {
     if (!visible(2)) return;
     const so = labState().so || { ch: 0 }; spin += dt * (0.5 + so.ch * 5);
+    hx.visible = !P || so.ch > 0.02; // peint : l'hélice peinte suffit au repos, la 3D tourne pendant le séquençage
     for (let i = 0; i < n; i++) {
       const u = i / (n - 1), y = H0 + 0.05 + u * (HH - 0.1), a = u * TAU * 2.2 + spin;
       O.position.set(Math.cos(a) * 0.26, y, Math.sin(a) * 0.26); O.scale.setScalar(1); O.rotation.set(0, 0, 0); O.updateMatrix(); strandA.setMatrixAt(i, O.matrix);
@@ -338,7 +407,7 @@ function buildIns() {
   const streamM = new T.MeshBasicMaterial({ color: 0xffd08a, transparent: true, opacity: 0.95 });
   const stream = new T.Mesh(new T.CylinderGeometry(0.018, 0.026, 1, 10), streamM); stream.visible = false; g.add(stream);
   // Lingotière et lingot frais.
-  const mx = 0.5, my = 0.3;
+  let mx = 0.5, my = 0.3, mz = 0;
   const mold = new T.Mesh(new T.BoxGeometry(0.34, 0.12, 0.22), M.dark); mold.position.set(mx, my, 0); g.add(mold);
   const moldR = new T.Mesh(new T.BoxGeometry(0.36, 0.02, 0.24), M.chrome); moldR.position.set(mx, my + 0.065, 0); g.add(moldR);
   const freshM = new T.MeshStandardMaterial({ color: 0x888888, metalness: 0.8, roughness: 0.3, emissive: 0xff7a2a, emissiveIntensity: 0 });
@@ -346,8 +415,9 @@ function buildIns() {
   const freshG = glow([255, 150, 60], 0.6, 0); freshG.position.set(mx, my + 0.14, 0.05); g.add(freshG);
   // Palette de lingots (stock à vendre), couleur de chaque minerai.
   const PN = 24, pile = new T.InstancedMesh(new T.BoxGeometry(0.16, 0.05, 0.08), new T.MeshStandardMaterial({ color: 0xffffff, metalness: 0.6, roughness: 0.35 }), PN);
-  const pal = new T.Mesh(new T.BoxGeometry(0.56, 0.06, 0.34), M.metal); pal.position.set(0.98, 0.15, 0.05); g.add(pal);
-  const slot = (i) => { const L = Math.floor(i / 6), j = i % 6, rot = L % 2; const u = (j % 3) - 1, v = Math.floor(j / 3) - 0.5; return rot ? [0.98 + v * 0.18, 0.205 + L * 0.052, 0.05 + u * 0.09, Math.PI / 2] : [0.98 + u * 0.17, 0.205 + L * 0.052, 0.05 + v * 0.11, 0]; };
+  const PL = { x: 0.98, y: 0.15, z: 0.05 };
+  const pal = new T.Mesh(new T.BoxGeometry(0.56, 0.06, 0.34), M.metal); pal.position.set(PL.x, PL.y, PL.z); g.add(pal);
+  const slot = (i) => { const L = Math.floor(i / 6), j = i % 6, rot = L % 2; const u = (j % 3) - 1, v = Math.floor(j / 3) - 0.5; return rot ? [PL.x + v * 0.18, PL.y + 0.055 + L * 0.052, PL.z + u * 0.09, Math.PI / 2] : [PL.x + u * 0.17, PL.y + 0.055 + L * 0.052, PL.z + v * 0.11, 0]; };
   for (let i = 0; i < PN; i++) { const [x, y, z, r] = slot(i); O.position.set(x, y, z); O.rotation.set(0, r, 0); O.updateMatrix(); pile.setMatrixAt(i, O.matrix); pile.setColorAt(i, OFF); }
   pile.count = 0; g.add(pile);
   // Étincelles.
@@ -363,12 +433,33 @@ function buildIns() {
   const info = label('En attente', { size: 40, h: 0.17, sub: '0 lingot', subCol: '#ffd27a', fit: 'Fonte : Platine 100 %' }); info.position.set(0.55, 1.12, 0.1); g.add(info);
   const title = label('RAFFINERIE', { size: 46, h: 0.16 }); title.position.set(0, 3.05, 0); g.add(title); titles[station.k] = title;
   pick(g, () => labGo('ins'));
+  // Peinture : la fonderie peinte (creuset en fusion au centre) remplace four, brûleur et creuset ; le bain prend
+  // la couleur du minerai, la coulée tombe du bord du creuset dans la lingotière posée devant, la palette à droite.
+  let SP = [bx, 1.0, 0], LIP = null;
+  const pool = glow([255, 160, 70], 1.3, 0);
+  PAINT.push((t) => {
+    const pl = plate(g, t.raffinerie, 2.6, 0.947, -0.4), py = pl.Y(0.53);
+    pool.position.set(0, py, -0.25); g.add(pool);
+    SP = [0, py + 0.05, -0.1]; LIP = [0.02, pl.Y(0.585), 0.4];
+    mx = 0.02; my = 0.07; mz = 0.42; mold.position.set(mx, my, mz); moldR.position.set(mx, my + 0.065, mz); fresh.position.set(mx, my + 0.07, mz); freshG.position.set(mx, my + 0.14, mz + 0.05);
+    Object.assign(PL, { x: 0.92, y: 0.03, z: 0.42 }); pal.position.set(PL.x, PL.y, PL.z);
+    mold.material = pal.material = new T.MeshStandardMaterial({ color: 0x1c2a36, metalness: 0.35, roughness: 0.65 }); moldR.material = M.cyan;
+    for (let i = 0; i < PN; i++) { const [x, y, z, r] = slot(i); O.position.set(x, y, z); O.rotation.set(0, r, 0); O.updateMatrix(); pile.setMatrixAt(i, O.matrix); }
+    pile.instanceMatrix.needsUpdate = true;
+    // Jauge de fonte : arc de points sous le creuset.
+    for (let i = 0; i < RN; i++) { const a = Math.PI * (1.15 - (i / (RN - 1)) * 1.3); O.position.set(Math.cos(a) * 0.5, py - 0.05 - Math.sin(a) * 0.12, 0.2); O.rotation.set(0, 0, 0); O.updateMatrix(); ringDots.setMatrixAt(i, O.matrix); }
+    ringDots.instanceMatrix.needsUpdate = true;
+    dots.forEach((d, k) => d.position.set(-0.24 + k * 0.12, pl.Y(0.92), 0.2));
+    lv.position.set(-0.78, pl.Y(0.1), 0.15); info.position.set(0.78, pl.Y(0.1), 0.15); title.position.y = pl.Y(0.032) + 0.16;
+    hideBut(g, [pl.m, pool, ringDots, stream, mold, moldR, fresh, freshG, pal, pile, sparks, lv, info, title, ...dots]);
+    frame3(3, 1.25, 2.75, 2.8); hitArea(g, 2.5, 2.4, 0, 1.2, 0.05, () => labGo('ins'));
+  });
   let key = '', ik = '', prev = null, pour = 0, cool = 1, tilt = 0, pcol = [255, 160, 80], nStock = -1;
   tickers.push((dt) => {
     if (!visible(3)) return;
     const f = G.forge, L = G.forgeLvl, cur = f.cur, busy = cur ? 1 : 0, t = S.t;
     // Début de fonte : petite gerbe ; fin : le creuset bascule et coule.
-    if (cur && cur !== prev && !RM) spark(bx, 1.0, 0, 8, 0.6);
+    if (cur && cur !== prev && !RM) spark(SP[0], SP[1], SP[2], 8, 0.6);
     if (prev && !cur) { pour = 1; pcol = prev.o.c; cool = 0; }
     prev = cur;
     const fl = 0.8 + 0.2 * Math.sin(t * 23) * Math.sin(t * 7.3);
@@ -381,17 +472,18 @@ function buildIns() {
     else if (pour > 0) meltM.color.copy(hot(pcol, 0.4));
     melt.visible = !!cur || pour > 0.25; melt.position.y = 0.02 + (cur ? 0.03 + pr * 0.08 : pour * 0.1);
     meltG.material.opacity = melt.visible ? 0.25 + pr * 0.45 : 0;
+    if (P) { pool.material.color.copy(cur || pour > 0 ? meltM.color : new T.Color(1, 0.6, 0.25)); pool.material.opacity = (cur ? 0.35 + pr * 0.45 : pour > 0 ? 0.5 : 0.18) * fl; pool.scale.setScalar(1.1 + pr * 0.5); }
     for (let i = 0; i < RN; i++) ringDots.setColorAt(i, i < pr * RN ? ON : OFF);
     ringDots.instanceColor.needsUpdate = true;
     // Bascule du creuset et filet de coulée.
     if (pour > 0) pour = Math.max(0, pour - dt / 1.1);
     const want = pour > 0.15 ? -1.05 : 0; tilt += (want - tilt) * Math.min(1, dt * (want ? 9 : 4)); piv.rotation.z = tilt;
-    const ca = Math.cos(tilt), sa = Math.sin(tilt), lx = bx + 0.26 * ca - 0.14 * sa, ly = 0.82 + 0.26 * sa + 0.14 * ca;
+    const ca = Math.cos(tilt), sa = Math.sin(tilt), lx = LIP ? LIP[0] : bx + 0.26 * ca - 0.14 * sa, ly = LIP ? LIP[1] : 0.82 + 0.26 * sa + 0.14 * ca, sz = LIP ? LIP[2] : 0;
     stream.visible = tilt < -0.75 && pour > 0.15;
     if (stream.visible) {
-      const tx = mx - 0.04, ty = my + 0.08, h = ly - ty; stream.position.set((lx + tx) / 2, (ly + ty) / 2, 0); stream.scale.set(0.8 + 0.3 * Math.sin(t * 40), h, 0.8 + 0.3 * Math.sin(t * 40));
+      const tx = mx - 0.04, ty = my + 0.08, h = ly - ty; stream.position.set((lx + tx) / 2, (ly + ty) / 2, (sz + mz) / 2); stream.scale.set(0.8 + 0.3 * Math.sin(t * 40), h, 0.8 + 0.3 * Math.sin(t * 40));
       stream.rotation.z = Math.atan2(tx - lx, h) * -1; streamM.color.copy(hot(pcol, 0.55)).offsetHSL(0, 0, 0.2);
-      if (!RM && Math.random() < dt * 40) spark(tx, ty, 0, 2, 0.5);
+      if (!RM && Math.random() < dt * 40) spark(tx, ty, mz, 2, 0.5);
     }
     // Lingot frais : il rougeoie puis prend la couleur de son métal.
     if (cool < 1) {
@@ -402,7 +494,7 @@ function buildIns() {
     // Pile de stock.
     const n = Math.min(PN, f.stock.length);
     if (n !== nStock) {
-      if (n === 0 && nStock > 0 && !RM) spark(0.98, 0.4, 0.05, 24, 0.9);
+      if (n === 0 && nStock > 0 && !RM) spark(PL.x, PL.y + 0.25, PL.z, 24, 0.9);
       nStock = n; pile.count = n;
       for (let i = 0; i < n; i++) pile.setColorAt(i, new T.Color(...f.stock[i].o.c.map((v) => v / 255)));
       if (pile.instanceColor) pile.instanceColor.needsUpdate = true;
@@ -414,7 +506,7 @@ function buildIns() {
       if (sl[i] <= 0 || sp[i * 3 + 1] < 0.12) { sl[i] = 0; sp[i * 3 + 1] = -9; }
     }
     sg.attributes.position.needsUpdate = true;
-    if (busy && !RM && Math.random() < dt * 6) spark(bx + (Math.random() - 0.5) * 0.2, 0.98, 0, 1, 0.4);
+    if (busy && !RM && Math.random() < dt * 6) spark(SP[0] + (Math.random() - 0.5) * 0.2, SP[1], SP[2], 1, 0.4);
     // Voyants et étiquettes.
     dots.forEach((d, k) => d.material.color.setHex(k < Math.min(L, 5) ? 0x5fe3ff : 0x24404c));
     const k2 = L + '' + FORGE(L).auto; if (k2 !== key) { key = k2; lv.userData.set(`NIV. ${L}`, FORGE(L).auto ? 'Vente automatique' : 'Vente manuelle'); }
@@ -441,13 +533,27 @@ function buildCol() {
     pick(it, () => { labGo('col'); setTimeout(() => focusOre(o.k), 60); });
   });
   const title = label('VITRINE DES MINERAIS', { size: 46, h: 0.16 }); title.position.set(0, 1.92, 0); g.add(title); titles[station.k] = title;
+  // Peinture : vitrine murale posée sur un socle ; chaque minerai flotte dans son alcôve (écart 0,1267 de la largeur).
+  let OY = 0.92;
+  PAINT.push((t) => {
+    const y0 = 0.36, pl = plate(g, t.vitrine, 0.52 / 0.1267, 0.796, -0.3, y0);
+    const plinth = new T.Mesh(new T.BoxGeometry(3.9, y0, 0.34), M.dark); plinth.position.set(0, y0 / 2, -0.3); g.add(plinth);
+    OY = pl.Y(0.52);
+    for (const it of items) {
+      hideBut(it.it, [it.real, it.ghost, it.halo, it.nm]);
+      it.real.position.z = it.ghost.position.z = it.halo.position.z = -0.18; it.halo.position.y = OY;
+      it.nm.position.set(0, y0 - 0.12, 0.05); it.real.scale.setScalar(1.45); it.ghost.scale.setScalar(1.45); it.halo.scale.setScalar(0.75);
+      hitArea(it.it, 0.48, 0.75, 0, OY, -0.1, () => { labGo('col'); setTimeout(() => focusOre(it.o.k), 60); });
+    }
+    title.position.y = pl.Y(0.199) + 0.16; frame3(4, 0.9, 1.75, 4.3);
+  });
   tickers.push(() => {
     if (!visible(4)) return;
     for (const it of items) {
       const has = G.disc.has(it.o.k);
       if (has !== it.has) { it.has = has; it.real.visible = it.halo.visible = has; it.ghost.visible = !has; it.cone.material.opacity = has ? 0.1 : 0.03; it.nm.userData.set(has ? it.o.n : '???', has ? fmt(it.o.v) + ' / unité' : 'non découvert'); }
       const r = S.t * 0.6 + it.o.v * 0.01; it.real.rotation.set(0.3, r, 0.1); it.ghost.rotation.copy(it.real.rotation);
-      it.real.position.y = it.ghost.position.y = 0.92 + Math.sin(S.t * 1.5 + it.o.v) * 0.025;
+      it.real.position.y = it.ghost.position.y = OY + Math.sin(S.t * 1.5 + it.o.v) * 0.025;
     }
   });
 }
@@ -468,10 +574,17 @@ function buildShop() {
     const halo = glow(col, 1.1, 0.4); halo.position.y = 0.4; t.add(halo);
     const nm = label(id === 'bio' ? 'Engrais bioactif' : 'Catalyseur plasma', { size: 36, h: 0.09, sub: '' }); nm.position.set(0, -0.2, 0.34); t.add(nm);
     pick(t, () => labGo('shop'));
-    return { id, liq, halo };
+    return { id, liq, halo, t, gl, neck, cork };
   });
   const title = label('COMPTOIR', { size: 46, h: 0.16 }); title.position.set(0, 2.25, 0); g.add(title); titles[station.k] = title;
   pick(desk, () => labGo('shop'));
+  // Peinture : comptoir peint, les deux fioles posées sur ses présentoirs.
+  PAINT.push((t) => {
+    const pl = plate(g, t.comptoir, 2.6, 0.899);
+    desk.visible = edge.visible = false;
+    vials.forEach((v, k) => { v.t.position.set(pl.X(k ? 0.829 : 0.171), pl.Y(0.512), 0); v.t.scale.setScalar(0.72); });
+    title.position.y = pl.Y(0.097) + 0.16; frame3(5, 0.82, 1.75, 2.85); hitArea(g, 2.5, 1.5, 0, 0.75, 0.1, () => labGo('shop'));
+  });
   tickers.push(() => {
     if (!visible(5)) return;
     for (const v of vials) { const f = clamp(G.buf[v.id] / (SHOP[v.id].t * 3), 0.12, 1); v.liq.scale.y = 0.86 * f; v.liq.position.y = 0.02 + 0.43 * f; v.halo.material.opacity = 0.15 + 0.4 * (G.buf[v.id] > 0 ? 1 : 0) * (0.8 + 0.2 * Math.sin(S.t * 3)); }
@@ -493,7 +606,7 @@ function fitDist(w, h) {
 function aim() {
   const st = ST[S.st], a = S.yaw, dir = new T.Vector3(Math.sin(a), 0, -Math.cos(a)), right = new T.Vector3(Math.cos(a), 0, Math.sin(a));
   let x = 0, y = st.y, w = st.w, h = st.h;
-  if (S.st === 0 && S.tank >= 0 && !S.drag) { x = (S.tank - TANK_C) * TANK_DX; y = 0.85; w = 0.95; h = 1.45; }
+  if (S.st === 0 && S.tank >= 0 && !S.drag) { x = (S.tank - TANK_C) * TANK_DX; y = TK.y; w = 0.95; h = TK.h; }
   const D = clamp(fitDist(w, h), 1.2, RS + 2.2);
   wantL.copy(dir).multiplyScalar(RS).addScaledVector(right, x); wantL.y = y;
   wantP.copy(wantL).addScaledVector(dir, -D); wantP.y = clamp(y + 0.25 + D * 0.06, 0.9, 2.4);
@@ -652,6 +765,7 @@ export function init(opts = {}) {
   const pm = new T.PMREMGenerator(R); env = pm.fromScene(new T.RoomEnvironment(), 0.04).texture; scene.environment = env; pm.dispose();
   glowTex = GLOW(); mats();
   buildRoom(); buildOrg(); buildFusion(); buildSouche(); buildIns(); buildCol(); buildShop();
+  loadPaint();
   hooks.m3 = true; hooks.view = onView; hooks.close = hide;
   buildHolo(); gestures();
   target(); Object.assign(F, FT); layout();

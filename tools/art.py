@@ -129,9 +129,17 @@ def main():
         f = f'serpent-{skin}.webp'
         if not os.path.exists(os.path.join(SRC, f)): continue
         chain(f'serpent_{skin}_', list(zip(['tete', 'gueule', 'corps', 'queue'], cells(load(f), 2, 2))), 96)
+    # Intérieur du labo 3D : chargé seulement à l'entrée du labo (liste à part, pas au démarrage).
+    main_keys = set(ART)
+    for k, w in [('cuves', 1536), ('fusion', 1024), ('sequenceur', 1024), ('raffinerie', 1024), ('vitrine', 1536), ('comptoir', 1024)]:
+        im = load(f'poste-{k}.png'); save(f'lab_{k}', fit(im, w=w))  # pas de recadrage : les repères sont en fractions de l'image entière
+    save('lab_panorama', load('salle-panorama.png').convert('RGB').resize((3072, 768), Image.LANCZOS))
+    for k in ['sol', 'plafond']: save(f'lab_{k}', load(f'salle-{k}.png').convert('RGB'))
+    LAB = {k: ART.pop(k) for k in list(ART) if k not in main_keys}
     js = '// Généré par tools/art.py : ne pas modifier à la main.\nexport const ARTLIST = ' + json.dumps(ART, separators=(',', ':')) + ';\n'
+    js += 'export const LABART = ' + json.dumps(LAB, separators=(',', ':')) + ';\n'
     open(os.path.join(ROOT, 'src', 'artlist.js'), 'w').write(js)
-    print(len(ART), 'images,', sum(os.path.getsize(os.path.join(OUT, k + '.webp')) for k in ART) // 1024, 'Ko')
+    print(len(ART), 'images,', sum(os.path.getsize(os.path.join(OUT, k + '.webp')) for k in ART) // 1024, 'Ko ; labo :', len(LAB), 'images,', sum(os.path.getsize(os.path.join(OUT, k + '.webp')) for k in LAB) // 1024, 'Ko')
 
 
 main()

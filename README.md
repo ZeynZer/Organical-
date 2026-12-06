@@ -166,6 +166,8 @@ En entrant dans le labo, on arrive dans une vraie salle circulaire en 3D, sous u
 | Vitrine des minerais | chaque minerai sur son socle (silhouette tant qu'il n'est pas découvert) | nom et prix sous chaque minerai |
 | Comptoir | une fiole par accélérateur, remplie selon le temps restant | activer ou prolonger chaque accélérateur |
 
+**Version peinte** : les six machines, la paroi panoramique du dôme, le sol et le plafond sont des illustrations (`art/src/poste-*.png`, `salle-*.png`, repères dans `REPERES-labo-interieur.md`), préparées par `tools/art.py` en `img/lab_*.webp` et chargées seulement à l'entrée du labo. Chaque machine est posée face au visiteur ; ce qui vit reste en 3D par-dessus : organismes et bulles dans les cuves peintes (cuve assombrie tant que l'espèce n'est pas créée), parents et résultat de la fusion, hélice qui tourne pendant le séquençage, bain du creuset coloré par le minerai en cours, coulée, lingotière et pile de lingots, minerais dans les alcôves de la vitrine, fioles sur les présentoirs du comptoir. Tant que les images ne sont pas chargées (ou avec `?noart`), la salle en volumes simples s'affiche.
+
 Ergonomie :
 
 - on glisse le doigt pour tourner d'une machine à l'autre (avec élan) ; toucher une machine voisine y va aussi ;
