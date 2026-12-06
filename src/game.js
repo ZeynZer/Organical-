@@ -1,9 +1,11 @@
 // État et logique : vers, tas de brut, escargots, raffinerie, vente, boosts, découvertes, objectifs, sauvegarde.
-import { W, SURF, HOLES, HOPPER_X, FX, ORES, WORM, SNAIL, LARVA, FORGE, COST, PILE_MAX, BOOST, LAB_UG, LAB_X, TRAITS, FUSIONS, HUMUS, MAX_SNAILS, MAX_LARVAE, AUTO_LVL } from './config.js';
+import { W, SURF, HOLES, HOPPER_X, FX, ORES, WORM, SNAIL, LARVA, TAUPE, ANT, ANT_X, FORGE, COST, PILE_MAX, BOOST, LAB_UG, LAB_X, TRAITS, FUSIONS, HUMUS, MAX_SNAILS, MAX_LARVAE, MAX_MOLES, AUTO_LVL } from './config.js';
 import { surfAt, world, carve, nearOres, layerCol, inLab, addOre, pickOre } from './world.js';
 import { TAU, clamp, rnd, angD, lite } from './util.js';
 import { N, SP } from './worm.js';
 export const NL = 11, SPL = 2.7; // larve : segments et espacement
+export const NM = 5, SPM = 3.2;  // taupe : points du corps et espacement
+export const TRM = 9.4;         // taupe : rayon de galerie
 import { GOALS, goalState } from './goals.js';
 
 export const TR = 5.2;      // rayon de galerie
@@ -16,8 +18,8 @@ export const G = {
   forge: { queue: [], cur: null, prog: 0, stock: [], autoT: 0, smoke: 0, pend: 0 },
   parts: [], fly: [], pops: [], coins: [], slime: [], puffs: [], taps: [], rings: [],
   buf: { bio: 0, cat: 0 }, shopN: { bio: 0, cat: 0 }, rec: [], cardsSeen: 0, tut: 0,
-  tr: { worm: { dig: 1, dep: 1, len: 1, sense: 1 }, snail: { spd: 1, cap: 1 }, larve: { dig: 1, dep: 1, cap: 1 } },
-  larvae: [], xo: [], regT: 6, larveLvl: 1,
+  tr: { worm: { dig: 1, dep: 1, len: 1, sense: 1 }, snail: { spd: 1, cap: 1 }, larve: { dig: 1, dep: 1, cap: 1 }, taupe: { dig: 1, dep: 1, vein: 1 }, fourmi: { spd: 1, cnt: 1 } },
+  larvae: [], moles: [], ants: [], hill: 0, xo: [], regT: 6, larveLvl: 1, taupeLvl: 1, fourmiLvl: 1,
   emit: () => {},
 };
 
@@ -35,16 +37,23 @@ function restPath(hx) { const p = P(), sy = surfAt(hx); for (let k = 0; k <= 14;
 // La larve vit dans une loge creusée contre le mur du complexe souterrain ; elle livre par le labo.
 const larvaHome = (k) => [LAB_UG.x1 + 5, SURF + 86 + k * 24];
 function larvaPath(k) { const [x, y] = larvaHome(k), p = P(); for (let j = 0; j <= 14; j++) pp(p, x + 30 - j * 2, y + 1.5 - Math.sin((j / 14) * Math.PI) * 1.2); pp(p, x, y); return p; }
-const homePath = (w) => (w.sp === 'larve' ? larvaPath(w.k) : restPath(w.hx));
-export function wormPts(w) { const n = w.sp === 'larve' ? NL : N, sp = w.sp === 'larve' ? SPL : SP, Q = []; for (let i = 0; i < n; i++) Q.push(pat(w.path, w.s - i * sp)); return Q; }
-export const diggers = () => (G.larvae.length ? G.worms.concat(G.larvae) : G.worms);
+// La taupe a son terrier sous le complexe ; comme la larve, elle livre par le labo.
+export const moleHome = (k) => [56 + k * 52, SURF + 150 + k * 6];
+function molePath(k) { const [x, y] = moleHome(k), p = P(); for (let j = 0; j <= 14; j++) pp(p, x + 26 - j * 1.86, y + Math.sin((j / 14) * Math.PI) * 1.5); pp(p, x, y); return p; }
+const homePath = (w) => (w.sp === 'larve' ? larvaPath(w.k) : w.sp === 'taupe' ? molePath(w.k) : restPath(w.hx));
+export function wormPts(w) { const L = w.sp === 'larve', M = w.sp === 'taupe', n = L ? NL : M ? NM : N, sp = L ? SPL : M ? SPM : SP, Q = []; for (let i = 0; i < n; i++) Q.push(pat(w.path, w.s - i * sp)); return Q; }
+let DG = null, DGk = '';
+export const diggers = () => { const k = G.worms.length + '.' + G.larvae.length + '.' + G.moles.length; if (k !== DGk) { DGk = k; DG = G.worms.concat(G.larvae, G.moles); } return DG; };
 export function syncLv() {
   const sum = (o) => Object.values(o).reduce((a, v) => a + v - 1, 0);
-  G.wormLvl = 1 + sum(G.tr.worm); G.snailLvl = 1 + sum(G.tr.snail); G.larveLvl = 1 + sum(G.tr.larve);
+  G.wormLvl = 1 + sum(G.tr.worm); G.snailLvl = 1 + sum(G.tr.snail); G.larveLvl = 1 + sum(G.tr.larve); G.taupeLvl = 1 + sum(G.tr.taupe); G.fourmiLvl = 1 + sum(G.tr.fourmi);
 }
 export const wormSt = () => WORM(G.tr.worm, G.wormLvl);
 export const snailSt = () => SNAIL(G.tr.snail);
 export const larvaSt = () => LARVA(G.tr.larve);
+export const taupeSt = () => TAUPE(G.tr.taupe);
+export const antSt = () => ANT(G.tr.fourmi);
+const digSt = (w) => (w.sp === 'larve' ? larvaSt() : w.sp === 'taupe' ? taupeSt() : wormSt());
 export function pilePos(h, k) { const col = k % 3, row = Math.floor(k / 3), x = HOLES[h] + 5 + col * 3.7 + (row % 2) * 1.8; return [x, surfAt(x) - 3 - row * 3.4]; }
 
 /* ---------- Vers ---------- */
@@ -62,11 +71,17 @@ export function addLarva() {
   const p = w.path; for (let j = 0; j < p.x.length; j++) carve(p.x[j], p.y[j], 5.4);
   return w;
 }
+export function addMole() {
+  const k = G.moles.length, w = { i: 200 + k, k, sp: 'taupe', hx: moleHome(k)[0], st: 'rest', path: molePath(k), rl: 0, s: 0, pe: 0, a: 0, wd: 0, dir: 1, carry: null, bag: [], wait: 1.6, ph: 0, trips: 0, tun: [], lc: null, cr: 0, blk: false, inf: 0, boost: 0 };
+  w.rl = plen(w.path); w.s = w.rl; G.moles.push(w);
+  const p = w.path; for (let j = 0; j < p.x.length; j++) carve(p.x[j], p.y[j], TRM + 0.6);
+  return w;
+}
 export function sendWorm(w) { if (w.st !== 'rest') return false; startTrip(w); G.emit('send', w); return true; }
 export function boostWorm(w) { if (w.st === 'rest') return false; const was = w.boost > 0; w.boost = BOOST.t; if (!was) G.st.boosts++; G.emit('boost', w); return true; }
 export function boostSnail(s) { const was = s.boost > 0; s.boost = BOOST.t; if (!was) G.st.boosts++; G.emit('boost', s); return true; }
 function startTrip(w) {
-  const p = homePath(w); let a = w.sp === 'larve' ? 0.5 : Math.PI / 2;
+  const p = homePath(w); let a = w.sp ? 0.5 : Math.PI / 2;
   if (w.tun.length && rnd() < 0.72) {
     const t = w.tun[Math.floor(rnd() * w.tun.length)], cut = plen(t) * (0.35 + rnd() * 0.6);
     let k = 1; for (; k < t.x.length && t.s[k] <= cut; k++) pp(p, t.x[k], t.y[k]);
@@ -99,7 +114,7 @@ function goUp(w) {
   w.st = 'up';
 }
 function updWorm(w, dt) {
-  const L = w.sp === 'larve', st = L ? larvaSt() : wormSt(); w.blk = false;
+  const L = !!w.sp, M = w.sp === 'taupe', st = digSt(w), tr = M ? TRM : TR; w.blk = false;
   const bf = (w.boost > 0 ? BOOST.worm : 1) * (G.buf.bio > 0 ? SHOP.bio.k : 1); if (w.boost > 0) w.boost -= dt;
   if (w.st === 'rest') { w.ph += dt * 1.1; if (st.auto && (w.wait -= dt) <= 0) startTrip(w); return; }
   if (w.st === 'down') {
@@ -124,7 +139,7 @@ function updWorm(w, dt) {
     if (inLab(nx, ny - sa, 8)) nx = LAB_UG.x1 + 8;
     pp(p, nx, ny); w.s = plen(p); w.ph += stp * 0.32;
     if (ny - sa > G.st.maxDepth) G.st.maxDepth = ny - sa;
-    if (!w.lc || Math.hypot(nx - w.lc[0], ny - w.lc[1]) > 0.8) { carve(nx, ny, TR); w.lc = [nx, ny]; G.emit('dig'); }
+    if (!w.lc || Math.hypot(nx - w.lc[0], ny - w.lc[1]) > (M ? 1.4 : 0.8)) { carve(nx, ny, tr); w.lc = [nx, ny]; G.emit('dig'); }
     nearOres(nx, ny, st.sense * 0.9 + 6, (o) => { if (!o.rv && !o.tk) { o.rv = 1; o.rt = G.T; } });
     if ((w.cr -= dt) <= 0) { w.cr = w.boost > 0 ? 0.025 : 0.05; const col = layerCol(d, nx); G.parts.push({ x: nx + (rnd() - 0.5) * 4, y: ny + (rnd() - 0.5) * 4, vx: (rnd() - 0.5) * 14, vy: -rnd() * 6, l: 0.55, ml: 0.55, col: lite(col, 0.15), s: 0.5 + rnd() * 0.8, g: 50 }); if (w.boost > 0) G.parts.push({ x: nx, y: ny, vx: (rnd() - 0.5) * 20, vy: (rnd() - 0.5) * 20, l: 0.5, ml: 0.5, col: [140, 255, 220], s: 0.6, g: 0, sp: 1 }); }
     if (tg && Math.hypot(tg.x - nx, tg.y - ny) < tg.r + 3.5) {
@@ -132,6 +147,14 @@ function updWorm(w, dt) {
       for (let i = 0; i < 12; i++) { const a = rnd() * TAU, v = 10 + rnd() * 24; G.parts.push({ x: tg.x, y: tg.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, l: 0.6, ml: 0.6, col: lite(tg.o.c, 0.5), s: 0.7 + rnd() * 0.7, g: 0, sp: 1 }); }
       G.rings.push({ x: tg.x, y: tg.y, t0: G.T, d: 0.7, r: 18, col: lite(tg.o.c, 0.35) });
       if (!G.disc.has(tg.o.k)) { G.disc.add(tg.o.k); G.emit('discover', tg.o); } else G.emit('find', tg.o);
+      // Taupe : elle flaire le filon et récolte les minerais voisins.
+      if (M) nearOres(tg.x, tg.y, st.vein, (o) => {
+        if (o.tk || w.bag.length >= st.cap || o.y - surfAt(o.x) > st.dep + o.r || Math.hypot(o.x - tg.x, o.y - tg.y) > st.vein + o.r) return;
+        o.tk = 1; o.rv = 1; carve(o.x, o.y, o.r + 1.2); w.bag.push(o);
+        G.rings.push({ x: o.x, y: o.y, t0: G.T, d: 0.6, r: 12, col: lite(o.o.c, 0.35) });
+        for (let i = 0; i < 6; i++) G.parts.push({ x: o.x, y: o.y, vx: (tg.x - o.x) * 2 + (rnd() - 0.5) * 10, vy: (tg.y - o.y) * 2 + (rnd() - 0.5) * 10, l: 0.5, ml: 0.5, col: lite(o.o.c, 0.5), s: 0.6, g: 0, sp: 1 });
+        if (!G.disc.has(o.o.k)) { G.disc.add(o.o.k); G.emit('discover', o.o); }
+      });
       if (!L || w.bag.length >= st.cap || dug >= st.len * 0.9) goUp(w);
     }
     return;
@@ -155,8 +178,8 @@ function updWorm(w, dt) {
 }
 // La larve dépose son butin dans le complexe : il est aspiré par le dôme puis expédié à la raffinerie.
 function deliverLarva(w) {
-  const [hx, hy] = larvaHome(w.k), dy = surfAt(LAB_X) - 58;
-  G.rings.push({ x: hx, y: hy, t0: G.T, d: 0.6, r: 14, col: [190, 240, 150] });
+  const [hx, hy] = w.sp === 'taupe' ? moleHome(w.k) : larvaHome(w.k), dy = surfAt(LAB_X) - 58;
+  G.rings.push({ x: hx, y: hy, t0: G.T, d: 0.6, r: 14, col: w.sp === 'taupe' ? [255, 190, 190] : [190, 240, 150] });
   w.bag.forEach((o, j) => {
     const it = { o: o.o, v: o.v }; G.forge.pend++;
     if (it.o !== HUMUS) { w.trips++; G.st.trips++; G.rec.push(G.T); }
@@ -201,6 +224,36 @@ function updSnail(s, dt) {
       if (s.load.length) { const it = s.load.pop(); G.forge.pend++; G.fly.push({ x0: s.x - 3, y0: surfAt(s.x) - 24, x1: FX - 27 + rnd() * 8, y1: surfAt(FX) - 36, t0: G.T, d: 0.42, it, kind: 'raw', r: 3, h: 14, cb: () => { G.forge.pend--; G.forge.queue.push(it); } }); s.t = 0.32 / bf; }
       else s.st = 'idle';
     }
+  }
+}
+
+/* ---------- Fourmis ---------- */
+// Une file d'ouvrières : chacune réserve un brut sur un tas, le porte au convoyeur, puis repart.
+export function syncAnts() {
+  if (!G.hill) { G.ants.length = 0; return; }
+  const n = antSt().n;
+  while (G.ants.length < n) { const i = G.ants.length; G.ants.push({ i, x: ANT_X + 8, dir: 1, st: 'idle', hole: -1, it: null, ph: rnd() * 6, t: i * 0.45, off: (rnd() - 0.5) * 5, boost: 0 }); }
+}
+export function boostAnts() { let any = false; for (const a of G.ants) { if (a.boost <= 0) any = true; a.boost = BOOST.t; } if (any) G.st.boosts++; G.emit('boost', G.ants[0]); return G.ants.length > 0; }
+function updAnt(a, dt) {
+  const st = antSt(), bf = (a.boost > 0 ? BOOST.snail : 1) * (G.buf.bio > 0 ? SHOP.bio.k : 1); if (a.boost > 0) a.boost -= dt;
+  const move = (tx) => { const d = tx - a.x; if (Math.abs(d) < 0.3) { a.x = tx; return true; } a.dir = Math.sign(d); const v = st.spd * bf * dt; a.x += clamp(d, -v, v); a.ph += v * 1.9; return false; };
+  if (a.t > 0) { a.t -= dt; return; }
+  if (a.st === 'idle') {
+    let best = -1, bv = -1e9;
+    G.piles.forEach((p, i) => { const av = p.length - G.res[i]; if (av > 0) { const v = Math.min(av, 3) * 60 - Math.abs(HOLES[i] + 8 - a.x); if (v > bv) { bv = v; best = i; } } });
+    if (best >= 0) { G.res[best]++; a.hole = best; a.st = 'go'; }
+    else if (move(ANT_X + 8 + a.off)) a.dir = -1;
+  } else if (a.st === 'go') { if (move(HOLES[a.hole] + 9 + a.off * 0.6)) { a.st = 'take'; a.t = 0.25; } }
+  else if (a.st === 'take') {
+    const p = G.piles[a.hole]; G.res[a.hole]--;
+    if (p.length) { const k = p.length - 1, it = p.pop(), [px, py] = pilePos(a.hole, k); a.it = it; G.fly.push({ x0: px, y0: py, x1: a.x, y1: surfAt(a.x) - 4, t0: G.T, d: 0.25, it, kind: 'raw', r: 1.9, h: 5, cb: () => {} }); a.t = 0.25; a.st = 'back'; }
+    else a.st = 'idle';
+  } else if (a.st === 'back') { if (move(HOPPER_X - 22 + a.off * 0.5)) { a.st = 'drop'; } }
+  else if (a.st === 'drop') {
+    const it = a.it; a.it = null; G.forge.pend++;
+    G.fly.push({ x0: a.x, y0: surfAt(a.x) - 4, x1: FX - 27 + rnd() * 8, y1: surfAt(FX) - 36, t0: G.T, d: 0.4, it, kind: 'raw', r: 2.4, h: 12, cb: () => { G.forge.pend--; G.forge.queue.push(it); } });
+    a.st = 'idle'; a.t = 0.15;
   }
 }
 
@@ -276,39 +329,41 @@ export function buy(kind) {
 export const traitPrice = (sp, k) => COST.trait(sp, k, G.tr[sp][k]);
 export function buyTrait(sp, k) {
   const p = traitPrice(sp, k); if (G.money < p) return false;
-  G.money -= p; G.tr[sp][k]++; syncLv(); G.emit('evolve', sp); save(); return true;
+  G.money -= p; G.tr[sp][k]++; syncLv(); if (sp === 'fourmi') syncAnts(); G.emit('evolve', sp); save(); return true;
 }
 // Valeur d'une caractéristique au niveau actuel et au suivant, pour l'affichage.
 export function traitVals(sp, k) {
   const t = G.tr[sp], nx = { ...t, [k]: t[k] + 1 };
-  const f = sp === 'worm' ? (o) => WORM(o) : sp === 'snail' ? SNAIL : LARVA;
-  const key = { worm: { dig: 'dig', dep: 'dep', len: 'len', sense: 'sense' }, snail: { spd: 'spd', cap: 'cap' }, larve: { dig: 'dig', dep: 'dep', cap: 'cap' } }[sp][k];
+  const f = { worm: (o) => WORM(o), snail: SNAIL, larve: LARVA, taupe: TAUPE, fourmi: ANT }[sp], key = sp === 'fourmi' && k === 'cnt' ? 'n' : k;
   return [f(t)[key], f(nx)[key]];
 }
 
 /* ---------- Fusion génétique ---------- */
-const owned = (sp) => (sp === 'worm' ? G.worms.length : sp === 'snail' ? G.snails.length : sp === 'larve' ? G.larvae.length : 0);
+export const owned = (sp) => (sp === 'worm' ? G.worms.length : sp === 'snail' ? G.snails.length : sp === 'larve' ? G.larvae.length : sp === 'taupe' ? G.moles.length : sp === 'fourmi' ? G.hill : 0);
+const PNAME = { worm: 'vers', snail: 'escargots', larve: 'larves', taupe: 'taupes' };
 export function fusionState(id) {
   const f = FUSIONS.find((x) => x.id === id); if (!f) return null;
   if (f.soon) return { f, ok: false, why: 'Séquençage en cours' };
-  const n = G.larvae.length; if (n >= MAX_LARVAE) return { f, ok: false, max: true, why: 'Loges pleines' };
+  const n = owned(id); if (n >= f.max) return { f, ok: false, max: true, why: 'Maximum atteint' };
   const cost = f.cost[Math.min(n, f.cost.length - 1)];
   const needA = f.a === f.b ? f.need : 1;
-  if (owned(f.a) < needA || owned(f.b) < 1) return { f, ok: false, cost, why: f.a === f.b ? `Il faut ${needA} ${f.a === 'worm' ? 'vers' : 'individus'}` : 'Parents manquants' };
+  if (owned(f.a) < needA || owned(f.b) < 1) return { f, ok: false, cost, why: f.a === f.b ? `Il faut ${needA} ${PNAME[f.a]}` : `Il faut ${owned(f.a) < 1 ? 'un parent ' + (f.a === 'larve' ? 'larve' : f.a === 'worm' ? 'ver' : 'escargot') : 'un parent ' + (f.b === 'larve' ? 'larve' : f.b === 'worm' ? 'ver' : 'escargot')}` };
   return { f, ok: G.money >= cost, cost, why: G.money >= cost ? '' : 'Crédits insuffisants' };
 }
 export function doFusion(id) {
   const s = fusionState(id); if (!s || !s.ok) return false;
-  G.money -= s.cost; addLarva(); G.emit('fusion', s.f); save(); return true;
+  G.money -= s.cost;
+  if (id === 'larve') addLarva(); else if (id === 'taupe') addMole(); else if (id === 'fourmi') { G.hill = 1; syncAnts(); }
+  G.emit('fusion', s.f); save(); return true;
 }
 
 /* ---------- Filons qui se reforment ---------- */
 // Tant que peu de minerais restent à portée, de nouveaux filons apparaissent lentement : on ne se retrouve jamais sans revenus.
 function regrow(dt) {
   if ((G.regT -= dt) > 0) return; G.regT = 9;
-  const reach = Math.max(wormSt().dep, G.larvae.length ? larvaSt().dep : 0) - 6;
+  const reach = Math.max(wormSt().dep, G.larvae.length ? larvaSt().dep : 0, G.moles.length ? taupeSt().dep : 0) - 6;
   let n = 0; for (const o of world.ores) if (!o.tk && o.y - surfAt(o.x) < reach) n++;
-  if (n >= 10 + G.worms.length * 3 + G.larvae.length * 4 || G.xo.length > 600) return;
+  if (n >= 10 + G.worms.length * 3 + G.larvae.length * 4 + G.moles.length * 6 || G.xo.length > 600) return;
   for (let tries = 0; tries < 8; tries++) {
     const x = 14 + Math.random() * (W - 28), d = 22 + Math.random() * (reach - 22), y = surfAt(x) + d;
     if (inLab(x, d, 12) || Math.abs(x - FX) < 30 && d < 40) continue;
@@ -325,8 +380,10 @@ export function update(dt) {
   for (let i = G.rings.length - 1; i >= 0; i--) if (G.T - G.rings[i].t0 > G.rings[i].d) G.rings.splice(i, 1);
   for (const w of G.worms) updWorm(w, dt);
   for (const w of G.larvae) updWorm(w, dt);
+  for (const w of G.moles) updWorm(w, dt);
   regrow(dt);
   for (const s of G.snails) updSnail(s, dt);
+  for (const a of G.ants) updAnt(a, dt);
   updForge(dt);
   for (let i = G.fly.length - 1; i >= 0; i--) if (G.T - G.fly[i].t0 >= G.fly[i].d) { const f = G.fly.splice(i, 1)[0]; f.cb && f.cb(); }
   for (let i = G.parts.length - 1; i >= 0; i--) { const p = G.parts[i]; p.l -= dt; if (p.l <= 0) { G.parts.splice(i, 1); continue; } p.vy += p.g * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= 0.96; }
@@ -344,13 +401,13 @@ export const KEY = ADMIN ? 'organical-admin' : 'organical-v2';
 const oi = (it) => [ORES.indexOf(it.o), it.v];
 const io = (a) => ({ o: a[0] === -1 ? HUMUS : ORES[a[0]] || ORES[0], v: a[1] | 0 });
 const tunOut = (w) => ({ n: w.trips, t: w.tun.map((p) => { const a = []; for (let k = 0; k < p.x.length; k++) a.push(Math.round(p.x[k] * 10) / 10, Math.round(p.y[k] * 10) / 10); return a; }) });
-function tunIn(w, sw) {
+function tunIn(w, sw, r = TR) {
   w.trips = sw.n || 0;
   for (const a of sw.t || []) {
     const p = P();
     for (let k = 0; k < a.length; k += 2) {
       pp(p, a[k], a[k + 1]);
-      if (k) { const x0 = a[k - 2], y0 = a[k - 1], L = Math.hypot(a[k] - x0, a[k + 1] - y0), n = Math.ceil(L / 1.5); for (let j = 1; j <= n; j++) carve(x0 + ((a[k] - x0) * j) / n, y0 + ((a[k + 1] - y0) * j) / n, TR); }
+      if (k) { const x0 = a[k - 2], y0 = a[k - 1], L = Math.hypot(a[k] - x0, a[k + 1] - y0), n = Math.ceil(L / 1.5); for (let j = 1; j <= n; j++) carve(x0 + ((a[k] - x0) * j) / n, y0 + ((a[k + 1] - y0) * j) / n, r); }
     }
     const [X, Y] = simplify(p.x, p.y), q = P(); for (let k = 0; k < X.length; k++) pp(q, X[k], Y[k]);
     w.tun.push(q);
@@ -361,9 +418,9 @@ export function save() {
     const f = G.forge;
     localStorage.setItem(KEY, JSON.stringify({
       at: Date.now(), r: rate(), m: G.money, wl: G.wormLvl, sl: G.snailLvl, fl: G.forgeLvl, ls: G.labSeen, g: G.goal, st: G.st, cs: G.cardsSeen, tu: G.tut, sh: G.shopN, bf: G.buf, d: [...G.disc], sn: G.snails.length,
-      w: G.worms.map(tunOut), lv: G.larvae.map(tunOut), tr: G.tr, xo: G.xo,
+      w: G.worms.map(tunOut), lv: G.larvae.map(tunOut), mo: G.moles.map(tunOut), hl: G.hill, tr: G.tr, xo: G.xo,
       pl: G.piles.map((p) => p.map(oi)), fq: [...(f.cur ? [f.cur] : []), ...f.queue].map(oi), fs: f.stock.map(oi),
-      sload: G.snails.map((s) => s.load.map(oi)),
+      sload: G.snails.map((s) => s.load.map(oi)), aload: G.ants.filter((a) => a.it).map((a) => oi(a.it)),
       tk: world.ores.reduce((a, o, i) => (o.tk && a.push(i), a), []), rv: world.ores.reduce((a, o, i) => (o.rv && !o.tk && a.push(i), a), []),
     }));
   } catch (e) { /* stockage indisponible */ }
@@ -386,6 +443,8 @@ export function load() {
   const ws = d.w && d.w.length ? d.w : [{ n: 0, t: [] }];
   ws.forEach((sw) => tunIn(addWorm(), sw));
   (d.lv || []).forEach((sw) => tunIn(addLarva(), sw));
+  (d.mo || []).forEach((sw) => tunIn(addMole(), sw, TRM));
+  G.hill = d.hl ? 1 : 0; syncAnts(); G.forge.queue.push(...(d.aload || []).map(io));
   for (let i = 0; i < Math.min(MAX_SNAILS, Math.max(1, d.sn || 1)); i++) addSnail();
   (d.pl || []).forEach((p, i) => { if (G.piles[i]) G.piles[i] = p.map(io); });
   (d.sload || []).forEach((l) => G.forge.queue.push(...l.map(io)));
@@ -403,6 +462,8 @@ export function adminAll() {
   while (G.worms.length < HOLES.length) addWorm();
   while (G.snails.length < MAX_SNAILS) addSnail();
   while (G.larvae.length < MAX_LARVAE) addLarva();
+  while (G.moles.length < MAX_MOLES) addMole();
+  G.hill = 1; syncAnts();
   for (const o of ORES) G.disc.add(o.k);
   G.money = Math.max(G.money, 1e6); G.labSeen = true; G.emit('evolve', 'all'); save();
 }

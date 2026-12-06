@@ -17,10 +17,12 @@ export const GOALS = [
   { t: 'Automatiser la vente (raffinerie niveau 5)', d: 'Au niveau 5, la raffinerie vend toute seule.', v: (G) => [G.forgeLvl, 5], r: 800 },
   { t: 'Faire travailler trois vers', d: 'Chaque terrier accueille son ver.', v: (G) => [G.worms.length, 3], r: 1500 },
   { t: 'Créer une larve par fusion', d: 'Labo génétique : combinez deux vers pour obtenir une larve.', v: (G) => [G.larvae.length, 1], r: 2000 },
+  { t: 'Fonder une fourmilière', d: 'Labo génétique : fusionnez une larve et un escargot.', v: (G) => [G.hill, 1], r: 6000 },
   { t: 'Faire travailler cinq vers', d: 'Plus de terriers, plus de minerai.', v: (G) => [G.worms.length, 5], r: 3000 },
   { t: 'Découvrir l\'or', d: 'L\'or dort sous 4 m.', v: (G) => [has(G, 'or'), 1], r: 2500 },
   { t: 'Gagner 50 000 € au total', d: 'Votre exploitation tourne à plein régime.', v: (G) => [Math.floor(G.st.earned), 50000], r: 6000 },
   { t: 'Découvrir l\'améthyste', d: 'L\'améthyste brille sous 6,50 m.', v: (G) => [has(G, 'amethyste'), 1], r: 15000 },
+  { t: 'Créer une taupe', d: 'Labo génétique : fusionnez un ver et une larve.', v: (G) => [G.moles.length, 1], r: 12000 },
   { t: 'Une colonie de dix vers', d: 'Tous les terriers sont occupés.', v: (G) => [G.worms.length, 10], r: 30000 },
   { t: 'Découvrir l\'opale', d: 'Le minerai le plus rare, sous 9,50 m.', v: (G) => [has(G, 'opale'), 1], r: 50000 },
 ];

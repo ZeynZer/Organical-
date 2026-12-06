@@ -1,10 +1,11 @@
 // Rendu de la scène. Le ciel est un shader WebGL derrière ce canvas (zones transparentes) ;
 // ici : paysage en couches, sous-sol, minerais, bâtiments, créatures, lumière du jour et de la nuit, effets.
-import { W, SURF, H, Y0, LAB_X, HOLES, FX, FORGE, AUTO_LVL } from './config.js';
+import { W, SURF, H, Y0, LAB_X, HOLES, FX, FORGE, AUTO_LVL, ANT_X } from './config.js';
 import { TAU, clamp, rgba, lite, grad, lin, rrect, fmt, fm, seeded, hash, ease } from './util.js';
 import { surfAt, world, ensureComp, recompose } from './world.js';
 import { blitOre, blitGlow, blitSoft, blitCoin, getK } from './sprites.js';
 import { drawWorm, drawLarva } from './worm.js';
+import { drawMole, drawAnt, drawHill } from './fauna.js';
 import { drawSnail } from './snail.js';
 import { drawLab, drawLabLights, drawRefinery, drawRefineryLights } from './buildings.js';
 import { G, pat, wormPts, pilePos, stockValue, diggers } from './game.js';
@@ -247,6 +248,12 @@ export function render() {
     drawLarva(c, Q, w.ph, T, clamp((Q[0][1] - SURF) / 1500, 0, 1) * 0.3, 4.6, 1);
     if (w.bag.length) { const q = pat(w.path, w.s + 4); c.globalCompositeOperation = 'lighter'; blitGlow(c, w.bag[w.bag.length - 1].o.c, q[0], q[1], 12, 0.5); c.globalCompositeOperation = 'source-over'; w.bag.forEach((o, j) => blitOre(c, 'raw', o.o, q[0] + j * 2.5, q[1] - j * 2, (o.r || 4) * 0.7, o.v)); }
   }
+  for (const w of G.moles) {
+    const Q = wormPts(w), hd = Q[0], tl = Q[Q.length - 1], a = Math.atan2(hd[1] - tl[1], hd[0] - tl[0]), mx = (hd[0] + tl[0]) / 2, my = (hd[1] + tl[1]) / 2;
+    if (w.boost > 0) { c.globalCompositeOperation = 'lighter'; blitGlow(c, [255, 190, 190], mx, my, 22, 0.5 * Math.min(1, w.boost)); c.globalCompositeOperation = 'source-over'; }
+    drawMole(c, mx, my, a, w.ph * (w.st === 'rest' ? 0.3 : 1), T, 1.6, clamp((my - SURF) / 1500, 0, 1) * 0.3);
+    if (w.bag.length) { const q = pat(w.path, w.s + 3); w.bag.forEach((o, j) => blitOre(c, 'raw', o.o, q[0] + Math.cos(a) * (8 + j * 3), q[1] + Math.sin(a) * (8 + j * 3) - 2, (o.r || 4) * 0.7, o.v)); }
+  }
   for (const w of G.worms) {
     const Q = wormPts(w);
     if (w.st === 'rest') { const sw = Math.sin(T * 2.2 + w.i) * 1.6, lift = 1.5 + Math.sin(T * 1.1 + w.i) * 0.6; for (let i = 0; i < 4; i++) { const f = 1 - i / 4; Q[i][0] += sw * f * 0.4; Q[i][1] -= lift * f * f * 2.2; } }
@@ -259,6 +266,14 @@ export function render() {
   if (G.slime.length > 1) {
     c.lineCap = 'round'; c.lineWidth = 1.1;
     for (let i = 1; i < G.slime.length; i++) { const a = G.slime[i - 1], b2 = G.slime[i]; if (Math.abs(a.x - b2.x) > 4) continue; const al = Math.max(0, 1 - (T - b2.t) / 9) * 0.5; c.strokeStyle = `rgba(235,245,255,${al})`; c.beginPath(); c.moveTo(a.x, a.y); c.lineTo(b2.x, b2.y); c.stroke(); }
+  }
+  if (G.hill) {
+    drawHill(c, ANT_X, surfAt(ANT_X) + 0.8, T, G.ants.some((a) => a.boost > 0) ? 1 : 0);
+    for (const a of G.ants) {
+      const y = surfAt(a.x) + 0.4;
+      drawAnt(c, a.x, y, a.dir, a.ph, 2);
+      if (a.it && a.st !== 'take') blitOre(c, 'raw', a.it.o, a.x + a.dir * 5, y - 6.6, 2.3, a.it.v);
+    }
   }
   for (const s of G.snails) {
     if (s.boost > 0) { c.globalCompositeOperation = 'lighter'; blitGlow(c, [90, 225, 255], s.x, surfAt(s.x) - 10, 24, 0.45 * Math.min(1, s.boost)); c.globalCompositeOperation = 'source-over'; }
@@ -344,7 +359,7 @@ export function render() {
       c.fillStyle = '#6fe0ff'; c.beginPath(); const ax = x - ww / 2 + 12; if (top) { c.moveTo(ax - 4, y + 2); c.lineTo(ax + 4, y + 2); c.lineTo(ax, y - 4); } else { c.moveTo(ax - 4, y - 2); c.lineTo(ax + 4, y - 2); c.lineTo(ax, y + 4); } c.fill();
       c.fillStyle = '#e8f8ff'; c.textBaseline = 'middle'; c.fillText(t, x + 6, y + 0.5); V.marks.push({ x: x - ww / 2, y: y - 14, w: ww, h: 28, w2 });
     };
-    const name = (w) => (w.sp === 'larve' ? 'Larve ' + (w.k + 1) : 'Ver ' + (w.i + 1));
+    const name = (w) => (w.sp === 'larve' ? 'Larve ' + (w.k + 1) : w.sp === 'taupe' ? 'Taupe ' + (w.k + 1) : 'Ver ' + (w.i + 1));
     for (let k = 0; k < 2; k++) {
       const L = side[k], top = k === 0, y = top ? yT : yB; if (!L.length) continue;
       for (const m of L) { m.t = name(m.w) + ' · ' + fm(m.d); m.ww = c.measureText(m.t).width + 30; }

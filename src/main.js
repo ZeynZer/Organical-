@@ -1,10 +1,10 @@
 // Démarrage, caméra verticale, zoom d'entrée dans le labo, ciel, sons, boucle à 60 images par seconde.
-import { W, SURF, H, LAB_X, FX, LAB_UG, ORES } from './config.js';
+import { W, SURF, H, LAB_X, FX, LAB_UG, ORES, ANT_X } from './config.js';
 import { clamp, fmt } from './util.js';
 import { surfAt, genWorld } from './world.js';
 import { setK } from './sprites.js';
 import { bakeBuildings } from './buildings.js';
-import { G, update, load, save, sendWorm, boostWorm, boostSnail, sell, pat, wormPts, setFmt, grantOffline, SHOP, diggers, KEY, ADMIN, adminGive, adminAll, adminSkipGoal } from './game.js';
+import { G, update, load, save, sendWorm, boostWorm, boostSnail, boostAnts, sell, pat, wormPts, setFmt, grantOffline, SHOP, diggers, KEY, ADMIN, adminGive, adminAll, adminSkipGoal } from './game.js';
 import { V, render } from './render.js';
 import { createSky, sunState } from './sky.js';
 import { initAudio, sfx, ambient } from './audio.js';
@@ -96,6 +96,7 @@ function tap(px, py) {
   let best = null, bd = tol;
   for (const w of diggers()) { if (w.st === 'rest') continue; for (const q of wormPts(w)) { const d = Math.hypot(q[0] - wx, q[1] - wy); if (d < bd) { bd = d; best = () => boostWorm(w); } } }
   for (const s of G.snails) { const d = Math.hypot(s.x - wx, surfAt(s.x) - 9 - wy); if (d < bd + 6) { bd = d - 6; best = () => boostSnail(s); } }
+  if (G.hill) { const d = Math.hypot(ANT_X - wx, surfAt(ANT_X) - 5 - wy); if (d < bd + 10) { bd = d - 10; best = () => boostAnts(); } }
   if (best) { best(); buzz(6); return; }
   const bl = surfAt(LAB_X);
   if ((Math.abs(wx - LAB_X) < 58 && wy > bl - 96 && wy < bl + 6) || (wx > LAB_UG.x0 && wx < LAB_UG.x1 && wy > bl && wy < bl + LAB_UG.d)) { if (wy > bl + 4) camT = clampCam(restCam()); enterLab('org'); return; }

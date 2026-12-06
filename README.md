@@ -9,7 +9,10 @@ Tycoon minier mobile : des organismes creusent, transportent et font prospérer 
 3. **Raffinerie** : sa chambre à plasma transforme le brut en lingots ou en gemmes taillées. Touchez-la pour vendre. Au niveau 5, elle vend toute seule.
 4. **Labo** : touchez le dôme, ou un onglet de la navigation, pour y entrer par un zoom de caméra. Toutes les évolutions s'y font.
 5. **Fiches d'organismes** : chaque organisme a sa fiche, avec un terrarium animé et ses caractéristiques à améliorer une par une (ver : Creusage, Profondeur, Endurance, Flair ; escargot : Vitesse, Charge ; larve : Mandibules, Profondeur, Charge).
-6. **Labo génétique** : maintenez le bouton pour fusionner l'ADN de deux vers et créer une larve de hanneton (2 maximum). La larve creuse plus profond, ramène plusieurs minerais par sortie et les livre elle-même au labo. Fourmis et taupe sont annoncées.
+6. **Labo génétique** : maintenez le bouton pour fusionner l'ADN de deux organismes :
+   - **Larve de hanneton** (ver + ver, 2 maximum) : creuse plus profond, ramène plusieurs minerais par sortie et les livre elle-même au labo.
+   - **Fourmis** (larve + escargot) : une fourmilière près du dôme ; une file d'ouvrières porte le brut des terriers à la raffinerie, un minerai chacune. Touchez la fourmilière pour accélérer toute la file.
+   - **Taupe** (ver + larve, 2 maximum) : terrier sous le complexe, creuse vite et très profond, et récolte tout le filon autour de chaque minerai trouvé.
 
 ## Interface
 
@@ -48,7 +51,7 @@ En ligne (GitHub Pages) : https://zeynzer.github.io/Organical-/
 
 Ajoutez `?admin` à l'adresse (par exemple https://zeynzer.github.io/Organical-/?admin). Un badge ADMIN et un bouton clé apparaissent en haut. Le mode admin joue sur une **sauvegarde séparée** : la vraie partie n'est jamais modifiée. Il permet de :
 
-- tout acquérir d'un coup (caractéristiques au niveau 12, donc vers et vente autonomes ; 10 vers ; 6 escargots ; 2 larves ; tous les minerais ; 1 M €) ;
+- tout acquérir d'un coup (caractéristiques au niveau 12, donc vers et vente autonomes ; 10 vers ; 6 escargots ; 2 larves ; 2 taupes ; la fourmilière ; tous les minerais ; 1 M €) ;
 - ajouter des crédits, valider la mission en cours ;
 - accélérer le temps (×1, ×2, ×5, ×10) ;
 - rejouer le tutoriel ou repartir de zéro.
@@ -64,7 +67,7 @@ Ajoutez `?admin` à l'adresse (par exemple https://zeynzer.github.io/Organical-/
 | `src/sky.js` | Ciel en shader WebGL (soleil, nuages, étoiles, lune) |
 | `src/audio.js` | Sons synthétisés (Web Audio) |
 | `src/render.js` | Rendu de la scène (paysage, sous-sol, lumières du jour et de la nuit) |
-| `src/worm.js`, `src/snail.js` | Rendu procédural des organismes (ver, larve, escargot) |
+| `src/worm.js`, `src/snail.js`, `src/fauna.js` | Rendu procédural des organismes (ver, larve, escargot, taupe, fourmis, fourmilière) |
 | `src/buildings.js` | Labo (dôme et complexe souterrain) et raffinerie |
 | `src/sprites.js` | Sprites mis en cache (minerais, halos, fumée, nuages, pièces) |
 | `src/lab.js` | Intérieur du labo : organismes, fiches animées, labo génétique (fusion), améliorations, cartes, boutique |

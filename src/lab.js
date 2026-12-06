@@ -1,13 +1,14 @@
 // Le laboratoire : organismes (liste, fiches détaillées, labo génétique), installations, collection et boutique.
 // Il s'ouvre entre les compteurs du haut et la navigation ; chaque onglet de la navigation y mène.
-import { G, price, buy, SHOP, shopPrice, buyShop, traitPrice, buyTrait, traitVals, fusionState, doFusion, wormSt, snailSt, larvaSt } from './game.js';
+import { G, price, buy, SHOP, shopPrice, buyShop, traitPrice, buyTrait, traitVals, fusionState, doFusion, wormSt, snailSt, larvaSt, taupeSt, antSt, owned } from './game.js';
 import { sfx } from './audio.js';
-import { FORGE, AUTO_LVL, HOLES, ORES, TRAITS, FUSIONS, MAX_SNAILS, MAX_LARVAE } from './config.js';
+import { FORGE, AUTO_LVL, HOLES, ORES, TRAITS, FUSIONS, MAX_SNAILS, MAX_LARVAE, MAX_MOLES } from './config.js';
+import { drawMole, drawAnt, drawHill } from './fauna.js';
 import { fmt, fm, TAU, lin, rrect, rgba, hash, clamp, ease, easeBack } from './util.js';
 import { drawWorm, drawLarva, N } from './worm.js';
 import { drawSnail } from './snail.js';
 import { drawRefinery } from './buildings.js';
-import { getK, drawRefined } from './sprites.js';
+import { getK, drawRefined, blitOre } from './sprites.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const vib = (p) => { try { if (localStorage.getItem('zl-vib') !== '0' && navigator.vibrate) navigator.vibrate(p); } catch (e) { /* non pris en charge */ } };
@@ -15,8 +16,8 @@ const ORG = [
   { id: 'worm', tab: 'org', name: 'Ver de terre', lat: 'Lumbricus terrestris', col: [110, 230, 255], role: 'Creuse et remonte le brut' },
   { id: 'snail', tab: 'org', name: 'Escargot', lat: 'Cornu aspersum', col: [130, 200, 255], role: 'Transporte le brut jusqu\'à la raffinerie' },
   { id: 'larve', tab: 'org', name: 'Larve de hanneton', lat: 'Melolontha melolontha', col: [190, 240, 150], role: 'Creuse profond et ramène plusieurs minerais', fusion: 'larve' },
-  { id: 'fourmi', tab: 'org', name: 'Fourmis', lat: 'Lasius niger', col: [230, 170, 120], locked: 'Fusion Larve + Escargot. Séquençage en cours.' },
-  { id: 'taupe', tab: 'org', name: 'Taupe', lat: 'Talpa europaea', col: [190, 180, 230], locked: 'Fusion Ver + Larve. Séquençage en cours.' },
+  { id: 'fourmi', tab: 'org', name: 'Fourmis', lat: 'Lasius niger', col: [230, 170, 120], role: 'Une file d\'ouvrières porte le brut à la raffinerie', fusion: 'fourmi' },
+  { id: 'taupe', tab: 'org', name: 'Taupe', lat: 'Talpa europaea', col: [255, 180, 190], role: 'Creuse très profond et récolte des filons entiers', fusion: 'taupe' },
   { id: 'forge', tab: 'ins', name: 'Raffinerie', lat: 'Chambre à plasma, convoyeur et plateau', col: [90, 210, 255], role: 'Transforme le brut en lingots et gemmes' },
 ];
 const HEAD = {
@@ -32,15 +33,20 @@ const FMT = {
   worm: { dig: (v) => `${Math.round(v)} cm/s`, dep: fm, len: fm, sense: (v) => `${Math.round(v)} cm` },
   snail: { spd: (v) => `${n1(v)} cm/s`, cap: (v) => `${v} brut` },
   larve: { dig: (v) => `${Math.round(v)} cm/s`, dep: fm, cap: (v) => `${v} minerais` },
+  taupe: { dig: (v) => `${Math.round(v)} cm/s`, dep: fm, vein: (v) => `${Math.round(v)} cm` },
+  fourmi: { spd: (v) => `${n1(v)} cm/s`, cnt: (v) => `${v} ouvrières` },
 };
-const owns = (id) => id === 'worm' || id === 'snail' || (id === 'larve' && G.larvae.length > 0);
+const SPECIES = ['worm', 'snail', 'larve', 'taupe', 'fourmi'];
+const owns = (id) => id === 'worm' || id === 'snail' || owned(id) > 0;
+const lvlOf = (sp) => ({ worm: G.wormLvl, snail: G.snailLvl, larve: G.larveLvl, taupe: G.taupeLvl, fourmi: G.fourmiLvl }[sp]);
+const FUS = (id) => FUSIONS.find((f) => f.id === id);
 
 // Nombre d'achats possibles par onglet, pour les pastilles de la navigation.
 export function badges() {
   const can = (p) => (p != null && G.money >= p ? 1 : 0);
   let org = can(price('wormPop')) + can(price('snailPop'));
-  for (const sp of ['worm', 'snail', 'larve']) if (owns(sp)) for (const t of TRAITS[sp]) org += can(traitPrice(sp, t.k));
-  const fs = fusionState('larve'); if (fs && fs.ok) org++;
+  for (const sp of SPECIES) if (owns(sp)) for (const t of TRAITS[sp]) org += can(traitPrice(sp, t.k));
+  for (const f of FUSIONS) { const fs = fusionState(f.id); if (fs && fs.ok) org++; }
   return { org, ins: can(price('forge')), col: Math.max(0, G.disc.size - G.cardsSeen), shop: 0 };
 }
 
@@ -142,7 +148,7 @@ function initFiche() {
   const s = sec.fiche;
   FI = { s, cv: $('.terra canvas', s), w: 340, h: 190, sp: 'worm' };
   $('.pop', s).addEventListener('click', () => {
-    if (FI.sp === 'larve') { sfx.tap(); openFusion('larve'); return; }
+    if (FUS(FI.sp)) { sfx.tap(); openFusion(FI.sp); return; }
     if (buy(FI.sp === 'worm' ? 'wormPop' : 'snailPop')) { flash.fiche = performance.now(); refresh(); } else sfx.nope();
   });
 }
@@ -157,19 +163,19 @@ function openFiche(sp) {
   showView('fiche');
 }
 function refreshFiche() {
-  const sp = FI.sp, s = FI.s, L = sp === 'worm' ? G.wormLvl : sp === 'snail' ? G.snailLvl : G.larveLvl;
+  const sp = FI.sp, s = FI.s, L = lvlOf(sp);
   $('.tlv', s).textContent = 'NIV. ' + L;
-  $('.pc', s).textContent = sp === 'worm' ? `${G.worms.length} / ${HOLES.length}` : sp === 'snail' ? `${G.snails.length} / ${MAX_SNAILS}` : `${G.larvae.length} / ${MAX_LARVAE}`;
+  $('.pc', s).textContent = sp === 'worm' ? `${G.worms.length} / ${HOLES.length}` : sp === 'snail' ? `${G.snails.length} / ${MAX_SNAILS}` : sp === 'fourmi' ? `${G.ants.length} ouvrières` : `${owned(sp)} / ${FUS(sp).max}`;
   const au = $('.auto', s);
   if (sp === 'worm') { const k = Math.min(AUTO_LVL - 1, G.wormLvl - 1); au.hidden = false; au.innerHTML = G.wormLvl >= AUTO_LVL ? '<b>Autonome</b> : creuse sans qu\'on le lui demande' : `<div class="dots">${Array.from({ length: AUTO_LVL - 1 }, (_, i) => `<i class="${i < k ? 'on' : ''}"></i>`).join('')}</div><span>Autonome après ${AUTO_LVL - 1} améliorations (${k} / ${AUTO_LVL - 1})</span>`; }
-  else { au.hidden = false; au.innerHTML = sp === 'snail' ? '<b>Autonome</b> : ramasse le brut tout seul' : '<b>Autonome</b> : creuse et livre par le labo'; }
+  else { au.hidden = false; au.innerHTML = { snail: '<b>Autonome</b> : ramasse le brut tout seul', larve: '<b>Autonome</b> : creuse et livre par le labo', taupe: '<b>Autonome</b> : récolte des filons entiers et livre par le labo', fourmi: '<b>Autonome</b> : touchez la fourmilière pour accélérer toute la file' }[sp]; }
   for (const r of s.querySelectorAll('.trait')) {
     const k = r.dataset.k, [a, b] = traitVals(sp, k), p = traitPrice(sp, k), f = FMT[sp][k];
     $('em', r).textContent = 'Niv. ' + G.tr[sp][k]; $('.tv', r).innerHTML = `${f(a)} <i>→ ${f(b)}</i>`;
     const bt = $('.evo', r); bt.innerHTML = `<span>Améliorer</span><b>${fmt(p)}</b>`; bt.disabled = G.money < p;
   }
   const pb = $('.pop', s);
-  if (sp === 'larve') { const fs = fusionState('larve'); pb.innerHTML = fs.max ? '<span>Loges pleines</span><b>2 / 2</b>' : `<span>Nouvelle fusion</span><b>${fmt(fs.cost)}</b>`; pb.disabled = !!fs.max; }
+  if (FUS(sp)) { const fs = fusionState(sp); pb.innerHTML = fs.max ? `<span>Maximum atteint</span><b>${FUS(sp).max} / ${FUS(sp).max}</b>` : `<span>Nouvelle fusion</span><b>${fmt(fs.cost)}</b>`; pb.disabled = !!fs.max; }
   else { const pp = price(sp === 'worm' ? 'wormPop' : 'snailPop'); pb.innerHTML = pp == null ? '<span>Population complète</span><b>MAX</b>' : `<span>+1 individu</span><b>${fmt(pp)}</b>`; pb.disabled = pp == null || G.money < pp; }
 }
 
@@ -190,7 +196,7 @@ function refreshFusion() {
   s.querySelectorAll('.rcp').forEach((b) => { b.classList.toggle('on', b.dataset.id === FU.id); b.classList.toggle('soon', !!FUSIONS.find((f) => f.id === b.dataset.id).soon); });
   const f = st.f, hb = $('.hold', s);
   $('.fi', s).innerHTML = f.soon ? `<b>${f.n}</b> · ${f.d} <em>Séquençage en cours, bientôt disponible.</em>`
-    : st.max ? `<b>${f.n}</b> · les ${MAX_LARVAE} loges du complexe sont occupées.`
+    : st.max ? `<b>${f.n}</b> · maximum atteint (${f.max}).`
       : `<b>${f.n}</b> · ${f.d} Coût : <b class="g">${fmt(st.cost)}</b>${st.why ? ` · <em>${st.why}</em>` : ''}`;
   hb.disabled = !st.ok && FU.ph === 'idle'; hb.classList.toggle('ready', st.ok);
 }
@@ -249,7 +255,7 @@ function drawFusion(dt, T) {
   g.strokeStyle = 'rgba(220,255,255,.5)'; g.lineWidth = 1; g.stroke();
   // Capsules des parents.
   for (const [k, [px, py]] of P.entries()) {
-    const sp = k ? f.b : f.a, have = sp === 'worm' ? G.worms.length >= (f.a === f.b ? (f.need || 1) : 1) : sp === 'snail' ? G.snails.length > 0 : G.larvae.length > 0;
+    const sp = k ? f.b : f.a, have = owned(sp) >= (sp === 'worm' && f.a === f.b ? (f.need || 1) : 1);
     const cw = 44, chh = 92, x = px - cw / 2, y = py - chh / 2;
     rrect(g, x, y, cw, chh, 14); g.fillStyle = lin(g, 0, y, 0, y + chh, [[0, 'rgba(120,230,255,.12)'], [1, 'rgba(10,60,90,.55)']]); g.fill();
     g.save(); rrect(g, x, y, cw, chh, 14); g.clip();
@@ -280,6 +286,8 @@ function specimenAt(g, id, x, y, s, T, seed) {
   if (id === 'worm') { const Q = []; for (let j = 0; j < N; j++) Q.push([Math.sin(j * 0.42 + T * 1.6 + seed) * 6, -34 + j * 4.3]); drawWorm(g, Q, T * 4, T, 0, 2.6); }
   else if (id === 'larve') { const Q = [], br = 1 + Math.sin(T * 2) * 0.04; for (let j = 0; j < 11; j++) { const a = -0.6 + j * 0.44; Q.push([Math.cos(a) * 13 * br, Math.sin(a) * 13 * br]); } drawLarva(g, Q, T * 2, T, 0, 4.6); }
   else if (id === 'snail') drawSnail(g, -2, 10, 1, T * 1.6, T, null, getK(), 0.9);
+  else if (id === 'taupe') drawMole(g, 0, 0, Math.sin(T * 1.2) * 0.12, T * 3, T, 1.6);
+  else if (id === 'fourmi') { for (let k = 0; k < 3; k++) drawAnt(g, -14 + k * 14, 12 - k * 9 + Math.sin(T * 2 + k) * 1.2, 1, T * 9 + k * 2, 2.4); }
   else { g.fillStyle = 'rgba(190,236,255,.25)'; g.beginPath(); g.ellipse(0, 0, 16, 10, 0, 0, TAU); g.fill(); }
   g.restore();
 }
@@ -289,7 +297,7 @@ function drawTerra(T) {
   const g = FI.cv.getContext('2d'), w = FI.w, h = FI.h, sp = FI.sp, fl = flash.fiche ? Math.max(0, 1 - (performance.now() - flash.fiche) / 900) : 0;
   g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
   g.save(); rrect(g, 0, 0, w, h, 18); g.clip();
-  const gy = sp === 'snail' ? h * 0.72 : sp === 'worm' ? h * 0.2 : -10;
+  const gy = sp === 'snail' || sp === 'fourmi' ? h * 0.72 : sp === 'worm' || sp === 'taupe' ? h * 0.2 : -10;
   g.fillStyle = lin(g, 0, 0, 0, gy, [[0, '#0b2a40'], [1, '#2d6b7c']]); g.fillRect(0, 0, w, Math.max(0, gy));
   g.fillStyle = lin(g, 0, gy, 0, h, [[0, '#4a3020'], [0.5, '#2c1c12'], [1, '#170e08']]); g.fillRect(0, gy, w, h - gy);
   for (let i = 0; i < 160; i++) { const x = hash(i, 1) * w, y = gy + 4 + hash(i, 2) * (h - gy), r = 0.6 + hash(i, 3) * 1.8; g.fillStyle = `rgba(${hash(i, 4) < 0.5 ? '210,170,120' : '10,6,3'},${0.15 + hash(i, 5) * 0.25})`; g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill(); }
@@ -308,6 +316,22 @@ function drawTerra(T) {
   } else if (sp === 'snail') {
     const x = w / 2 + Math.sin(T * 0.25 * (snailSt().spd / 10)) * w * 0.3, dir = Math.cos(T * 0.25 * (snailSt().spd / 10)) >= 0 ? 1 : -1;
     drawSnail(g, x, gy - 2, dir, T * 2, T, null, getK(), k * 1.15);
+  } else if (sp === 'taupe') {
+    // La taupe file dans une large galerie en boucle.
+    const cur = (u) => [w / 2 + Math.cos(u) * w * 0.32, gy + (h - gy) * 0.5 + Math.sin(u) * (h - gy) * 0.26];
+    g.strokeStyle = 'rgba(8,4,2,.78)'; g.lineWidth = 14 * k; g.lineCap = 'round'; g.beginPath(); for (let i = 0; i <= 60; i++) { const p = cur((i / 60) * TAU); i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1]); } g.stroke();
+    const u = T * (0.3 + taupeSt().run / 500), p = cur(u), q = cur(u + 0.05);
+    drawMole(g, p[0], p[1], Math.atan2(q[1] - p[1], q[0] - p[0]), T * 6, T, 1.55 * k);
+    for (let i = 0; i < 3; i++) { const e = ((T * 2 + i / 3) % 1), b = cur(u - 0.1); g.fillStyle = `rgba(150,110,80,${0.6 * (1 - e)})`; g.beginPath(); g.arc(b[0] + (hash(i, 7) - 0.5) * 16 * e, b[1] - 10 * e * k, 1.4 * k, 0, TAU); g.fill(); }
+  } else if (sp === 'fourmi') {
+    // Fourmilière à gauche, file d'ouvrières qui rapportent des minerais.
+    g.save(); g.translate(w * 0.16, gy + 1); g.scale(k * 1.6, k * 1.6); drawHill(g, 0, 0, T, 0); g.restore();
+    const n = Math.min(9, antSt().n), sp2 = antSt().spd;
+    for (let i = 0; i < n; i++) {
+      const u = ((T * sp2 * 0.012 + i / n) % 1), out = u < 0.5, f = out ? u * 2 : (1 - u) * 2, x = w * 0.26 + f * w * 0.66;
+      drawAnt(g, x, gy - 1 + (out ? 0 : 3 * k * 0.3), out ? 1 : -1, T * 14 + i * 2, 1.25 * k);
+      if (!out) blitOre(g, 'raw', ORES[i % 3], x - 3 * k, gy - 5.5 * k, 2.3 * k, i);
+    }
   } else {
     // Loge ovale, la larve respire et mâche.
     const cx = w / 2, cy = h * 0.52; g.fillStyle = 'rgba(8,4,2,.7)'; g.beginPath(); g.ellipse(cx, cy, 30 * k, 22 * k, 0, 0, TAU); g.fill();
@@ -359,9 +383,14 @@ function refresh() {
     n.classList.toggle('egg', !has);
     if (id === 'worm') { const s = wormSt(); n.querySelector('.lvl').textContent = 'NIV. ' + G.wormLvl; chips(n, [['Creusage', `${Math.round(s.dig)} cm/s`], ['Profondeur', fm(s.dep)]]); n.querySelector('.pn').textContent = `${G.worms.length} / ${HOLES.length} vers${G.wormLvl >= AUTO_LVL ? ' · autonomes' : ''}`; }
     else if (id === 'snail') { const s = snailSt(); n.querySelector('.lvl').textContent = 'NIV. ' + G.snailLvl; chips(n, [['Vitesse', `${n1(s.spd)} cm/s`], ['Charge', `${s.cap} brut`]]); n.querySelector('.pn').textContent = `${G.snails.length} / ${MAX_SNAILS} escargots`; }
-    else if (id === 'larve') {
-      if (has) { const s = larvaSt(); n.querySelector('.lvl').textContent = 'NIV. ' + G.larveLvl; chips(n, [['Profondeur', fm(s.dep)], ['Charge', `${s.cap} minerais`]]); n.querySelector('.pn').textContent = `${G.larvae.length} / ${MAX_LARVAE} larves`; }
-      else { n.querySelector('.lvl').textContent = 'À CRÉER'; chips(n, [['Fusion', 'Ver + Ver'], ['Coût', fmt(fusionState('larve').cost || 0)]]); n.querySelector('.pn').textContent = 'Obtenue par fusion génétique'; }
+    else if (has) {
+      n.querySelector('.lvl').textContent = 'NIV. ' + lvlOf(id);
+      if (id === 'larve') { const s = larvaSt(); chips(n, [['Profondeur', fm(s.dep)], ['Charge', `${s.cap} minerais`]]); n.querySelector('.pn').textContent = `${G.larvae.length} / ${MAX_LARVAE} larves`; }
+      else if (id === 'taupe') { const s = taupeSt(); chips(n, [['Profondeur', fm(s.dep)], ['Filon', `${Math.round(s.vein)} cm · ${s.cap} max`]]); n.querySelector('.pn').textContent = `${G.moles.length} / ${MAX_MOLES} taupes`; }
+      else { const s = antSt(); chips(n, [['Vitesse', `${n1(s.spd)} cm/s`], ['Ouvrières', `${s.n}`]]); n.querySelector('.pn').textContent = '1 fourmilière'; }
+    } else {
+      const f = FUS(id), nm = (x) => ({ worm: 'Ver', snail: 'Escargot', larve: 'Larve' }[x]);
+      n.querySelector('.lvl').textContent = 'À CRÉER'; chips(n, [['Fusion', `${nm(f.a)} + ${nm(f.b)}`], ['Coût', fmt(f.cost[0])]]); n.querySelector('.pn').textContent = 'Obtenue par fusion génétique';
     }
     fb.innerHTML = has ? '<span>Fiche et améliorations</span><svg class="i"><use href="#i-next"/></svg>' : '<span>Labo génétique</span><svg class="i"><use href="#i-dna"/></svg>';
   }
@@ -383,6 +412,10 @@ function specimen(g, id, w, h, T, y0, th) {
     drawSnail(g, w / 2 - 3, y0 + th * 0.62 + Math.sin(T * 0.9) * 2.5, 1, T * 1.6, T, null, getK(), w / 46);
   } else if (id === 'forge') {
     g.save(); g.translate(w / 2 + 2, y0 + th - 8); g.scale(w / 92, w / 92); drawRefinery(g, 0, 0, T, G.forge); g.restore();
+  } else if (id === 'taupe' && G.moles.length) {
+    drawMole(g, w / 2, y0 + th * 0.55 + Math.sin(T * 0.8) * 2, -Math.PI / 2 + Math.sin(T * 0.7) * 0.15, T * 2, T, w / 26);
+  } else if (id === 'fourmi' && G.hill) {
+    for (let k = 0; k < 3; k++) { const yy = y0 + th * (0.3 + k * 0.22), p = ((T * 0.3 + k * 0.33) % 1), xx = 12 + p * (w - 24); drawAnt(g, xx, yy, 1, T * 10 + k, w / 26); }
   } else if (id === 'larve' && G.larvae.length) {
     const Q = [], cx = w / 2, cy = y0 + th * 0.5 + Math.sin(T * 0.8) * 2; for (let j = 0; j < 11; j++) { const a = -0.5 + j * 0.45; Q.push([cx + Math.cos(a) * w * 0.2, cy + Math.sin(a) * w * 0.18]); }
     drawLarva(g, Q, T * 2, T, 0, w * 0.07);

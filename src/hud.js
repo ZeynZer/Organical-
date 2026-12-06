@@ -117,7 +117,7 @@ function sheet(kind) {
       row('Crédits gagnés au total', fmt(Math.floor(G.st.earned))), row('Revenus (dernière minute)', fmt(Math.round(r)) + ' / min'),
       row('Ventes', nf0.format(G.st.sales)), row('Minerais remontés', nf0.format(G.st.trips)), row('Profondeur record', fm(G.st.maxDepth)),
       row('Minerais découverts', `${G.disc.size} / ${ORES.length}`), row('Stimulations', nf0.format(G.st.boosts)),
-      row('Vers · Escargots · Larves', `${G.worms.length} · ${G.snails.length} · ${G.larvae.length}`), row('Niveaux ver · escargot · raffinerie', `${G.wormLvl} · ${G.snailLvl} · ${G.forgeLvl}`),
+      row('Vers · Escargots · Larves', `${G.worms.length} · ${G.snails.length} · ${G.larvae.length}`), row('Taupes · Fourmis', `${G.moles.length} · ${G.ants.length}`), row('Niveaux ver · escargot · raffinerie', `${G.wormLvl} · ${G.snailLvl} · ${G.forgeLvl}`),
       row('Missions accomplies', `${G.goal} / ${GOALS.length}`),
     ].join('');
   } else if (kind === 'goals') {
@@ -132,7 +132,7 @@ function sheet(kind) {
     E.shT.textContent = 'Mode admin'; E.shI.setAttribute('href', '#i-key');
     const sp = adm.speed();
     E.shB.innerHTML = `<div class="row"><span>Sauvegarde séparée : votre vraie partie n'est pas modifiée.</span></div>
-      <div class="ag"><button class="big" data-a="all" type="button">Tout acquérir (caractéristiques 12, 10 vers, 6 escargots, 2 larves, tous les minerais, 1 M €)</button>
+      <div class="ag"><button class="big" data-a="all" type="button">Tout acquérir (caractéristiques 12, 10 vers, 6 escargots, 2 larves, 2 taupes, fourmilière, tous les minerais, 1 M €)</button>
       <button data-a="g3" type="button">+1 000 €</button><button data-a="g5" type="button">+100 000 €</button>
       <button data-a="g7" type="button">+10 M €</button><button data-a="skip" type="button">Valider la mission</button>
       <button data-a="tuto" type="button">Rejouer le tutoriel</button><button data-a="reset" type="button">Repartir de zéro</button></div>
