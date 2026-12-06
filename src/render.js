@@ -8,7 +8,7 @@ import { drawWorm, drawLarva } from './worm.js';
 import { drawMole, drawSnake, drawAnt, drawHill } from './fauna.js';
 import { drawSnail } from './snail.js';
 import { drawLab, drawLabLights, drawRefinery, drawRefineryLights } from './buildings.js';
-import { G, pat, wormPts, pilePos, stockValue, diggers, coreState } from './game.js';
+import { G, pat, wormPts, pilePos, stockValue, diggers, coreState, HV } from './game.js';
 import { drawCore, CX as CORE_X } from './core.js';
 import { art, scaled } from './art.js';
 
@@ -302,6 +302,9 @@ function events(c, T, camY, viewH) {
       for (let th = 0; th < 4.6 * Math.PI; th += 0.15) { const q = (0.4 + th * 0.42) * (r / 6.6); th ? c.lineTo(Math.cos(th) * q, Math.sin(th) * q) : c.moveTo(Math.cos(th) * q, Math.sin(th) * q); }
       c.stroke(); c.beginPath(); for (let th = Math.PI * 2; th < 4.6 * Math.PI; th += 0.45) { const q = (0.4 + th * 0.42) * (r / 6.6); c.moveTo(Math.cos(th) * q * 0.72, Math.sin(th) * q * 0.72); c.lineTo(Math.cos(th) * q, Math.sin(th) * q); } c.stroke();
     } else if (e.k === 'geode') {
+      // Gisement de cristaux peint au cœur de la cavité.
+      const gk = 'gisement_' + ['cyan', 'violet', 'or'][Math.floor(hash(Math.round(e.x), Math.round(e.y)) * 3)], ge = art(gk);
+      if (ge) { const gw = 18, gh = (gw * ge.h) / ge.w; c.drawImage(scaled(gk, gw * getK() * 1.5), -gw / 2, 7 - gh, gw, gh); }
       c.strokeStyle = rgba(lite(col, 0.3), 0.6 * pu); c.lineWidth = 0.8; c.setLineDash([3, 3]); c.lineDashOffset = -T * 6; c.beginPath(); c.ellipse(0, 0, 30, 23, 0, 0, TAU); c.stroke(); c.setLineDash([]);
     }
     // Temps restant.
@@ -345,6 +348,33 @@ function butterfly(c, i, T) {
   for (const s of [-1, 1]) { c.beginPath(); c.ellipse(s * 0.2, -1.6 * f, 2.2, 1.6 * f + 0.25, s * 0.5, 0, TAU); c.fill(); c.stroke(); }
   c.fillStyle = '#3a2a1a'; c.fillRect(-0.4, -0.6, 2.6, 0.9);
   c.restore();
+}
+
+// Récolte : impulsion au gisement, traînée lumineuse qui remonte le chemin du creuseur, halo sur le cœur de la raffinerie.
+function hvAt(h, d) {
+  const L = h.L; let i = 1; while (i < L.length - 1 && L[i] < d) i++;
+  const f = clamp((d - L[i - 1]) / (L[i] - L[i - 1] || 1), 0, 1), a = h.pts[i - 1], b = h.pts[i];
+  return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f];
+}
+function harvest(c, T) {
+  c.globalCompositeOperation = 'lighter';
+  for (const h of G.harv) {
+    const e = T - h.t0;
+    if (e < HV.pulse) { const k = e / HV.pulse, r = 3 + ease(Math.min(1, k / 0.9)) * 14; c.strokeStyle = `rgba(198,120,255,${0.9 * (1 - k)})`; c.lineWidth = 1.2 * (1 - k) + 0.3; c.beginPath(); c.arc(h.x, h.y, r, 0, TAU); c.stroke(); blitGlow(c, [198, 120, 255], h.x, h.y, 10 + r, 0.4 * (1 - k)); }
+    const u = (e - HV.delay) / HV.go, Lt = h.L[h.L.length - 1];
+    if (u > 0 && u < 1) {
+      for (let j = 0; j < 6; j++) {
+        const q = ease(clamp(u - j * 0.025, 0, 1)); if (q <= 0) continue;
+        const [x, y] = hvAt(h, q * Lt), a = 1 - j / 6;
+        if (j === 0) { blitGlow(c, [36, 190, 255], x, y, 9, 0.75); c.fillStyle = 'rgba(210,250,255,.95)'; c.beginPath(); c.arc(x, y, 1.1, 0, TAU); c.fill(); }
+        else { const col = j % 2 ? [70, 186, 255] : [180, 134, 255]; blitGlow(c, col, x + Math.sin(T * 9 + j) * 1.2, y + Math.cos(T * 7 + j) * 1.2, 3.5 * a + 1, 0.55 * a); }
+      }
+    } else if (u >= 1) {
+      const k = clamp((e - HV.delay - HV.go) / (HV.end - HV.delay - HV.go), 0, 1), [x, y] = h.pts[h.pts.length - 1];
+      blitGlow(c, [60, 200, 255], x, y, 10 + k * 26, 0.75 * (1 - k)); blitGlow(c, [220, 250, 255], x, y, 6, 0.6 * (1 - k));
+    }
+  }
+  c.globalCompositeOperation = 'source-over';
 }
 
 export function render() {
@@ -549,6 +579,7 @@ export function render() {
     for (const r of G.rings) { const e = (T - r.t0) / r.d, k = ease(Math.min(1, e)); c.strokeStyle = rgba(r.col, 0.85 * (1 - e)); c.lineWidth = 1.4 * (1 - e) + 0.3; c.beginPath(); c.arc(r.x, r.y, 2 + k * r.r, 0, TAU); c.stroke(); blitGlow(c, r.col, r.x, r.y, r.r * 0.9, 0.4 * (1 - e)); }
     c.globalCompositeOperation = 'source-over';
   }
+  if (G.harv.length) harvest(c, T);
   // Découvertes : éclair, rayons et double onde, d'autant plus amples que le minerai est rare.
   if (G.flash.length) {
     c.globalCompositeOperation = 'lighter';

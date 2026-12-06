@@ -9,7 +9,7 @@ import { NEON, DS, RF as RFS, REFG } from './config.js';
 import { art, scaled, onArt } from './art.js';
 
 // Illustrations peintes (nuit cosmique) : dôme et raffinerie. Repères mesurés sur les images (fractions de largeur/hauteur).
-const DOME = { w: 133, by: 3, tube: [-69, -29] }, REFI = { w: 83, x0: -40.5, by: 2, port: [0.586, 0.807, 0.152], emb: [0.586, 0.32], ant: [0.594, 0.02] };
+const DOME = { w: 133, by: 3, tube: [-69, -29] }, REFI = { w: 66, x0: -33, by: 2, port: [0.666, 0.845, 0.09], emb: [0.587, 0.376], ant: [0.577, 0.01] };
 const domeArt = () => NEON && art('dome'), refArt = () => NEON && art('raffinerie');
 const img = (c, k, x, y, w, h, px) => { const cv = scaled(k, px); if (cv) c.drawImage(cv, x, y, w, h); };
 onArt((k, e) => {
@@ -227,9 +227,52 @@ function holo(c, x, y, T) {
   c.globalCompositeOperation = 'source-over';
 }
 export function elevatorY(T) { const p = (T / 18) % 1, stops = [-16, 61, 119, 177], seg = Math.floor(p * 8), f = (p * 8) % 1; const order = [0, 0, 1, 2, 3, 3, 2, 1], a = stops[order[seg]], b = stops[order[(seg + 1) % 8]], e = f < 0.35 ? 0 : (f - 0.35) / 0.65; return a + (b - a) * (e * e * (3 - 2 * e)); }
+// Labo souterrain peint : trois salles empilées, animées (portail, cuves, double hélice) et titrées.
+const ROOMS = [
+  { k: 'generateur', t: 'GÉNÉRATEUR D\'ORGANISMES', fl: FL1 },
+  { k: 'controle', t: 'CENTRE DE CONTRÔLE', fl: FL2 },
+  { k: 'evolution', t: 'ÉVOLUTION', fl: FL3 },
+];
+function ugArt(c, ox, oy, T) {
+  c.save(); c.translate(ox, oy);
+  const x0 = UGX0 - 2, w = UGX1 - UGX0 + 4;
+  for (const R of ROOMS) {
+    const e = art('salle_' + R.k), h = (w * e.h) / e.w, y = R.fl[0] - 4, X = (f) => x0 + w * f, Y = (f) => y + h * f;
+    img(c, 'salle_' + R.k, x0, y, w, h, w * KL);
+    c.globalCompositeOperation = 'lighter';
+    if (R.k === 'generateur') {
+      // Portail de génération qui tourne et respire, bulles dans les cuves.
+      const px = X(0.735), py = Y(0.6), p = 0.75 + 0.25 * Math.sin(T * 2);
+      blitGlow(c, [60, 230, 220], px, py, 16, 0.35 * p); blitGlow(c, [200, 255, 250], px, py, 5, 0.4 * p);
+      c.strokeStyle = `rgba(120,255,240,${0.5 * p})`; c.lineWidth = 0.5; c.setLineDash([1.6, 2.4]); c.lineDashOffset = -T * 6; c.beginPath(); c.arc(px, py, 9.5, 0, TAU); c.stroke(); c.setLineDash([]);
+      for (const f of [0.16, 0.3, 0.445]) bubbles(c, X(f), Y(0.36), Y(0.78), T, f * 9);
+    } else if (R.k === 'controle') {
+      blitGlow(c, [80, 220, 255], X(0.5), Y(0.5), 18, 0.18 + 0.08 * Math.sin(T * 1.7));
+      helix(c, X(0.5), Y(0.26), Y(0.74), T, [90, 230, 255], 0.55);
+      // Balayage des écrans.
+      for (const f of [0.2, 0.8]) { const sy = Y(0.22) + ((T * 0.5 + f) % 1) * h * 0.22; c.fillStyle = 'rgba(120,230,255,.25)'; c.fillRect(X(f) - 9, sy, 18, 0.5); }
+    } else {
+      [[0.272, [90, 240, 230]], [0.5, [255, 170, 70]], [0.72, [200, 120, 255]]].forEach(([f, col], i) => { blitGlow(c, col, X(f), Y(0.55), 12, 0.22 + 0.1 * Math.sin(T * 1.5 + i * 2)); bubbles(c, X(f), Y(0.36), Y(0.78), T, i * 3 + 1); });
+    }
+    c.globalCompositeOperation = 'source-over';
+    roomTag(c, X(0.5), y + 2.6, R.t, T);
+  }
+  c.restore();
+}
+function bubbles(c, x, y0, y1, T, sd) {
+  for (let k = 0; k < 4; k++) { const p = (T * 0.3 * (1 + k * 0.2) + hash(k, sd)) % 1, by = y1 - p * (y1 - y0), bx = x + Math.sin(T * 2 + k * 1.9 + sd) * 2.2; c.fillStyle = `rgba(210,250,255,${0.55 * (1 - p)})`; c.beginPath(); c.arc(bx, by, 0.35 + hash(k, sd + 3) * 0.35, 0, TAU); c.fill(); }
+}
+function roomTag(c, x, y, t, T) {
+  c.font = '600 3.4px "Exo 2",ui-sans-serif,sans-serif'; const w = c.measureText(t).width + 7, h = 5.4;
+  rrect(c, x - w / 2, y - h / 2, w, h, 1.6); c.fillStyle = 'rgba(5,14,30,.82)'; c.fill();
+  c.strokeStyle = `rgba(100,225,255,${0.5 + 0.2 * Math.sin(T * 2)})`; c.lineWidth = 0.35; c.stroke();
+  c.fillStyle = '#dff8ff'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(t, x, y + 0.2);
+}
 export function drawLab(c, ox, oy, T, camY, viewH, hot) {
   const vis0 = oy - 125 * DS < camY + viewH && oy + 10 > camY, vis1 = oy + UGH + 6 > camY && oy < camY + viewH;
-  if (vis1) {
+  const ua = vis1 && NEON && art('salle_generateur') && art('salle_controle') && art('salle_evolution');
+  if (ua) ugArt(c, ox, oy, T);
+  else if (vis1) {
     put(c, uB, ox, oy);
     c.save(); c.translate(ox, oy);
     TANKS1.forEach((t, i) => liquid(c, t.x - 8, 20, 16, 40, t.col, T, i, t.sp));
@@ -404,6 +447,15 @@ export function drawRefinery(c, ox, oy, T, f) {
 export function drawRefineryLights(c, ox, oy, T, f, night) {
   c.save(); c.translate(ox, oy); c.scale(RFS, RFS); c.globalCompositeOperation = 'lighter';
   const col = f.cur ? lite(f.cur.o.c, 0.25) : [90, 210, 255], I = f.cur ? 1 : 0.35;
+  const ra0 = refArt();
+  if (ra0) {
+    // Illustration : cœur cyan qui respire, emblème de cristal, halo de nuit.
+    const h = (REFI.w * ra0.h) / ra0.w, ex = REFI.x0 + REFI.emb[0] * REFI.w, ey = REFI.by - h + REFI.emb[1] * h, p = 0.8 + 0.2 * Math.sin(T * 2.2), q = 0.85 + 0.15 * Math.sin(T * 1.6);
+    blitGlow(c, [40, 200, 255], CH[0], CH[1], 22, (0.3 + I * 0.25) * p); blitGlow(c, [200, 250, 255], CH[0], CH[1], 6, 0.5 * p);
+    blitGlow(c, [220, 80, 255], ex, ey, 16, 0.4 * q);
+    blitGlow(c, col, CH[0], CH[1], 30, (0.1 + night * 0.2) * (0.5 + I * 0.5));
+    c.restore(); return;
+  }
   if (NEON) {
     // Portail : anneaux concentriques bleus autour du hublot, emblème de cristal violet au-dessus, tuyaux néon.
     const p = 0.8 + 0.2 * Math.sin(T * 2.2);

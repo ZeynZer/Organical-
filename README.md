@@ -124,6 +124,15 @@ Le décor et les organismes sont des illustrations peintes, animées par le code
   - taupe et fourmis : quatre poses.
 - **Serpent** : 8 robes, l'émeraude d'origine et 7 recolorations calculées une fois.
 - **Objets** : minerais bruts et pièces.
+- **Labo souterrain** : trois salles peintes empilées sous le dôme, chacune avec son libellé et ses animations :
+  - Générateur d'organismes : portail qui tourne, bulles dans les cuves ;
+  - Centre de contrôle : double hélice, balayage des écrans ;
+  - Évolution : cuves qui pulsent.
+- **Raffinerie** : son cœur cyan est le point d'arrivée du brut, du raffiné et des pièces.
+- **Cavités de cristaux** : un gisement peint (cyan, violet ou or) au centre de la cavité.
+- **Récolte** : quand un creuseur prend un minerai, le gisement émet une impulsion violette. Une lumière cyan remonte ensuite la galerie par le chemin du creuseur, rejoint la raffinerie et s'éteint en un halo sur son cœur. L'effet dure 2,5 secondes, avec au plus 6 animations à la fois.
+
+Le pack « terrain » livre aussi un fond de vallée, une coupe du sol et un tracé de galerie. Ils sont rangés dans `art/src` mais pas utilisés, car le sol et les galeries d'origine sont conservés.
 
 Les originaux sont dans `art/src`. `python3 tools/art.py` les détoure, les recadre, découpe les planches, les ramène à la bonne taille dans `img/` (WebP, environ 1 Mo en tout) et écrit `src/artlist.js` (chemins versionnés et repères). Lancez ensuite `node tools/stamp.mjs`.
 

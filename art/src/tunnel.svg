@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 1200" aria-label="Galerie souterraine">
+  <defs>
+    <path id="tunnel" d="M555 5 C505 100 650 150 719 229 S745 351 631 427 S520 529 596 601 S659 716 568 789 S429 875 487 956 S568 1086 470 1195"/>
+    <path id="remontee" d="M596 601 C520 529 555 477 631 427 S788 308 719 229 S505 100 555 5 Q640 -25 790 55"/>
+    <filter id="lueur" x="-60%" y="-60%" width="220%" height="220%">
+      <feGaussianBlur stdDeviation="8"/>
+    </filter>
+  </defs>
+  <g id="galerie" fill="none">
+    <use href="#tunnel" stroke="#1469aa" stroke-opacity=".38" stroke-width="57" filter="url(#lueur)"/>
+    <use href="#tunnel" stroke="#080f21" stroke-width="38"/>
+    <use href="#tunnel" stroke="#07588c" stroke-opacity=".7" stroke-width="28" stroke-dasharray="4 5 10 3"/>
+    <use href="#tunnel" stroke="#32ccff" stroke-opacity=".45" stroke-width="3" stroke-dasharray="1 9 2 22"/>
+  </g>
+</svg>

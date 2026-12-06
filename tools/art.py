@@ -110,10 +110,15 @@ def main():
     save('ciel', sky.crop((14, 0, W - 14, H)))
     m = load('montagnes.webp'); m = m.crop(bbox(m)); save('montagnes', fit(m, w=1600))
     g = load('herbe.webp'); b = bbox(g); g = g.crop((0, b[1], g.width, b[3])); save('herbe', fit(g, w=1024))
-    for k, f, w in [('dome', 'dome.webp', 1024), ('raffinerie', 'raffinerie.webp', 768), ('fourmiliere', 'fourmiliere.webp', 320),
+    for k, f, w in [('dome', 'dome.webp', 1024), ('raffinerie', 'raffinerie.png', 640), ('fourmiliere', 'fourmiliere.webp', 320),
                     ('piece', 'piece.webp', 96), ('escargot', 'escargot.webp', 320), ('escargot_corps', 'escargot-corps.png', 320),
                     ('escargot_coquille', 'escargot-coquille.webp', 240)]:
         im = load(f); save(k, fit(im.crop(bbox(im)), w=w))
+    # Labo souterrain : trois salles empilées sous le dôme ; gisements de cristaux (cavités).
+    for k in ['generateur', 'controle', 'evolution']:
+        im = load(f'salle-{k}.png'); save(f'salle_{k}', fit(im.crop(bbox(im)), w=960))
+    for k in ['cyan', 'violet', 'or']:
+        im = load(f'gisement-{k}.png'); save(f'gisement_{k}', fit(im.crop(bbox(im)), w=320))
     # Ver : tête, anneau répétable, queue (à la même épaisseur).
     chain('ver_', [(k, load(f'ver-{k}.webp')) for k in ['tete', 'corps', 'queue']], 72)
     strip('taupe', 'taupe-anim.webp', 4, h=160, keep=True)

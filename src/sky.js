@@ -93,7 +93,10 @@ void main(){
   vec3 col=mix(tx(vec2(u,vb)),tx(vec2(u,vt)),w);
   float l=dot(col,vec3(.3,.5,.2));
   vec2 g=floor(p/3.);float r=h(g);
-  col*=1.+smoothstep(.6,.95,l)*.45*sin(uT*(1.3+r*2.5)+r*50.);
+  // Scintillement réservé aux étoiles peintes : points plus clairs que leur voisinage (pas les grandes zones claires).
+  vec2 o=vec2(2.5/(uTS.x*s),0.),uv=vec2(u,mix(vb,vt,w));
+  float lb=(dot(tx(uv+o),vec3(.3,.5,.2))+dot(tx(uv-o),vec3(.3,.5,.2))+dot(tx(uv+o.yx*uTS.x/uTS.y),vec3(.3,.5,.2))+dot(tx(uv-o.yx*uTS.x/uTS.y),vec3(.3,.5,.2)))*.25;
+  col+=col*smoothstep(.14,.32,l-lb)*smoothstep(.35,.6,l)*.8*max(0.,sin(uT*(1.3+r*2.5)+r*50.));
   col+=vec3(.8,.9,1.)*step(.993,r)*smoothstep(.55,.1,length(fract(p/3.)-.5))*(.5+.5*sin(uT*(2.+r*3.)+r*70.))*.6*smoothstep(0.,.06,hy/uRes.y);
   vec2 sd=vec2((p.x/uRes.x-.82)*uRes.x/uRes.y,hy/uRes.y);col+=vec3(1.,.6,.8)*exp(-length(sd)*9.)*.08*(.8+.2*sin(uT*.7));
   gl_FragColor=vec4(col,1.);

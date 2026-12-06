@@ -17,7 +17,7 @@ export const G = {
   st: { trips: 0, sales: 0, maxDepth: 0, earned: 0, boosts: 0, run: 0, fos: 0, evok: 0 }, disc: new Set(), log: [],
   worms: [], snails: [], piles: HOLES.map(() => []), res: HOLES.map(() => 0),
   forge: { queue: [], cur: null, prog: 0, stock: [], autoT: 0, smoke: 0, pend: 0 },
-  parts: [], fly: [], pops: [], coins: [], slime: [], puffs: [], taps: [], rings: [], flash: [],
+  parts: [], fly: [], pops: [], coins: [], slime: [], puffs: [], taps: [], rings: [], flash: [], harv: [],
   buf: { bio: 0, cat: 0 }, shopN: { bio: 0, cat: 0 }, rec: [], cardsSeen: 0, tut: 0,
   tr: { worm: { dig: 1, dep: 1, len: 1, sense: 1 }, snail: { spd: 1, cap: 1 }, larve: { dig: 1, dep: 1, cap: 1 }, taupe: { dig: 1, dep: 1, vein: 1 }, serpent: { dig: 1, dep: 1, vein: 1 }, fourmi: { spd: 1, cnt: 1 } },
   larvae: [], moles: [], snakes: [], ants: [], hill: 0, fl: { tr: [], rf: [] }, xo: [], regT: 6, larveLvl: 1, taupeLvl: 1, serpentLvl: 1, fourmiLvl: 1,
@@ -186,6 +186,7 @@ function updWorm(w, dt) {
       tg.tk = 1; tg.rv = 1; carve(tg.x, tg.y, tg.r + 1.2); if (L) { w.bag.push(tg); w.carry = tg; } else w.carry = tg;
       for (let i = 0; i < 12; i++) { const a = rnd() * TAU, v = 10 + rnd() * 24; G.parts.push({ x: tg.x, y: tg.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, l: 0.6, ml: 0.6, col: lite(tg.o.c, 0.5), s: 0.7 + rnd() * 0.7, g: 0, sp: 1 }); }
       G.rings.push({ x: tg.x, y: tg.y, t0: G.T, d: 0.7, r: 18, col: lite(tg.o.c, 0.35) });
+      harvFx(w, tg);
       if (!G.disc.has(tg.o.k)) discFx(tg); else { G.emit('find', tg.o); if (tierOf(tg.o)) G.pops.push({ x: tg.x, y: tg.y - 8, txt: tg.o.n, t0: G.T, col: rgba(lite(tg.o.c, 0.3), 1) }); }
       // Taupe : elle flaire le filon et récolte les minerais voisins.
       if (M) nearOres(tg.x, tg.y, st.vein, (o) => {
@@ -226,6 +227,18 @@ function deliverLarva(w) {
     G.fly.push({ x0: LAB_X + 4, y0: dy, x1: FX + (REFG.ix + rnd() * 8) * RF, y1: surfAt(FX) + REFG.iy * RF, t0: G.T + 0.35 + j * 0.25, d: 0.9, it, kind: 'raw', r: 3.2, h: 46, cb: () => { G.forge.pend--; G.forge.queue.push(it); G.fl.tr.push(G.T); G.rings.push({ x: FX + (REFG.ix + 3) * RF, y: surfAt(FX) + REFG.iy * RF, t0: G.T, d: 0.4, r: 8, col: [190, 240, 150] }); G.emit('drop'); } });
   });
   w.bag = []; w.carry = null; w.st = 'rest'; w.wait = 1.4;
+}
+// Animation de récolte : impulsion au gisement, lumière qui remonte la galerie par le chemin du creuseur,
+// rejoint la raffinerie et s'éteint dans un halo sur son cœur. Purement visuel.
+export const HV = { pulse: 0.6, delay: 0.36, go: 1.7, end: 2.5 };
+function harvFx(w, o) {
+  if (G.harv.length >= 6) return;
+  const pts = [], n = 22;
+  for (let k = 0; k <= n; k++) pts.push(pat(w.path, w.s + (w.rl - w.s) * (k / n)));
+  const sx = pts[n][0], sy = surfAt(sx), cx = FX + REFG.cx * RF, cy = surfAt(FX) + REFG.cy * RF;
+  for (let k = 1; k <= 10; k++) { const u = k / 10; pts.push([sx + (cx - sx) * u, sy + (cy - sy) * u - Math.sin(u * Math.PI) * 38]); }
+  const L = [0]; for (let k = 1; k < pts.length; k++) L.push(L[k - 1] + Math.hypot(pts[k][0] - pts[k - 1][0], pts[k][1] - pts[k - 1][1]));
+  G.harv.push({ t0: G.T, x: o.x, y: o.y, col: lite(o.o.c, 0.3), pts, L });
 }
 // Première découverte d'un minerai : éclair, gerbe d'étincelles et étiquette de valeur, selon sa rareté.
 function discFx(o) {
@@ -565,6 +578,7 @@ export function update(dt) {
   if (G.buf.bio > 0) G.buf.bio = Math.max(0, G.buf.bio - dt);
   if (G.buf.cat > 0) G.buf.cat = Math.max(0, G.buf.cat - dt);
   for (let i = G.rings.length - 1; i >= 0; i--) if (G.T - G.rings[i].t0 > G.rings[i].d) G.rings.splice(i, 1);
+  for (let i = G.harv.length - 1; i >= 0; i--) if (G.T - G.harv[i].t0 > HV.end) G.harv.splice(i, 1);
   for (const w of G.worms) updWorm(w, dt);
   for (const w of G.larvae) updWorm(w, dt);
   for (const w of G.moles) updWorm(w, dt);
