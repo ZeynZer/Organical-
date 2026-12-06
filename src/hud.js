@@ -23,8 +23,10 @@ export function initHud(o) {
   // Clavier : activation classique. Doigt et souris : gérés par la loupe (appui, glisser, relâcher).
   E.nbs.forEach((b) => b.addEventListener('click', (e) => { if (e.detail === 0) activate(b); }));
   navGlass();
-  E.goal.addEventListener('click', (e) => { const dg = +E.goal.dataset.drag || 0; delete E.goal.dataset.drag; if (Date.now() - dg < 600) return; claim(e); });
+  E.goal.addEventListener('click', (e) => { const dg = +E.goal.dataset.drag || 0; delete E.goal.dataset.drag; if (Date.now() - dg < 600) return; if (E.goal.classList.contains('done')) claim(e); else { sfx.tap(); sheet('goals'); } });
   $('#bStats').addEventListener('click', () => sheet('stats'));
+  // Les chiffres du haut ouvrent leur fiche (totaux et minerais découverts y sont détaillés).
+  for (const id of ['crC', 'depC']) { const el = $('#' + id); el.addEventListener('click', () => { sfx.tap(); sheet('stats'); }); el.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') sheet('stats'); }); }
   E.recC = $('#recC'); E.recC.addEventListener('click', () => sheet('chain')); E.recC.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') sheet('chain'); });
   // Actions du panneau de production (délégation : le contenu est redessiné en continu).
   E.shB.addEventListener('click', (e) => {
@@ -180,11 +182,14 @@ function goal() {
   const g = goalState(G);
   if (!g) { E.goal.hidden = true; return; }
   const k = g.t + g.a + g.done; if (k === gKey) return; gKey = k;
-  E.goal.hidden = false; E.goal.classList.toggle('done', g.done);
+  E.goal.hidden = false;
+  // Mission terminée : bref accent sur l'onglet Missions (la prime se récupère sur la pastille ou dans la fiche).
+  if (g.done && !E.goal.classList.contains('done')) for (const b of E.nbs) if (b.dataset.go === 'goals') { b.classList.remove('ping'); void b.offsetWidth; b.classList.add('ping'); }
+  E.goal.classList.toggle('done', g.done);
   E.gt.textContent = g.t; E.gd.textContent = g.done ? 'Touchez pour récupérer la prime' : g.d;
   E.gbar.style.transform = `scaleX(${g.b ? clamp(g.a / g.b, 0, 1) : 0})`;
   E.gbl.textContent = g.b >= 1000 ? `${nf0.format(g.a)} / ${nf0.format(g.b)}` : `${g.a} / ${g.b}`;
-  E.gr.textContent = '+' + fmt(g.r);
+  E.gr.textContent = g.done ? 'Prime +' + fmt(g.r) : '+' + fmt(g.r);
 }
 function claim() {
   const r = claimGoal();

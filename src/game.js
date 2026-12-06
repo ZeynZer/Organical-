@@ -230,7 +230,7 @@ function deliverLarva(w) {
 }
 // Animation de récolte : impulsion au gisement, lumière qui remonte la galerie par le chemin du creuseur,
 // rejoint la raffinerie et s'éteint dans un halo sur son cœur. Purement visuel.
-export const HV = { pulse: 0.6, delay: 0.36, go: 1.7, end: 2.5 };
+export const HV = { pulse: 0.52, delay: 0.24, go: 1.35, end: 2.01 };
 function harvFx(w, o) {
   if (G.harv.length >= 6) return;
   const pts = [], n = 22;

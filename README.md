@@ -17,9 +17,9 @@ Tycoon minier mobile : des organismes creusent, transportent et font prospérer 
 
 ## Interface
 
-- **En haut** (posé au-dessus de la surface, il défile avec le terrain quand on descend) : crédits et revenus par seconde, minerais remontés par minute, profondeur record et minerais découverts. Boutons Statistiques, Missions et Réglages (son, vibrations, réinitialisation).
-- **Mission en cours** : description, progression, prime à récupérer d'un toucher.
-- **Navigation** : Labo (le terrain), Organismes, Cartes (collection des minerais), Améliorations (raffinerie), Boutique (accélérateurs temporaires payés en crédits). Les pastilles comptent les achats possibles et les nouvelles cartes.
+- **En haut**, en version compacte (maquette dans `art/ref/hud/`) : une ligne pour la marque, Zones et Statistiques ; une ligne pour les trois chiffres (crédits et revenus par seconde, minerais remontés par minute, profondeur record). Chaque chiffre ouvre sa fiche : statistiques détaillées, ou chaîne de production pour la récupération. Le bandeau défile avec le terrain quand on descend.
+- **Pastilles** sous les chiffres : la mission en cours avec sa progression (un toucher ouvre la liste des missions ; une fois terminée, la pastille passe en or et un toucher récupère la prime) et les bonus actifs avec leur compte à rebours.
+- **Navigation**, bandeau posé sur le bas de l'écran (54 px plus la zone système) : Labo (le terrain), Organismes, Cartes (collection des minerais), Améliorations (raffinerie), Boutique (accélérateurs temporaires payés en crédits). Les pastilles comptent les achats possibles et les nouvelles cartes.
 
 À côté de la boucle :
 

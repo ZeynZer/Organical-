@@ -612,6 +612,8 @@ export function render() {
   }
   for (const p of G.pops) { const e = (T - p.t0) / (p.d || 1.4); c.globalAlpha = Math.max(0, 1 - e * e); c.font = `700 ${p.big === 2 ? 14 : p.big ? 12 : 9}px "Exo 2",ui-sans-serif,sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineWidth = 2.6; c.strokeStyle = 'rgba(4,14,24,.75)'; const y = p.y - ease(Math.min(1, e * 1.5)) * 16; c.strokeText(p.txt, p.x, y); c.fillStyle = p.col || '#bff3ff'; c.fillText(p.txt, p.x, y); c.globalAlpha = 1; }
   // Écran : bandes latérales, règle, marqueurs, effleurements, pièces.
+  // La règle reste en marge des salles du labo (elles descendent jusque vers 1,8 m).
+  const LABD = 190;
   c.setTransform(dpr, 0, 0, dpr, 0, 0);
   if (offX > 1) {
     const ys = Math.max(0, sy + 4 * sc); 
@@ -620,9 +622,9 @@ export function render() {
   if (V.ui) {
     c.font = '500 10.5px "Exo 2",ui-sans-serif,sans-serif'; c.textAlign = 'left'; c.textBaseline = 'middle';
     c.strokeStyle = 'rgba(120,220,255,.38)'; c.lineWidth = 1; c.beginPath();
-    for (let d = 25; d <= 1650; d += 25) { const y = (SURF + d - camY) * sc; if (y < 0 || y > cssH || (d < 130 && offX + 160 * sc > 40)) continue; const L = d % 100 === 0 ? 10 : d % 50 === 0 ? 6 : 3; c.moveTo(offX, y); c.lineTo(offX + L, y); }
+    for (let d = 25; d <= 1650; d += 25) { const y = (SURF + d - camY) * sc; if (y < 0 || y > cssH || (d < LABD && offX + 160 * sc > 40)) continue; const L = d % 100 === 0 ? 10 : d % 50 === 0 ? 6 : 3; c.moveTo(offX, y); c.lineTo(offX + L, y); }
     c.stroke();
-    for (let d = 150; d <= 1650; d += 50) { const y = (SURF + d - camY) * sc; if (y < 0 || y > cssH) continue; const t = String(d / 100).replace('.', ',') + ' m'; c.lineWidth = 2.4; c.strokeStyle = 'rgba(0,0,0,.35)'; c.strokeText(t, offX + 13, y); c.fillStyle = 'rgba(190,236,255,.72)'; c.fillText(t, offX + 13, y); }
+    for (let d = 150; d <= 1650; d += 50) { const y = (SURF + d - camY) * sc; if (y < 0 || y > cssH || (d < LABD && offX + 160 * sc > 40)) continue; const t = String(d / 100).replace('.', ',') + ' m'; c.lineWidth = 2.4; c.strokeStyle = 'rgba(0,0,0,.35)'; c.strokeText(t, offX + 13, y); c.fillStyle = 'rgba(190,236,255,.72)'; c.fillText(t, offX + 13, y); }
     // Entrée de chaque biome : trait de couleur et nom.
     c.font = '600 9.5px "Exo 2",ui-sans-serif,sans-serif'; c.lineWidth = 2;
     for (let i = 1; i < BIOMES.length; i++) {
