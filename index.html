@@ -2,14 +2,14 @@
 <html lang="fr"><head><meta charset="utf-8">
 <script>
 // Arrivée d'un voyage entre zones : le rideau couvre l'écran dès la première image.
-try { var zw = JSON.parse(sessionStorage.getItem('zl-warp') || 'null'); if (zw) { document.documentElement.classList.add('warp'); window.__warp = zw; } } catch (e) {}
+// Un rideau trop ancien (voyage interrompu, appli rouverte plus tard) est ignoré.
+try { var zw = JSON.parse(sessionStorage.getItem('zl-warp') || 'null'); if (zw && zw.c && Date.now() - (zw.t || 0) < 15000) { document.documentElement.classList.add('warp'); window.__warp = zw; } else sessionStorage.removeItem('zl-warp'); } catch (e) {}
 </script>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <meta name="theme-color" content="#050d16">
 <title>Zeynzer Labs</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Exo+2:wght@400;500;600;700&family=Orbitron:wght@600;700&display=swap" onload="this.onload=null;this.rel='stylesheet'">
-<link rel="modulepreload" href="src/audio.js"><link rel="modulepreload" href="src/buildings.js"><link rel="modulepreload" href="src/config.js"><link rel="modulepreload" href="src/fauna.js"><link rel="modulepreload" href="src/game.js"><link rel="modulepreload" href="src/goals.js"><link rel="modulepreload" href="src/hud.js"><link rel="modulepreload" href="src/lab.js"><link rel="modulepreload" href="src/main.js"><link rel="modulepreload" href="src/render.js"><link rel="modulepreload" href="src/sky.js"><link rel="modulepreload" href="src/snail.js"><link rel="modulepreload" href="src/sprites.js"><link rel="modulepreload" href="src/tuto.js"><link rel="modulepreload" href="src/util.js"><link rel="modulepreload" href="src/world.js"><link rel="modulepreload" href="src/worm.js">
 <style>
 /* VOICE: tycoon mobile premium, laboratoire scientifique futuriste, précis et vivant
    IDEA: une coupe de terrain pilotée depuis un poste de commande holographique
@@ -587,11 +587,14 @@ if (window.__warp) { var w = document.getElementById('warp'), z = window.__warp;
   window.__booted = function () { done = true; var f = document.getElementById('bootFail'); if (f) f.remove(); };
   function fresh(clear) {
     var adm = /[?&]admin\b/.test(location.search);
-    if (clear) try { var k = adm ? 'organical-admin' : 'organical-v2', z = localStorage.getItem('zl-zone'); if (z && z !== 'prairie') k += '-' + z; var v = localStorage.getItem(k); if (v) localStorage.setItem(k + '-secours', v); localStorage.removeItem(k); } catch (e) {}
+    try { sessionStorage.removeItem('zl-warp'); sessionStorage.removeItem('zl-fix'); } catch (e) {}
+    if (clear) try { var k = adm ? 'organical-admin' : 'organical-v2', m = JSON.parse(localStorage.getItem(adm ? 'zl-zones-admin' : 'zl-zones') || 'null'), z = m && m.cur; if (z && z !== 'prairie') k += '-' + z; var v = localStorage.getItem(k); if (v) localStorage.setItem(k + '-secours', v); localStorage.removeItem(k); } catch (e) {}
     location.replace(location.pathname + (adm ? '?admin&' : '?') + 'r=' + Date.now());
   }
   setTimeout(function () {
     if (done) return; var b = document.getElementById('boot'); if (!b) return;
+    // Le rideau de voyage ne doit jamais cacher ce message.
+    document.documentElement.classList.remove('warp'); var wp = document.getElementById('warp'); if (wp) wp.className = '';
     var d = document.createElement('div'); d.id = 'bootFail';
     d.innerHTML = '<p>Le lancement prend plus de temps que prévu.</p>' + (errs.length ? '<code></code>' : '') + '<div><button type="button" class="cta" data-a="r">Recharger</button><button type="button" data-a="c">Réparer la sauvegarde</button></div><small>« Réparer » met la partie de côté (copie de secours) et en relance une propre.</small>';
     if (errs.length) d.querySelector('code').textContent = errs.slice(-2).join(' · ').slice(0, 220);
@@ -601,7 +604,8 @@ if (window.__warp) { var w = document.getElementById('warp'), z = window.__warp;
 })();
 </script>
 <!-- modules:start -->
-<script type="importmap">{"imports":{"./src/audio.js":"./src/audio.js?v=6c74a953","./src/buildings.js":"./src/buildings.js?v=040f07a6","./src/config.js":"./src/config.js?v=3046eeaf","./src/core.js":"./src/core.js?v=e6dc81a3","./src/fauna.js":"./src/fauna.js?v=3f7dc4c5","./src/game.js":"./src/game.js?v=c3262f46","./src/goals.js":"./src/goals.js?v=e9669315","./src/hud.js":"./src/hud.js?v=35f6a6ad","./src/lab.js":"./src/lab.js?v=73cffdc4","./src/lab3d.js":"./src/lab3d.js?v=1577f42a","./src/main.js":"./src/main.js?v=788b153c","./src/render.js":"./src/render.js?v=0d933643","./src/sky.js":"./src/sky.js?v=74816dc9","./src/snail.js":"./src/snail.js?v=2f2adff7","./src/sprites.js":"./src/sprites.js?v=68f08924","./src/tuto.js":"./src/tuto.js?v=202e8e41","./src/util.js":"./src/util.js?v=9167cfc7","./src/world.js":"./src/world.js?v=36a9d370","./src/worm.js":"./src/worm.js?v=70489163","./src/zones.js":"./src/zones.js?v=940c58b3","./vendor/three.lab.js":"./vendor/three.lab.js?v=5710a8b8"}}</script>
-<script type="module" src="./src/main.js?v=788b153c"></script>
+<script type="importmap">{"imports":{"./src/audio.js":"./src/audio.js?v=6c74a953","./src/buildings.js":"./src/buildings.js?v=040f07a6","./src/config.js":"./src/config.js?v=3046eeaf","./src/core.js":"./src/core.js?v=e6dc81a3","./src/fauna.js":"./src/fauna.js?v=3f7dc4c5","./src/game.js":"./src/game.js?v=c3262f46","./src/goals.js":"./src/goals.js?v=e9669315","./src/hud.js":"./src/hud.js?v=35f6a6ad","./src/lab.js":"./src/lab.js?v=73cffdc4","./src/lab3d.js":"./src/lab3d.js?v=1577f42a","./src/main.js":"./src/main.js?v=8836110d","./src/render.js":"./src/render.js?v=0d933643","./src/sky.js":"./src/sky.js?v=74816dc9","./src/snail.js":"./src/snail.js?v=2f2adff7","./src/sprites.js":"./src/sprites.js?v=68f08924","./src/tuto.js":"./src/tuto.js?v=202e8e41","./src/util.js":"./src/util.js?v=9167cfc7","./src/world.js":"./src/world.js?v=36a9d370","./src/worm.js":"./src/worm.js?v=70489163","./src/zones.js":"./src/zones.js?v=5cdd4fd6","./vendor/three.lab.js":"./vendor/three.lab.js?v=5710a8b8"}}</script>
+<link rel="modulepreload" href="./src/audio.js?v=6c74a953"><link rel="modulepreload" href="./src/buildings.js?v=040f07a6"><link rel="modulepreload" href="./src/config.js?v=3046eeaf"><link rel="modulepreload" href="./src/core.js?v=e6dc81a3"><link rel="modulepreload" href="./src/fauna.js?v=3f7dc4c5"><link rel="modulepreload" href="./src/game.js?v=c3262f46"><link rel="modulepreload" href="./src/goals.js?v=e9669315"><link rel="modulepreload" href="./src/hud.js?v=35f6a6ad"><link rel="modulepreload" href="./src/lab.js?v=73cffdc4"><link rel="modulepreload" href="./src/main.js?v=8836110d"><link rel="modulepreload" href="./src/render.js?v=0d933643"><link rel="modulepreload" href="./src/sky.js?v=74816dc9"><link rel="modulepreload" href="./src/snail.js?v=2f2adff7"><link rel="modulepreload" href="./src/sprites.js?v=68f08924"><link rel="modulepreload" href="./src/tuto.js?v=202e8e41"><link rel="modulepreload" href="./src/util.js?v=9167cfc7"><link rel="modulepreload" href="./src/world.js?v=36a9d370"><link rel="modulepreload" href="./src/worm.js?v=70489163"><link rel="modulepreload" href="./src/zones.js?v=5cdd4fd6">
+<script type="module" src="./src/main.js?v=8836110d"></script>
 <!-- modules:end -->
 </body></html>

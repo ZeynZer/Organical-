@@ -300,9 +300,11 @@ resize();
 genWorld(clamp(V.sc * V.dpr, 1, 2.2));
 let off = 0;
 // Sauvegarde illisible : en mode admin on la met de côté et on repart proprement ; sinon le garde-fou de démarrage propose de réparer.
-try { off = load(); } catch (e) {
-  if (!ADMIN) throw e;
-  try { localStorage.setItem(KEY + '-secours', localStorage.getItem(KEY) || ''); localStorage.removeItem(KEY); } catch (e2) { /* ignore */ }
+// Une seule tentative par session : si le chargement échoue encore, le garde-fou s'affiche au lieu de recharger en boucle.
+try { off = load(); try { sessionStorage.removeItem('zl-fix'); } catch (e2) { /* ignore */ } } catch (e) {
+  let tried = true; try { tried = !!sessionStorage.getItem('zl-fix'); } catch (e2) { /* ignore */ }
+  if (!ADMIN || tried) throw e;
+  try { sessionStorage.setItem('zl-fix', '1'); localStorage.setItem(KEY + '-secours', localStorage.getItem(KEY) || ''); localStorage.removeItem(KEY); } catch (e2) { /* ignore */ }
   location.reload(); throw e;
 }
 initLab(() => leaveLab());
@@ -319,3 +321,5 @@ setInterval(save, 5000); addEventListener('visibilitychange', () => { if (docume
 document.fonts && document.fonts.ready.then(() => { bakeBuildings(V.sc * V.dpr); layout(); setNav('home', false); });
 window.__organical = { G, V, Z, HZ, ORES, PROF };
 requestAnimationFrame(frame);
+// Appli installée : le service worker recharge toujours la dernière version de la page (voir sw.js).
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || /[?&]sw\b/.test(location.search))) addEventListener('load', () => { navigator.serviceWorker.register('./sw.js').catch(() => {}); });

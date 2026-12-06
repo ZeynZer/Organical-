@@ -159,6 +159,8 @@ python3 -m http.server 8000
 
 **Mise en ligne** : avant chaque commit qui modifie `src/` ou `vendor/`, lancer `node tools/stamp.mjs`. Il ajoute à chaque module l'empreinte de son contenu dans la carte d'import d'`index.html`. GitHub Pages met chaque fichier en cache dix minutes, indépendamment des autres : sans empreinte, un navigateur peut mélanger d'anciens et de nouveaux modules après une mise à jour, et le jeu reste bloqué sur l'écran de chargement. Si le démarrage échoue malgré tout, un garde-fou apparaît au bout de 7 s avec l'erreur, un bouton Recharger et un bouton Réparer la sauvegarde (la partie est copiée de côté avant d'être relancée).
 
+**Appli installée (écran d'accueil)** : un service worker (`sw.js`) charge toujours la dernière version de la page quand le réseau répond (la copie gardée ne sert que hors ligne) ; les modules versionnés sont gardés en cache et les anciennes versions retirées. Un voyage entre zones interrompu ne laisse jamais le rideau de transition cacher le garde-fou, et une sauvegarde admin illisible n'est relancée qu'une fois par session (pas de rechargement en boucle).
+
 En ligne (GitHub Pages) : https://zeynzer.github.io/Organical-/
 
 ### Mode admin

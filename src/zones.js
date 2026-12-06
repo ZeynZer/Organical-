@@ -143,7 +143,7 @@ function go(z, e) {
   initAudio(); sfx.whoosh(true); vib([20, 40, 80]);
   const r = e && e.currentTarget ? e.currentTarget.getBoundingClientRect() : null;
   warpShow(z, r ? r.left + r.width / 2 : innerWidth / 2, r ? r.top + r.height / 2 : innerHeight / 2);
-  try { sessionStorage.setItem('zl-warp', JSON.stringify({ k: z.k, n: z.n, l: z.lvl, c: z.col })); } catch (x) { /* ignore */ }
+  try { sessionStorage.setItem('zl-warp', JSON.stringify({ k: z.k, n: z.n, l: z.lvl, c: z.col, t: Date.now() })); } catch (x) { /* ignore */ }
   setTimeout(() => location.reload(), 1250);
 }
 function warpShow(z, x, y) {

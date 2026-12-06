@@ -11,7 +11,9 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const h = (f) => createHash('sha1').update(readFileSync(join(root, f))).digest('hex').slice(0, 8);
 const files = ['src', 'vendor'].flatMap((d) => readdirSync(join(root, d)).filter((f) => f.endsWith('.js')).sort().map((f) => `${d}/${f}`));
 const map = Object.fromEntries(files.map((f) => [`./${f}`, `./${f}?v=${h(f)}`]));
-const block = `<!-- modules:start -->\n<script type="importmap">${JSON.stringify({ imports: map })}</script>\n<script type="module" src="${map['./src/main.js']}"></script>\n<!-- modules:end -->`;
+// Préchargement des modules du démarrage (le labo 3D et son moteur restent chargés à la demande).
+const pre = files.filter((f) => f.startsWith('src/') && f !== 'src/lab3d.js').map((f) => `<link rel="modulepreload" href="${map['./' + f]}">`).join('');
+const block = `<!-- modules:start -->\n<script type="importmap">${JSON.stringify({ imports: map })}</script>\n${pre}\n<script type="module" src="${map['./src/main.js']}"></script>\n<!-- modules:end -->`;
 const p = join(root, 'index.html');
 let html = readFileSync(p, 'utf8');
 const re = /<!-- modules:start -->[\s\S]*?<!-- modules:end -->/;
