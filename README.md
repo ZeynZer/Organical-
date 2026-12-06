@@ -39,10 +39,25 @@ Touchez le compteur **Récupération** : le panneau montre le débit réel de ch
 
 Dans les fiches, le sélecteur **×1 / ×10 / Max** achète plusieurs niveaux d'un coup (le choix est mémorisé).
 
+## Biomes
+
+Le sous-sol traverse cinq biomes, chacun avec sa couleur de roche, son décor et ses particules d'ambiance. Le nom de chaque biome est affiché sur la règle, à sa profondeur d'entrée. La première fois qu'un creuseur atteint un biome, une notification l'annonce avec les minerais qui y apparaissent.
+
+| Biome | Dès | Décor | Ambiance |
+| --- | --- | --- | --- |
+| Terreau et racines | 0 m | racines, réseaux de mycélium | poussière |
+| Argile fossile | 3 m | coquillages, squelettes de poissons, ammonites | poussière |
+| Grottes de cristal | 6,8 m | géodes ouvertes, grappes et filons de quartz | scintillements |
+| Nappe phréatique | 9,5 m | poches d'eau, roche ruisselante | gouttes qui tombent |
+| Roche volcanique | 12 m | basalte, obsidienne, veines et poches de magma | braises qui montent |
+
+Le décor est dessiné une seule fois dans la texture du sol ; seules les lueurs et un nombre fixe de particules sont animés à chaque image.
+
+La première découverte d'un minerai est mise en scène selon sa rareté. Il y a trois paliers : commun (fer, cuivre, argent), rare (quartz, or) et précieux (améthyste, opale). Chaque découverte déclenche un éclair, des rayons, une double onde, une gerbe d'étincelles, une étiquette avec la valeur, et un accord plus ample selon la rareté. Les minerais rares déjà connus affichent aussi leur nom quand on les trouve.
+
 ## Feuille de route
 
 - **Labo en 3D** : entrer dans un vrai laboratoire en 3D (caméra qui traverse le dôme, salles explorables : cuves des organismes, labo génétique, centre de contrôle) à la place du panneau actuel.
-- **Biomes par profondeur** : couches au décor et à l'ambiance propres (racines, argile et fossiles, grottes de cristaux, nappe souterraine, roche volcanique), découverte d'un minerai plus spectaculaire.
 - **Mutations à la fusion** (traits tirés au hasard, raretés), puis **prestige** (nouvelle souche contre de l'ADN rare aux bonus permanents).
 - **Événements souterrains** : cavités de cristaux, poches d'eau, blocs rares à attaquer à plusieurs, fossiles.
 - **Ergonomie** : raccourcis de caméra (surface, organisme le plus profond), notifications regroupées.

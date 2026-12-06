@@ -37,7 +37,13 @@ export const sfx = {
   whoosh(inward) { noise(0, 0.6, 0.12, inward ? 300 : 2400, 0.7, inward ? 2400 : 300); tone(inward ? 180 : 360, 0, 0.5, 'sine', 0.05, inward ? 360 : 160, 0.15); },
   glass() { tone(2093, 0, 0.25, 'sine', 0.035); tone(3136, 0.02, 0.2, 'sine', 0.02); },
   evolve() { [523, 659, 784, 1047].forEach((f, i) => tone(f, i * 0.07, 0.3, 'triangle', 0.07)); tone(2093, 0.3, 0.5, 'sine', 0.03); },
-  discover() { [784, 988, 1175, 1568, 1976].forEach((f, i) => tone(f, i * 0.08, 0.45, 'sine', 0.06)); noise(0.1, 0.6, 0.03, 6000, 2); },
+  // t : rareté (0 commun, 1 rare, 2 précieux) ; plus le minerai est rare, plus l'accord est ample.
+  discover(t = 0) {
+    [784, 988, 1175, 1568, 1976].forEach((f, i) => tone(f, i * 0.08, 0.45 + t * 0.2, 'sine', 0.06)); noise(0.1, 0.6 + t * 0.4, 0.03, 6000, 2);
+    if (t >= 1) { [392, 494, 587].forEach((f) => tone(f, 0, 0.9 + t * 0.3, 'triangle', 0.045)); [2349, 2637, 3136].forEach((f, i) => tone(f, 0.45 + i * 0.07, 0.6, 'sine', 0.025)); }
+    if (t >= 2) { tone(98, 0, 1.6, 'sine', 0.12, 196, 0.3); [1047, 1319, 1568, 2093, 2637, 3136].forEach((f, i) => tone(f, 0.6 + i * 0.06, 0.9, 'sine', 0.035)); noise(0, 1.4, 0.035, 300, 0.7, 3000); }
+  },
+  biome() { tone(130, 0, 1.4, 'sine', 0.1, 196, 0.25); [392, 523, 659].forEach((f, i) => tone(f, 0.15 + i * 0.12, 1, 'triangle', 0.04)); noise(0, 1.2, 0.025, 400, 0.6, 1800); },
   boost() { tone(380, 0, 0.25, 'sawtooth', 0.025, 900); tone(760, 0.05, 0.2, 'sine', 0.05, 1500); },
   claim() { [659, 831, 988, 1319].forEach((f, i) => tone(f, i * 0.06, 0.35, 'triangle', 0.07)); },
   nope() { tone(220, 0, 0.12, 'triangle', 0.05, 180); },

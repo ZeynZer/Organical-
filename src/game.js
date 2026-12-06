@@ -1,7 +1,7 @@
 // État et logique : vers, tas de brut, escargots, raffinerie, vente, boosts, découvertes, objectifs, sauvegarde.
-import { W, SURF, HOLES, HOPPER_X, FX, ORES, WORM, SNAIL, LARVA, TAUPE, ANT, ANT_X, FORGE, COST, PILE_MAX, BOOST, LAB_UG, LAB_X, TRAITS, FUSIONS, HUMUS, MAX_SNAILS, MAX_LARVAE, MAX_MOLES, AUTO_LVL } from './config.js';
+import { W, SURF, HOLES, HOPPER_X, FX, ORES, WORM, SNAIL, LARVA, TAUPE, ANT, ANT_X, FORGE, COST, PILE_MAX, BOOST, LAB_UG, LAB_X, TRAITS, FUSIONS, HUMUS, MAX_SNAILS, MAX_LARVAE, MAX_MOLES, AUTO_LVL, BIOMES, biomeAt, tierOf } from './config.js';
 import { surfAt, world, carve, nearOres, layerCol, inLab, addOre, pickOre } from './world.js';
-import { TAU, clamp, rnd, angD, lite } from './util.js';
+import { TAU, clamp, rnd, angD, lite, rgba, fmt } from './util.js';
 import { N, SP } from './worm.js';
 export const NL = 11, SPL = 2.7; // larve : segments et espacement
 export const NM = 5, SPM = 3.2;  // taupe : points du corps et espacement
@@ -16,7 +16,7 @@ export const G = {
   st: { trips: 0, sales: 0, maxDepth: 0, earned: 0, boosts: 0 }, disc: new Set(), log: [],
   worms: [], snails: [], piles: HOLES.map(() => []), res: HOLES.map(() => 0),
   forge: { queue: [], cur: null, prog: 0, stock: [], autoT: 0, smoke: 0, pend: 0 },
-  parts: [], fly: [], pops: [], coins: [], slime: [], puffs: [], taps: [], rings: [],
+  parts: [], fly: [], pops: [], coins: [], slime: [], puffs: [], taps: [], rings: [], flash: [],
   buf: { bio: 0, cat: 0 }, shopN: { bio: 0, cat: 0 }, rec: [], cardsSeen: 0, tut: 0,
   tr: { worm: { dig: 1, dep: 1, len: 1, sense: 1 }, snail: { spd: 1, cap: 1 }, larve: { dig: 1, dep: 1, cap: 1 }, taupe: { dig: 1, dep: 1, vein: 1 }, fourmi: { spd: 1, cnt: 1 } },
   larvae: [], moles: [], ants: [], hill: 0, fl: { tr: [], rf: [] }, xo: [], regT: 6, larveLvl: 1, taupeLvl: 1, fourmiLvl: 1,
@@ -138,7 +138,7 @@ function updWorm(w, dt) {
     const stp = st.dig * bf * dt; let nx = clamp(hx + Math.cos(w.a) * stp, 6, W - 6), ny = hy + Math.sin(w.a) * stp; const sa = surfAt(nx); ny = clamp(ny, sa + 8, sa + st.dep);
     if (inLab(nx, ny - sa, 8)) nx = LAB_UG.x1 + 8;
     pp(p, nx, ny); w.s = plen(p); w.ph += stp * 0.32;
-    if (ny - sa > G.st.maxDepth) G.st.maxDepth = ny - sa;
+    if (ny - sa > G.st.maxDepth) { const b0 = biomeAt(G.st.maxDepth); G.st.maxDepth = ny - sa; const b1 = biomeAt(G.st.maxDepth); if (b1 > b0) G.emit('biome', BIOMES[b1]); }
     if (!w.lc || Math.hypot(nx - w.lc[0], ny - w.lc[1]) > (M ? 1.4 : 0.8)) { carve(nx, ny, tr); w.lc = [nx, ny]; G.emit('dig'); }
     nearOres(nx, ny, st.sense * 0.9 + 6, (o) => { if (!o.rv && !o.tk) { o.rv = 1; o.rt = G.T; } });
     if ((w.cr -= dt) <= 0) { w.cr = w.boost > 0 ? 0.025 : 0.05; const col = layerCol(d, nx); G.parts.push({ x: nx + (rnd() - 0.5) * 4, y: ny + (rnd() - 0.5) * 4, vx: (rnd() - 0.5) * 14, vy: -rnd() * 6, l: 0.55, ml: 0.55, col: lite(col, 0.15), s: 0.5 + rnd() * 0.8, g: 50 }); if (w.boost > 0) G.parts.push({ x: nx, y: ny, vx: (rnd() - 0.5) * 20, vy: (rnd() - 0.5) * 20, l: 0.5, ml: 0.5, col: [140, 255, 220], s: 0.6, g: 0, sp: 1 }); }
@@ -146,14 +146,14 @@ function updWorm(w, dt) {
       tg.tk = 1; tg.rv = 1; carve(tg.x, tg.y, tg.r + 1.2); if (L) { w.bag.push(tg); w.carry = tg; } else w.carry = tg;
       for (let i = 0; i < 12; i++) { const a = rnd() * TAU, v = 10 + rnd() * 24; G.parts.push({ x: tg.x, y: tg.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, l: 0.6, ml: 0.6, col: lite(tg.o.c, 0.5), s: 0.7 + rnd() * 0.7, g: 0, sp: 1 }); }
       G.rings.push({ x: tg.x, y: tg.y, t0: G.T, d: 0.7, r: 18, col: lite(tg.o.c, 0.35) });
-      if (!G.disc.has(tg.o.k)) { G.disc.add(tg.o.k); G.emit('discover', tg.o); } else G.emit('find', tg.o);
+      if (!G.disc.has(tg.o.k)) discFx(tg); else { G.emit('find', tg.o); if (tierOf(tg.o)) G.pops.push({ x: tg.x, y: tg.y - 8, txt: tg.o.n, t0: G.T, col: rgba(lite(tg.o.c, 0.3), 1) }); }
       // Taupe : elle flaire le filon et récolte les minerais voisins.
       if (M) nearOres(tg.x, tg.y, st.vein, (o) => {
         if (o.tk || w.bag.length >= st.cap || o.y - surfAt(o.x) > st.dep + o.r || Math.hypot(o.x - tg.x, o.y - tg.y) > st.vein + o.r) return;
         o.tk = 1; o.rv = 1; carve(o.x, o.y, o.r + 1.2); w.bag.push(o);
         G.rings.push({ x: o.x, y: o.y, t0: G.T, d: 0.6, r: 12, col: lite(o.o.c, 0.35) });
         for (let i = 0; i < 6; i++) G.parts.push({ x: o.x, y: o.y, vx: (tg.x - o.x) * 2 + (rnd() - 0.5) * 10, vy: (tg.y - o.y) * 2 + (rnd() - 0.5) * 10, l: 0.5, ml: 0.5, col: lite(o.o.c, 0.5), s: 0.6, g: 0, sp: 1 });
-        if (!G.disc.has(o.o.k)) { G.disc.add(o.o.k); G.emit('discover', o.o); }
+        if (!G.disc.has(o.o.k)) discFx(o);
       });
       if (!L || w.bag.length >= st.cap || dug >= st.len * 0.9) goUp(w);
     }
@@ -186,6 +186,14 @@ function deliverLarva(w) {
     G.fly.push({ x0: LAB_X + 4, y0: dy, x1: FX - 27 + rnd() * 8, y1: surfAt(FX) - 36, t0: G.T + 0.35 + j * 0.25, d: 0.9, it, kind: 'raw', r: 3.2, h: 46, cb: () => { G.forge.pend--; G.forge.queue.push(it); G.fl.tr.push(G.T); G.rings.push({ x: FX - 24, y: surfAt(FX) - 36, t0: G.T, d: 0.4, r: 8, col: [190, 240, 150] }); G.emit('drop'); } });
   });
   w.bag = []; w.carry = null; w.st = 'rest'; w.wait = 1.4;
+}
+// Première découverte d'un minerai : éclair, gerbe d'étincelles et étiquette de valeur, selon sa rareté.
+function discFx(o) {
+  const t = tierOf(o.o); G.disc.add(o.o.k);
+  G.flash.push({ x: o.x, y: o.y, t0: G.T, col: lite(o.o.c, 0.2), tier: t });
+  for (let i = 0; i < 10 + t * 14; i++) { const a = rnd() * TAU, v = 16 + rnd() * (26 + t * 16); G.parts.push({ x: o.x, y: o.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, l: 0.8 + t * 0.2, ml: 0.8 + t * 0.2, col: lite(o.o.c, 0.55), s: 0.8 + rnd() * 0.8, g: 0, sp: 1 }); }
+  G.pops.push({ x: o.x, y: o.y - 12, txt: o.o.n + ' · ' + fmt(o.o.v), t0: G.T, d: 2 + t * 0.4, big: t ? 2 : 1, col: rgba(lite(o.o.c, 0.35), 1) });
+  G.emit('discover', o.o);
 }
 function dust(x, y, n) { for (let i = 0; i < n; i++) G.parts.push({ x: x + (rnd() - 0.5) * 3, y, vx: (rnd() - 0.5) * 16, vy: -4 - rnd() * 8, l: 0.4, ml: 0.4, col: [120, 90, 64], s: 0.5 + rnd() * 0.5, g: 40 }); }
 
@@ -416,7 +424,8 @@ export function update(dt) {
   for (let i = G.fly.length - 1; i >= 0; i--) if (G.T - G.fly[i].t0 >= G.fly[i].d) { const f = G.fly.splice(i, 1)[0]; f.cb && f.cb(); }
   for (let i = G.parts.length - 1; i >= 0; i--) { const p = G.parts[i]; p.l -= dt; if (p.l <= 0) { G.parts.splice(i, 1); continue; } p.vy += p.g * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= 0.96; }
   for (let i = G.puffs.length - 1; i >= 0; i--) { const p = G.puffs[i]; p.l += dt; if (p.l >= p.ml) { G.puffs.splice(i, 1); continue; } p.x += p.vx * dt; p.y += p.vy * dt; p.vx += 1.5 * dt; }
-  for (let i = G.pops.length - 1; i >= 0; i--) if (G.T - G.pops[i].t0 > 1.4) G.pops.splice(i, 1);
+  for (let i = G.pops.length - 1; i >= 0; i--) if (G.T - G.pops[i].t0 > (G.pops[i].d || 1.4)) G.pops.splice(i, 1);
+  for (let i = G.flash.length - 1; i >= 0; i--) if (G.T - G.flash[i].t0 > 2.2) G.flash.splice(i, 1);
   for (let i = G.coins.length - 1; i >= 0; i--) if (G.T - G.coins[i].t0 > G.coins[i].d) { G.coins.splice(i, 1); G.emit('coin'); }
   for (let i = G.taps.length - 1; i >= 0; i--) if (G.T - G.taps[i].t0 > 0.5) G.taps.splice(i, 1);
   while (G.slime.length && G.T - G.slime[0].t > 9) G.slime.shift();

@@ -1,6 +1,6 @@
 // Rendu de la scène. Le ciel est un shader WebGL derrière ce canvas (zones transparentes) ;
 // ici : paysage en couches, sous-sol, minerais, bâtiments, créatures, lumière du jour et de la nuit, effets.
-import { W, SURF, H, Y0, LAB_X, HOLES, FX, FORGE, AUTO_LVL, ANT_X } from './config.js';
+import { W, SURF, H, Y0, LAB_X, HOLES, FX, FORGE, AUTO_LVL, ANT_X, BIOMES, biomeAt } from './config.js';
 import { TAU, clamp, rgba, lite, grad, lin, rrect, fmt, fm, seeded, hash, ease } from './util.js';
 import { surfAt, world, ensureComp, recompose } from './world.js';
 import { blitOre, blitGlow, blitSoft, blitCoin, getK } from './sprites.js';
@@ -142,17 +142,30 @@ function trails(c, T, camY, viewH) {
   }
   c.globalCompositeOperation = 'source-over';
 }
-// Poussière en suspension dans le sous-sol (parallaxe légère).
+// Particules d'ambiance, propres au biome : poussière (terreau, argile), scintillements (cristal),
+// gouttes qui tombent (nappe), braises qui montent (magma). Nombre fixe, aucun objet créé par image.
+const MOTE = [[255, 214, 160], [255, 222, 186], [206, 168, 255], [140, 214, 255], [255, 150, 60]];
 function motes(c, T, camY, viewH) {
   c.globalCompositeOperation = 'lighter';
   const span = viewH + 40;
-  for (let i = 0; i < 46; i++) {
-    const x = ((hash(i, 1) * W + T * (2 + hash(i, 5) * 4) + Math.sin(T * 0.4 + i) * 6) % W + W) % W;
-    const y = camY - 20 + (((hash(i, 2) * span - T * (1.5 + hash(i, 6) * 3) - camY * 0.25) % span) + span) % span;
-    if (y < SURF + 12) continue;
-    const a = (0.25 + 0.25 * Math.sin(T * 1.7 + i * 3)) * (hash(i, 3) < 0.3 ? 1 : 0.6), cyan = hash(i, 4) < 0.45;
-    blitGlow(c, cyan ? [90, 220, 255] : [255, 210, 150], x, y, 3 + hash(i, 7) * 3, a * 0.5);
-    c.fillStyle = cyan ? `rgba(200,245,255,${a})` : `rgba(255,232,200,${a})`; c.fillRect(x - 0.35, y - 0.35, 0.7, 0.7);
+  for (let i = 0; i < 52; i++) {
+    const h1 = hash(i, 1), h2 = hash(i, 2), h6 = hash(i, 6);
+    const ry = camY - 20 + (((h2 * span - camY * 0.25) % span) + span) % span, b = biomeAt(ry - SURF);
+    const vy = b === 3 ? 16 + h6 * 14 : b === 4 ? -(7 + h6 * 9) : -(1.5 + h6 * 3);
+    const x = ((h1 * W + (b === 3 ? 0 : T * (2 + hash(i, 5) * 4)) + Math.sin(T * (b === 4 ? 1.6 : 0.4) + i) * (b === 4 ? 3 : 6)) % W + W) % W;
+    const y = camY - 20 + (((h2 * span + T * vy - camY * 0.25) % span) + span) % span;
+    if (y < SURF + 12 || biomeAt(y - SURF) !== b) continue;
+    const col = MOTE[b];
+    if (b === 3) { // goutte : traînée verticale
+      const a = 0.35 + 0.2 * hash(i, 3); c.fillStyle = `rgba(170,230,255,${a})`; c.fillRect(x - 0.25, y - 2.4, 0.5, 2.4); c.fillRect(x - 0.4, y - 0.4, 0.8, 0.8);
+      continue;
+    }
+    let a = (0.25 + 0.25 * Math.sin(T * 1.7 + i * 3)) * (hash(i, 3) < 0.3 ? 1 : 0.6);
+    if (b === 4) a = (0.45 + 0.4 * Math.sin(T * 7 + i * 5)) * (1 - ((T * 0.3 + h2) % 1) * 0.5);
+    if (b === 2) { a = Math.max(0, Math.sin(T * 1.9 + i * 2.3)); a = a * a * a; if (a < 0.03) continue; }
+    blitGlow(c, col, x, y, (b === 4 ? 4 : 3) + hash(i, 7) * 3, a * 0.5);
+    c.fillStyle = rgba(lite(col, 0.5), a); c.fillRect(x - 0.35, y - 0.35, 0.7, 0.7);
+    if (b === 2 && a > 0.4) { c.fillStyle = rgba(lite(col, 0.6), a * 0.7); c.fillRect(x - 2.2 * a, y - 0.15, 4.4 * a, 0.3); c.fillRect(x - 0.15, y - 2.2 * a, 0.3, 4.4 * a); }
   }
   c.globalCompositeOperation = 'source-over';
 }
@@ -209,7 +222,12 @@ export function render() {
   }
   if (camY + viewH > SURF) {
     c.globalCompositeOperation = 'lighter';
-    for (const d of world.deco) { if (d.y < camY - 30 || d.y > camY + viewH + 30) continue; const p = 0.6 + 0.4 * Math.sin(T * 1.3 + d.ph); blitGlow(c, d.col, d.x, d.y - 4 * d.s, 18 * d.s, 0.22 * p); blitGlow(c, d.col, d.x, d.y - 5 * d.s, 6 * d.s, 0.3 * p); }
+    for (const d of world.deco) {
+      if (d.y < camY - 40 || d.y > camY + viewH + 40) continue;
+      if (d.t === 'lave') { const p = 0.72 + 0.18 * Math.sin(T * 2.3 + d.ph) + 0.1 * Math.sin(T * 6.1 + d.ph * 3); blitGlow(c, d.col, d.x, d.y, 20 * d.s, 0.3 * p); blitGlow(c, [255, 210, 120], d.x, d.y, 6 * d.s, 0.22 * p); }
+      else if (d.t === 'eau') { const p = 0.6 + 0.4 * Math.sin(T * 0.8 + d.ph); blitGlow(c, d.col, d.x, d.y, 22 * d.s, 0.14 * p); }
+      else { const p = 0.6 + 0.4 * Math.sin(T * 1.3 + d.ph); blitGlow(c, d.col, d.x, d.y - 4 * d.s, 18 * d.s, 0.22 * p); blitGlow(c, d.col, d.x, d.y - 5 * d.s, 6 * d.s, 0.3 * p); }
+    }
     c.globalCompositeOperation = 'source-over';
     trails(c, T, camY, viewH);
   }
@@ -317,6 +335,22 @@ export function render() {
     for (const r of G.rings) { const e = (T - r.t0) / r.d, k = ease(Math.min(1, e)); c.strokeStyle = rgba(r.col, 0.85 * (1 - e)); c.lineWidth = 1.4 * (1 - e) + 0.3; c.beginPath(); c.arc(r.x, r.y, 2 + k * r.r, 0, TAU); c.stroke(); blitGlow(c, r.col, r.x, r.y, r.r * 0.9, 0.4 * (1 - e)); }
     c.globalCompositeOperation = 'source-over';
   }
+  // Découvertes : éclair, rayons et double onde, d'autant plus amples que le minerai est rare.
+  if (G.flash.length) {
+    c.globalCompositeOperation = 'lighter';
+    for (const f of G.flash) {
+      const D = 1.1 + f.tier * 0.45, e = (T - f.t0) / D; if (e < 0 || e > 1) continue;
+      const k = ease(Math.min(1, e * 1.6)), fa = 1 - e, R = 26 + f.tier * 18;
+      blitGlow(c, f.col, f.x, f.y, R * (0.5 + 0.8 * k), 0.75 * fa);
+      if (e < 0.18) blitGlow(c, [255, 255, 255], f.x, f.y, R * 0.5, 0.9 * (1 - e / 0.18));
+      const n = 6 + f.tier * 4, rot = f.t0 * 3 + e * 0.6;
+      c.strokeStyle = rgba(lite(f.col, 0.5), 0.6 * fa); c.lineWidth = 0.8 + f.tier * 0.3; c.beginPath();
+      for (let j = 0; j < n; j++) { const a = rot + (j / n) * TAU, r0 = 4 + k * 6, r1 = r0 + R * (j % 2 ? 0.55 : 1) * k; c.moveTo(f.x + Math.cos(a) * r0, f.y + Math.sin(a) * r0); c.lineTo(f.x + Math.cos(a) * r1, f.y + Math.sin(a) * r1); }
+      c.stroke();
+      for (const [dl, rr] of [[0, 1], [0.22, 1.5]]) { const q = (e - dl) / (1 - dl); if (q <= 0) continue; c.strokeStyle = rgba(lite(f.col, 0.35), 0.8 * (1 - q)); c.lineWidth = 1.6 * (1 - q) + 0.3; c.beginPath(); c.arc(f.x, f.y, 3 + ease(q) * R * rr, 0, TAU); c.stroke(); }
+    }
+    c.globalCompositeOperation = 'source-over';
+  }
   if (camY + viewH > SURF) motes(c, T, camY, viewH);
   // Repères dans le monde.
   for (const w of G.worms) {
@@ -330,7 +364,7 @@ export function render() {
     else if (G.forge.cur || G.forge.queue.length) pill(c, FX + 2, ro - 114, 'Raffinage · ' + (G.forge.queue.length + (G.forge.cur ? 1 : 0)) + ' brut', false, 7, true);
     if (V.labHot) pill(c, LAB_X, lo - 112 + Math.sin(T * 2.4) * 1.5, 'Entrez dans le labo', true, 8);
   }
-  for (const p of G.pops) { const e = (T - p.t0) / 1.4; c.globalAlpha = Math.max(0, 1 - e * e); c.font = `700 ${p.big ? 12 : 9}px "Exo 2",ui-sans-serif,sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineWidth = 2.6; c.strokeStyle = 'rgba(4,14,24,.75)'; const y = p.y - ease(Math.min(1, e * 1.5)) * 16; c.strokeText(p.txt, p.x, y); c.fillStyle = p.col || '#bff3ff'; c.fillText(p.txt, p.x, y); c.globalAlpha = 1; }
+  for (const p of G.pops) { const e = (T - p.t0) / (p.d || 1.4); c.globalAlpha = Math.max(0, 1 - e * e); c.font = `700 ${p.big === 2 ? 14 : p.big ? 12 : 9}px "Exo 2",ui-sans-serif,sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineWidth = 2.6; c.strokeStyle = 'rgba(4,14,24,.75)'; const y = p.y - ease(Math.min(1, e * 1.5)) * 16; c.strokeText(p.txt, p.x, y); c.fillStyle = p.col || '#bff3ff'; c.fillText(p.txt, p.x, y); c.globalAlpha = 1; }
   if (H < camY + viewH) { c.fillStyle = '#120c0a'; c.fillRect(0, H, W, camY + viewH - H + 10); }
   // Écran : bandes latérales, règle, marqueurs, effleurements, pièces.
   c.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -344,6 +378,15 @@ export function render() {
     for (let d = 25; d <= 1650; d += 25) { const y = (SURF + d - camY) * sc; if (y < 0 || y > cssH || (d < 130 && offX + 160 * sc > 40)) continue; const L = d % 100 === 0 ? 10 : d % 50 === 0 ? 6 : 3; c.moveTo(offX, y); c.lineTo(offX + L, y); }
     c.stroke();
     for (let d = 150; d <= 1650; d += 50) { const y = (SURF + d - camY) * sc; if (y < 0 || y > cssH) continue; const t = String(d / 100).replace('.', ',') + ' m'; c.lineWidth = 2.4; c.strokeStyle = 'rgba(0,0,0,.35)'; c.strokeText(t, offX + 13, y); c.fillStyle = 'rgba(190,236,255,.72)'; c.fillText(t, offX + 13, y); }
+    // Entrée de chaque biome : trait de couleur et nom.
+    c.font = '600 9.5px "Exo 2",ui-sans-serif,sans-serif'; c.lineWidth = 2;
+    for (let i = 1; i < BIOMES.length; i++) {
+      const b = BIOMES[i], y = (SURF + b.d - camY) * sc; if (y < -10 || y > cssH + 10) continue;
+      // Le nom se place à droite des graduations, centré sur la frontière, pour ne pas chevaucher les profondeurs.
+      const t = b.n.toUpperCase(), tx = offX + 66, tw = c.measureText(t).width;
+      c.strokeStyle = rgba(b.c, 0.85); c.beginPath(); c.moveTo(offX, y); c.lineTo(offX + 10, y); c.moveTo(tx - 8, y); c.lineTo(tx - 3, y); c.moveTo(tx + tw + 3, y); c.lineTo(tx + tw + 30, y); c.stroke();
+      c.lineWidth = 2.4; c.strokeStyle = 'rgba(0,0,0,.5)'; c.strokeText(t, tx, y); c.fillStyle = rgba(lite(b.c, 0.2), 0.92); c.fillText(t, tx, y); c.lineWidth = 2;
+    }
     V.marks = []; c.font = '600 12px "Exo 2",ui-sans-serif,sans-serif'; c.textAlign = 'center';
     // Organismes hors de l'écran : une pastille par organisme, rangées sans chevauchement ;
     // trop nombreuses pour la largeur, elles se regroupent en une seule (le toucher mène au plus proche).

@@ -22,6 +22,17 @@ export const ORES = [
   { k: 'opale', n: 'Opale', v: 1300, d: 950, w: 0.8, c: [150, 236, 226], m: 0 },
 ];
 
+// Biomes de profondeur (d : début, en cm sous la surface) : chacun a son décor, son ambiance et ses particules.
+export const BIOMES = [
+  { k: 'terreau', n: 'Terreau et racines', d: 0, c: [226, 184, 120], t: 'Humus vivant, racines et réseaux de mycélium.' },
+  { k: 'argile', n: 'Argile fossile', d: 300, c: [240, 186, 130], t: 'Coquillages et squelettes pris dans l\'argile depuis des millions d\'années.' },
+  { k: 'cristal', n: 'Grottes de cristal', d: 680, c: [196, 150, 255], t: 'Géodes et grappes de cristaux luminescents.' },
+  { k: 'nappe', n: 'Nappe phréatique', d: 950, c: [110, 205, 255], t: 'Poches d\'eau souterraine et roche ruisselante.' },
+  { k: 'magma', n: 'Roche volcanique', d: 1200, c: [255, 136, 64], t: 'Basalte, obsidienne et veines de magma.' },
+];
+export const biomeAt = (d) => { let i = 0; while (i < BIOMES.length - 1 && d >= BIOMES[i + 1].d) i++; return i; };
+// Rareté d'un minerai (0 commun, 1 rare, 2 précieux) : règle l'ampleur de l'effet de découverte.
+export const tierOf = (o) => { const i = ORES.indexOf(o); return i >= 5 ? 2 : i >= 3 ? 1 : 0; };
 // Caractéristiques : chacune a son niveau (t = { dig, dep, len, sense } ...). Le niveau global = 1 + somme des améliorations.
 export const WORM = (t, L = 1) => ({ dig: 20 * (1 + 0.15 * (t.dig - 1)), run: 60 * (1 + 0.12 * (t.dig - 1)), dep: 120 + 50 * (t.dep - 1), len: 230 + 80 * (t.len - 1), sense: 28 + 5 * (t.sense - 1), auto: L >= 5 });
 export const SNAIL = (t) => ({ spd: 10 * (1 + 0.2 * (t.spd - 1)), cap: 2 + (t.cap - 1) });

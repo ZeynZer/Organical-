@@ -1,5 +1,5 @@
 // Démarrage, caméra verticale, zoom d'entrée dans le labo, ciel, sons, boucle à 60 images par seconde.
-import { W, SURF, H, LAB_X, FX, LAB_UG, ORES, ANT_X } from './config.js';
+import { W, SURF, H, LAB_X, FX, LAB_UG, ORES, ANT_X, BIOMES, tierOf } from './config.js';
 import { clamp, fmt, fm } from './util.js';
 import { surfAt, genWorld } from './world.js';
 import { setK } from './sprites.js';
@@ -156,9 +156,11 @@ G.emit = (ev, a) => {
     case 'boost': sfx.boost(); break;
     case 'dig': sfx.dig(); break;
     case 'find': sfx.find(); break;
-    case 'discover': sfx.discover(); buzz([10, 40, 10]); toast((L) => (L.length === 1
+    case 'discover': { const t = tierOf(a); sfx.discover(t); buzz(t === 2 ? [20, 40, 20, 40, 80] : t ? [15, 40, 30] : [10, 40, 10]); } toast((L) => (L.length === 1
       ? `${swatch(L[0])}<div><b>Nouveau minerai : ${L[0].n}</b><span>${fmt(L[0].v)} l'unité une fois raffiné · carte ajoutée</span></div>`
       : `${swatch(L[L.length - 1])}<div><b>${L.length} nouveaux minerais</b><span>${L.map((o) => o.n).join(', ')} · cartes ajoutées</span></div>`), 'disc', a); break;
+    case 'biome': sfx.biome(); buzz([30, 60, 30]); { const nw = ORES.filter((o) => o.d >= a.d && o.d < (BIOMES[BIOMES.indexOf(a) + 1] || { d: 1e9 }).d).map((o) => o.n);
+      toast(`<svg class="i" style="color:rgb(${a.c.join(',')});width:24px;height:24px"><use href="#i-depth"/></svg><div><b>Nouveau biome : ${a.n}</b><span>${fm(a.d)} · ${a.t}${nw.length ? ' Nouveaux minerais : ' + nw.join(', ') + '.' : ''}</span></div>`); } break;
     case 'drop': sfx.drop(); break;
     case 'load': sfx.load(); break;
     case 'forge': sfx.forge(); break;
