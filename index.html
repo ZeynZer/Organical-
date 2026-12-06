@@ -419,6 +419,7 @@ button:focus-visible{outline:2px solid var(--cy);outline-offset:2px}
 /* ---------- Démarrage ---------- */
 #boot{position:fixed;inset:0;z-index:20;display:grid;place-items:center;align-content:center;gap:18px;background:radial-gradient(80% 60% at 50% 42%,#0c2a40,#050d16 70%);transition:opacity .45s,visibility .45s}
 #boot.gone{opacity:0;visibility:hidden}
+#bootFail{display:grid;gap:12px;justify-items:center;max-width:300px;text-align:center;animation:bfIn .5s cubic-bezier(.2,.9,.3,1.2)}#bootFail p{margin:0;font-size:15px;color:#d6f4ff}#bootFail code{font-size:11px;color:#ff9c8a;word-break:break-word}#bootFail div{display:flex;gap:8px}#bootFail button{min-height:44px;padding:0 16px;border-radius:14px;border:1px solid rgba(95,227,255,.4);background:rgba(10,40,60,.7);color:#e8f8ff;font:inherit;font-weight:700;cursor:pointer}#bootFail button.cta{background:linear-gradient(#8ff0ff,#2bbfe8);color:#03202c;border:0}#bootFail small{font-size:11.5px;color:rgba(190,230,245,.6)}@keyframes bfIn{from{opacity:0;transform:translateY(10px)}}
 #boot svg{width:58px;height:58px;color:var(--cy);filter:drop-shadow(0 0 14px rgba(95,227,255,.7));animation:bspin 2.4s ease-in-out infinite}
 @keyframes bspin{50%{transform:scale(1.08);filter:drop-shadow(0 0 22px rgba(95,227,255,.95))}}
 #boot b{font:700 20px Orbitron,"Exo 2",sans-serif;letter-spacing:.3em;color:#bdf3ff;margin-left:.3em}
@@ -523,5 +524,30 @@ button:focus-visible{outline:2px solid var(--cy);outline-offset:2px}
 
 <div id="away" class="away" hidden><div class="bx gl"><h2>Bon retour</h2><p>Vos organismes ont continué le travail pendant votre absence.</p><b id="awayV"></b><button id="awayOk" class="cta" type="button">Récupérer</button></div></div>
 <div id="fps" hidden></div>
-<script type="module" src="src/main.js"></script>
+<script>
+// Garde-fou de démarrage : si le jeu ne s'est pas lancé, on explique et on propose de réparer au lieu d'un chargement infini.
+(function () {
+  var errs = [], done = false;
+  addEventListener('error', function (e) { errs.push((e.message || (e.target && e.target.src) || 'erreur') + ''); }, true);
+  addEventListener('unhandledrejection', function (e) { errs.push(String(e.reason && e.reason.message || e.reason)); });
+  window.__booted = function () { done = true; var f = document.getElementById('bootFail'); if (f) f.remove(); };
+  function fresh(clear) {
+    var adm = /[?&]admin\b/.test(location.search);
+    if (clear) try { var k = adm ? 'organical-admin' : 'organical-v2', z = localStorage.getItem('zl-zone'); if (z && z !== 'prairie') k += '-' + z; var v = localStorage.getItem(k); if (v) localStorage.setItem(k + '-secours', v); localStorage.removeItem(k); } catch (e) {}
+    location.replace(location.pathname + (adm ? '?admin&' : '?') + 'r=' + Date.now());
+  }
+  setTimeout(function () {
+    if (done) return; var b = document.getElementById('boot'); if (!b) return;
+    var d = document.createElement('div'); d.id = 'bootFail';
+    d.innerHTML = '<p>Le lancement prend plus de temps que prévu.</p>' + (errs.length ? '<code></code>' : '') + '<div><button type="button" class="cta" data-a="r">Recharger</button><button type="button" data-a="c">Réparer la sauvegarde</button></div><small>« Réparer » met la partie de côté (copie de secours) et en relance une propre.</small>';
+    if (errs.length) d.querySelector('code').textContent = errs.slice(-2).join(' · ').slice(0, 220);
+    d.addEventListener('click', function (e) { var a = e.target.closest('button'); if (a) fresh(a.dataset.a === 'c'); });
+    b.appendChild(d);
+  }, 7000);
+})();
+</script>
+<!-- modules:start -->
+<script type="importmap">{"imports":{"./src/audio.js":"./src/audio.js?v=6c74a953","./src/buildings.js":"./src/buildings.js?v=040f07a6","./src/config.js":"./src/config.js?v=900f5749","./src/fauna.js":"./src/fauna.js?v=3f7dc4c5","./src/game.js":"./src/game.js?v=4748ebe6","./src/goals.js":"./src/goals.js?v=d444a192","./src/hud.js":"./src/hud.js?v=943b1ade","./src/lab.js":"./src/lab.js?v=f755caed","./src/lab3d.js":"./src/lab3d.js?v=c1d0c4bf","./src/main.js":"./src/main.js?v=49126b26","./src/render.js":"./src/render.js?v=bbadb7e2","./src/sky.js":"./src/sky.js?v=74816dc9","./src/snail.js":"./src/snail.js?v=6929a0b9","./src/sprites.js":"./src/sprites.js?v=68f08924","./src/tuto.js":"./src/tuto.js?v=becd797e","./src/util.js":"./src/util.js?v=9167cfc7","./src/world.js":"./src/world.js?v=9c6edbe6","./src/worm.js":"./src/worm.js?v=70489163","./vendor/three.lab.js":"./vendor/three.lab.js?v=5710a8b8"}}</script>
+<script type="module" src="./src/main.js?v=49126b26"></script>
+<!-- modules:end -->
 </body></html>

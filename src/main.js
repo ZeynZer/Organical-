@@ -199,7 +199,14 @@ if (can3d) setTimeout(() => {
 /* ---------- Boucle ---------- */
 const PROF = { u: 0, s: 0, r: 0, h: 0, n: 0 }; // temps par partie (mesures, #fps)
 let bootEl = document.getElementById('boot'), last = performance.now(), fpsN = 0, fpsT = 0, layT = 0;
+let frameErr = 0;
+// Une erreur ponctuelle ne fige jamais le jeu : elle est signalée une fois, la boucle continue.
 function frame(now) {
+  if (bootEl) { bootEl.classList.add('gone'); const b = bootEl; bootEl = null; setTimeout(() => b.remove(), 600); window.__booted && window.__booted(); }
+  try { step(now); } catch (e) { if (frameErr++ < 3) console.error(e); }
+  requestAnimationFrame(frame);
+}
+function step(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
   if (camT !== null) { V.camY += (camT - V.camY) * Math.min(1, dt * 7); if (Math.abs(camT - V.camY) < 0.5) camT = null; }
   else if (!dragging) { V.camY += camV * dt; camV *= Math.exp(-3.2 * dt); if (Math.abs(camV) < 1) camV = 0; }
@@ -241,9 +248,7 @@ function frame(now) {
   camButtons(dt);
   t0 = performance.now(); hudFrame(dt); PROF.h += performance.now() - t0; PROF.n++;
   if ((layT -= dt) <= 0) { layT = 0.5; layout(); }
-  if (bootEl) { bootEl.classList.add('gone'); const b = bootEl; bootEl = null; setTimeout(() => b.remove(), 600); }
   if (fpsEl && !fpsEl.hidden) { fpsN++; fpsT += dt; if (fpsT >= 0.5) { fpsEl.textContent = Math.round(fpsN / fpsT) + ' fps'; fpsN = 0; fpsT = 0; } }
-  requestAnimationFrame(frame);
 }
 
 /* ---------- Raccourcis de caméra ---------- */
@@ -285,7 +290,13 @@ initTuto({
 if (ADMIN) document.body.classList.add('admin');
 resize();
 genWorld(clamp(V.sc * V.dpr, 1, 2.2));
-const off = load();
+let off = 0;
+// Sauvegarde illisible : en mode admin on la met de côté et on repart proprement ; sinon le garde-fou de démarrage propose de réparer.
+try { off = load(); } catch (e) {
+  if (!ADMIN) throw e;
+  try { localStorage.setItem(KEY + '-secours', localStorage.getItem(KEY) || ''); localStorage.removeItem(KEY); } catch (e2) { /* ignore */ }
+  location.reload(); throw e;
+}
 initLab(() => leaveLab());
 hudFrame(0);
 layout();

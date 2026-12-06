@@ -142,6 +142,8 @@ python3 -m http.server 8000
 - `#fps` à la fin de l'adresse affiche un compteur d'images par seconde.
 - `#reset` efface la sauvegarde locale.
 
+**Mise en ligne** : avant chaque commit qui modifie `src/` ou `vendor/`, lancer `node tools/stamp.mjs`. Il ajoute à chaque module l'empreinte de son contenu dans la carte d'import d'`index.html`. GitHub Pages met chaque fichier en cache dix minutes, indépendamment des autres : sans empreinte, un navigateur peut mélanger d'anciens et de nouveaux modules après une mise à jour, et le jeu reste bloqué sur l'écran de chargement. Si le démarrage échoue malgré tout, un garde-fou apparaît au bout de 7 s avec l'erreur, un bouton Recharger et un bouton Réparer la sauvegarde (la partie est copiée de côté avant d'être relancée).
+
 En ligne (GitHub Pages) : https://zeynzer.github.io/Organical-/
 
 ### Mode admin
