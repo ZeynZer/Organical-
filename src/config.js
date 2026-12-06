@@ -1,5 +1,35 @@
 // Monde, positions et équilibrage. Toutes les longueurs sont en unités monde (1 unité = 1 cm).
 export const W = 440, SURF = 230, DEPTH = 1650, H = SURF + DEPTH, Y0 = SURF - 14;
+// Noyau terrestre, sous la dernière couche : on le voit en bas de la carte et le percer débloque la zone suivante.
+export const CORE_GAP = 22, CORE_VIS = 230; // espace entre le sol et la croûte du noyau, hauteur visible sous le sol
+
+/* ---------- Zones ---------- */
+// Chaque zone est une partie à part (sa propre sauvegarde). La suivante se débloque en perçant le noyau de la précédente.
+// val : multiplicateur de la valeur des minerais ; spd : vitesse du transporteur de surface.
+export const ZONES = [
+  { k: 'prairie', n: 'Prairie', lvl: 1, col: [126, 214, 140], val: 1, spd: 1, d: 'Humus, argile fossile, grottes de cristal et roche volcanique.',
+    carrier: { k: 'escargot', n: 'Escargot', pl: 'escargots', un: 'un escargot', lat: 'Cornu aspersum' }, core: 25e6 },
+  { k: 'plage', n: 'Plage', lvl: 2, col: [255, 206, 120], val: 2, spd: 1.35, d: 'Sable doré, grès coquillier, récif fossile et grottes marines. Minerais deux fois plus précieux.',
+    carrier: { k: 'crabe', n: 'Crabe', pl: 'crabes', un: 'un crabe', lat: 'Carcinus maenas' }, core: 120e6 },
+];
+const ADMIN0 = typeof location !== 'undefined' && /[?&]admin\b/.test(location.search);
+export const ZMETA = ADMIN0 ? 'zl-zones-admin' : 'zl-zones';
+// État partagé entre les zones : zones débloquées, noyaux percés, zone en cours. Le mode admin a toutes les zones.
+export function zoneMeta() {
+  let m = null; try { m = JSON.parse(localStorage.getItem(ZMETA) || 'null'); } catch (e) { m = null; }
+  if (!m || !Array.isArray(m.u)) m = { u: ['prairie'], done: [], cur: 'prairie' };
+  if (!Array.isArray(m.done)) m.done = [];
+  if (ADMIN0) for (const z of ZONES) if (!m.u.includes(z.k)) m.u.push(z.k);
+  return m;
+}
+export function saveMeta(m) { try { localStorage.setItem(ZMETA, JSON.stringify(m)); } catch (e) { /* stockage indisponible */ } }
+const ZM = zoneMeta();
+export const ZONE = ZONES.find((z) => z.k === ZM.cur && ZM.u.includes(z.k)) || ZONES[0];
+export const NEXT_ZONE = ZONES[ZONES.indexOf(ZONE) + 1] || null;
+export const CARRIER = ZONE.carrier;
+export const BEACH = ZONE.k === 'plage';
+// Percée du noyau : profondeur à atteindre (un creuseur doit y être allé) et prix de la sonde thermique.
+export const CORE = { dep: DEPTH - 80, cost: ZONE.core };
 export const LAB_X = 60;                 // centre du dôme
 export const LAB_UG = { x0: 2, x1: 154, d: 124 }; // complexe souterrain (x monde, profondeur)
 // Terriers des vers (jusqu'à 10). Les trois premiers gardent leur place historique (sauvegardes).
@@ -22,6 +52,8 @@ export const ORES = [
   { k: 'opale', n: 'Opale', v: 1300, d: 950, w: 0.8, c: [150, 236, 226], m: 0 },
 ];
 
+if (ZONE.val !== 1) for (const o of ORES) o.v = Math.round(o.v * ZONE.val);
+
 // Biomes de profondeur (d : début, en cm sous la surface) : chacun a son décor, son ambiance et ses particules.
 export const BIOMES = [
   { k: 'terreau', n: 'Terreau et racines', d: 0, c: [226, 184, 120], t: 'Humus vivant, racines et réseaux de mycélium.' },
@@ -30,12 +62,14 @@ export const BIOMES = [
   { k: 'nappe', n: 'Nappe phréatique', d: 950, c: [110, 205, 255], t: 'Poches d\'eau souterraine et roche ruisselante.' },
   { k: 'magma', n: 'Roche volcanique', d: 1200, c: [255, 136, 64], t: 'Basalte, obsidienne et veines de magma.' },
 ];
+// Plage : mêmes profondeurs, autres décors.
+if (BEACH) [['Sable doré', 'Sable chaud, coquillages et racines d\'oyats.', [255, 214, 140]], ['Grès coquillier', 'Grès tendre pétri de coquilles et d\'oursins fossiles.', [240, 190, 130]], ['Récif fossile', 'Coraux pétrifiés et grappes de cristaux marins.', [120, 230, 220]], ['Grotte marine', 'L\'océan s\'infiltre : poches d\'eau salée et roche ruisselante.', [90, 190, 255]]].forEach(([n, t, c], i) => Object.assign(BIOMES[i], { n, t, c }));
 export const biomeAt = (d) => { let i = 0; while (i < BIOMES.length - 1 && d >= BIOMES[i + 1].d) i++; return i; };
 // Rareté d'un minerai (0 commun, 1 rare, 2 précieux) : règle l'ampleur de l'effet de découverte.
 export const tierOf = (o) => { const i = ORES.indexOf(o); return i >= 5 ? 2 : i >= 3 ? 1 : 0; };
 // Caractéristiques : chacune a son niveau (t = { dig, dep, len, sense } ...). Le niveau global = 1 + somme des améliorations.
 export const WORM = (t, L = 1) => ({ dig: 20 * (1 + 0.15 * (t.dig - 1)), run: 60 * (1 + 0.12 * (t.dig - 1)), dep: 120 + 50 * (t.dep - 1), len: 230 + 80 * (t.len - 1), sense: 28 + 5 * (t.sense - 1), auto: L >= 5 });
-export const SNAIL = (t) => ({ spd: 10 * (1 + 0.2 * (t.spd - 1)), cap: 2 + (t.cap - 1) });
+export const SNAIL = (t) => ({ spd: 10 * ZONE.spd * (1 + 0.2 * (t.spd - 1)), cap: 2 + (t.cap - 1) });
 export const LARVA = (t) => ({ dig: 13 * (1 + 0.15 * (t.dig - 1)), run: 42 * (1 + 0.12 * (t.dig - 1)), dep: 300 + 70 * (t.dep - 1), len: 440 + 90 * (t.dig - 1), sense: 42, cap: 2 + (t.cap - 1), auto: true });
 // Taupe : creuse vite, très profond, et récolte tout le filon autour du minerai trouvé.
 export const TAUPE = (t) => ({ dig: 30 * (1 + 0.15 * (t.dig - 1)), run: 80 * (1 + 0.12 * (t.dig - 1)), dep: 460 + 80 * (t.dep - 1), len: 560 + 100 * (t.dig - 1), sense: 64, vein: 14 + 4 * (t.vein - 1), cap: 3 + (t.vein - 1), auto: true });

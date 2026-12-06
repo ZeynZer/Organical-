@@ -3,8 +3,8 @@
 // On tourne d'un poste à l'autre en glissant, on touche un objet pour l'ouvrir ; le panneau devient une
 // feuille à trois hauteurs et la caméra cadre toujours ce qu'il montre. Chargé seulement à l'entrée du labo.
 import * as T from '../vendor/three.lab.js';
-import { G, SHOP } from './game.js';
-import { ORES, FORGE, FUSIONS } from './config.js';
+import { G, SHOP, stockValue } from './game.js';
+import { ORES, FORGE, FUSIONS, CARRIER } from './config.js';
 import { hooks, labState, labGo, focusOre, specimen, specimenAt, labNodes, tankInfo, labRefresh } from './lab.js';
 import { fmt } from './util.js';
 import { sunState } from './sky.js';
@@ -291,28 +291,135 @@ function buildSouche() {
 
 function buildIns() {
   const g = station(3);
-  // Raffinerie : corps de chambre à plasma, hublot lumineux, tuyaux, voyants de niveau.
-  const body = new T.Mesh(new T.CylinderGeometry(0.62, 0.7, 1.9, 40), M.dark); body.position.y = 1.08; g.add(body);
-  for (const y of [0.3, 1.0, 1.75]) { const r = new T.Mesh(new T.TorusGeometry(0.69, 0.035, 10, 48), M.chrome); r.rotation.x = Math.PI / 2; r.position.y = y + 0.08; g.add(r); }
-  const win = new T.Mesh(new T.CylinderGeometry(0.635, 0.635, 0.5, 40, 1, true, -0.9, 1.8), new T.MeshBasicMaterial({ color: 0xff8a3a, transparent: true, opacity: 0.85, side: T.DoubleSide })); win.position.y = 1.05; g.add(win);
-  const plasma = glow([255, 150, 60], 2.2, 0.6); plasma.position.set(0, 1.05, 0.7); g.add(plasma);
-  const top = new T.Mesh(new T.ConeGeometry(0.62, 0.45, 40), M.metal); top.position.y = 2.25; g.add(top);
-  const stack = new T.Mesh(new T.CylinderGeometry(0.1, 0.12, 0.6, 16), M.metal); stack.position.y = 2.6; g.add(stack);
-  for (const sd of [-1, 1]) {
-    const cu = new T.CatmullRomCurve3([new T.Vector3(sd * 0.6, 1.6, 0), new T.Vector3(sd * 1.0, 1.7, -0.1), new T.Vector3(sd * 1.15, 0.9, -0.3), new T.Vector3(sd * 1.15, 0.12, -0.3)]);
-    g.add(new T.Mesh(new T.TubeGeometry(cu, 40, 0.06, 10), M.chrome));
-  }
-  const dots = Array.from({ length: 5 }, (_, k) => { const m = new T.Mesh(new T.SphereGeometry(0.045, 12, 8), new T.MeshBasicMaterial({ color: 0x24404c })); m.position.set(-0.34 + k * 0.17, 0.42, 0.64); g.add(m); return m; });
-  const lv = label('NIV. 1', { size: 50, h: 0.16, sub: 'Vente manuelle', fit: 'Vente automatique' }); lv.position.set(0, 1.62, 0.75); g.add(lv);
+  // Fonderie : four à arche incandescente, creuset sur brûleur qui se remplit du minerai en cours,
+  // bascule et coule dans la lingotière ; le lingot frais refroidit puis rejoint la pile de stock.
+  const hot = (c, k) => new T.Color(...c.map((v) => v / 255)).lerp(new T.Color(1, 0.62, 0.22), k);
+  // Four : corps, cerclages, arche du foyer, braises et cheminée.
+  const fx = -0.62, fz = -0.12;
+  const body = new T.Mesh(new T.CylinderGeometry(0.5, 0.58, 1.6, 40), M.dark); body.position.set(fx, 0.92, fz); g.add(body);
+  for (const y of [0.25, 0.95, 1.62]) { const r = new T.Mesh(new T.TorusGeometry(0.565 - y * 0.04, 0.03, 10, 48), M.chrome); r.rotation.x = Math.PI / 2; r.position.set(fx, y, fz); g.add(r); }
+  const mouthM = new T.MeshBasicMaterial({ color: 0xff7a2a, transparent: true, opacity: 0.9 });
+  const mouth = new T.Mesh(new T.CircleGeometry(0.26, 32, 0, Math.PI), mouthM); mouth.position.set(fx, 0.62, fz + 0.585); g.add(mouth);
+  const mouthB = new T.Mesh(new T.PlaneGeometry(0.52, 0.2), mouthM); mouthB.position.set(fx, 0.52, fz + 0.585); g.add(mouthB);
+  const arch = new T.Mesh(new T.TorusGeometry(0.27, 0.025, 8, 32, Math.PI), M.chrome); arch.position.set(fx, 0.62, fz + 0.595); g.add(arch);
+  const coreGlow = glow([255, 140, 50], 1.6, 0.55); coreGlow.position.set(fx, 0.62, fz + 0.62); g.add(coreGlow);
+  const embN = 10, emb = new T.InstancedMesh(new T.SphereGeometry(0.035, 8, 6), new T.MeshBasicMaterial({ color: 0xffb060 }), embN), O = new T.Object3D();
+  for (let i = 0; i < embN; i++) { O.position.set(fx - 0.2 + (i % 5) * 0.1, 0.47 + Math.floor(i / 5) * 0.04, fz + 0.6 + (i % 2) * 0.02); O.updateMatrix(); emb.setMatrixAt(i, O.matrix); }
+  g.add(emb);
+  const hood = new T.Mesh(new T.ConeGeometry(0.5, 0.38, 40), M.metal); hood.position.set(fx, 1.91, fz); g.add(hood);
+  const stack = new T.Mesh(new T.CylinderGeometry(0.08, 0.1, 0.7, 16), M.metal); stack.position.set(fx, 2.35, fz); g.add(stack);
+  const heat = glow([255, 120, 40], 0.9, 0.25); heat.position.set(fx, 2.78, fz); g.add(heat);
+  const pipe = new T.CatmullRomCurve3([new T.Vector3(fx + 0.45, 1.4, fz), new T.Vector3(0.0, 1.55, -0.2), new T.Vector3(0.12, 1.3, -0.25), new T.Vector3(0.12, 0.62, -0.25)]);
+  g.add(new T.Mesh(new T.TubeGeometry(pipe, 40, 0.045, 10), M.chrome));
+  // Brûleur : socle et couronne de flammes.
+  const bx = 0.12, by = 0.42;
+  const burner = new T.Mesh(new T.CylinderGeometry(0.2, 0.24, 0.3, 32), M.dark); burner.position.set(bx, by - 0.12, 0); g.add(burner);
+  const bRing = new T.Mesh(new T.TorusGeometry(0.18, 0.018, 8, 40), M.chrome); bRing.rotation.x = Math.PI / 2; bRing.position.set(bx, by + 0.03, 0); g.add(bRing);
+  const flameM = new T.MeshBasicMaterial({ color: 0x5fb8ff, transparent: true, opacity: 0.55, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide });
+  const flame = new T.Mesh(new T.ConeGeometry(0.16, 0.26, 24, 1, true), flameM); flame.position.set(bx, by + 0.15, 0); g.add(flame);
+  const flame2M = flameM.clone(); flame2M.color.setHex(0xff9a3a);
+  const flame2 = new T.Mesh(new T.ConeGeometry(0.1, 0.2, 20, 1, true), flame2M); flame2.position.set(bx, by + 0.12, 0); g.add(flame2);
+  // Potence et creuset (pivot sur l'axe de la potence).
+  const post = new T.Mesh(new T.CylinderGeometry(0.025, 0.025, 0.72, 10), M.chrome); post.position.set(bx, 0.62, -0.26); g.add(post);
+  const piv = new T.Group(); piv.position.set(bx, 0.82, 0); g.add(piv);
+  const axle = new T.Mesh(new T.CylinderGeometry(0.02, 0.02, 0.56, 10), M.chrome); axle.rotation.x = Math.PI / 2; axle.position.z = -0.02; piv.add(axle);
+  const cup = new T.Mesh(new T.CylinderGeometry(0.19, 0.13, 0.3, 32, 1, true), M.metal); piv.add(cup);
+  const cupB = new T.Mesh(new T.CircleGeometry(0.13, 32), M.dark); cupB.rotation.x = Math.PI / 2; cupB.position.y = -0.15; piv.add(cupB);
+  const lipR = new T.Mesh(new T.TorusGeometry(0.19, 0.018, 8, 40), M.chrome); lipR.rotation.x = Math.PI / 2; lipR.position.y = 0.15; piv.add(lipR);
+  const spout = new T.Mesh(new T.ConeGeometry(0.05, 0.1, 12, 1, true), M.chrome); spout.rotation.z = -Math.PI / 2; spout.position.set(0.21, 0.14, 0); piv.add(spout);
+  const meltM = new T.MeshBasicMaterial({ color: 0xff8a3a }), melt = new T.Mesh(new T.CircleGeometry(0.175, 32), meltM); melt.rotation.x = -Math.PI / 2; melt.position.y = 0.1; piv.add(melt);
+  const meltG = glow([255, 160, 70], 0.9, 0); meltG.position.y = 0.2; piv.add(meltG);
+  // Jauge de fonte : arc de points autour du brûleur.
+  const RN = 20, ringDots = new T.InstancedMesh(new T.SphereGeometry(0.018, 8, 6), new T.MeshBasicMaterial({ color: 0xffffff }), RN);
+  const ON = new T.Color(0xffb35a), OFF = new T.Color(0x24404c);
+  for (let i = 0; i < RN; i++) { const a = Math.PI * (1.15 - (i / (RN - 1)) * 1.3); O.position.set(bx + Math.cos(a) * 0.3, by - 0.16, Math.sin(a) * 0.3 * 0.9 + 0.04); O.updateMatrix(); ringDots.setMatrixAt(i, O.matrix); ringDots.setColorAt(i, OFF); }
+  g.add(ringDots);
+  // Coulée : filet de métal entre le bec et la lingotière.
+  const streamM = new T.MeshBasicMaterial({ color: 0xffd08a, transparent: true, opacity: 0.95 });
+  const stream = new T.Mesh(new T.CylinderGeometry(0.018, 0.026, 1, 10), streamM); stream.visible = false; g.add(stream);
+  // Lingotière et lingot frais.
+  const mx = 0.5, my = 0.3;
+  const mold = new T.Mesh(new T.BoxGeometry(0.34, 0.12, 0.22), M.dark); mold.position.set(mx, my, 0); g.add(mold);
+  const moldR = new T.Mesh(new T.BoxGeometry(0.36, 0.02, 0.24), M.chrome); moldR.position.set(mx, my + 0.065, 0); g.add(moldR);
+  const freshM = new T.MeshStandardMaterial({ color: 0x888888, metalness: 0.8, roughness: 0.3, emissive: 0xff7a2a, emissiveIntensity: 0 });
+  const fresh = new T.Mesh(new T.BoxGeometry(0.2, 0.05, 0.1), freshM); fresh.position.set(mx, my + 0.07, 0); fresh.visible = false; g.add(fresh);
+  const freshG = glow([255, 150, 60], 0.6, 0); freshG.position.set(mx, my + 0.14, 0.05); g.add(freshG);
+  // Palette de lingots (stock à vendre), couleur de chaque minerai.
+  const PN = 24, pile = new T.InstancedMesh(new T.BoxGeometry(0.16, 0.05, 0.08), new T.MeshStandardMaterial({ color: 0xffffff, metalness: 0.6, roughness: 0.35 }), PN);
+  const pal = new T.Mesh(new T.BoxGeometry(0.56, 0.06, 0.34), M.metal); pal.position.set(0.98, 0.15, 0.05); g.add(pal);
+  const slot = (i) => { const L = Math.floor(i / 6), j = i % 6, rot = L % 2; const u = (j % 3) - 1, v = Math.floor(j / 3) - 0.5; return rot ? [0.98 + v * 0.18, 0.205 + L * 0.052, 0.05 + u * 0.09, Math.PI / 2] : [0.98 + u * 0.17, 0.205 + L * 0.052, 0.05 + v * 0.11, 0]; };
+  for (let i = 0; i < PN; i++) { const [x, y, z, r] = slot(i); O.position.set(x, y, z); O.rotation.set(0, r, 0); O.updateMatrix(); pile.setMatrixAt(i, O.matrix); pile.setColorAt(i, OFF); }
+  pile.count = 0; g.add(pile);
+  // Étincelles.
+  const SN = 90, sp = new Float32Array(SN * 3), sv = new Float32Array(SN * 3), sl = new Float32Array(SN);
+  const sg = new T.BufferGeometry(); sg.setAttribute('position', new T.BufferAttribute(sp, 3));
+  const sparks = new T.Points(sg, new T.PointsMaterial({ map: glowTex, color: 0xffc070, size: 0.05, transparent: true, blending: T.AdditiveBlending, depthWrite: false })); g.add(sparks);
+  for (let i = 0; i < SN; i++) sp[i * 3 + 1] = -9;
+  let si = 0;
+  const spark = (x, y, z, n, v) => { for (let k = 0; k < n; k++) { const i = si++ % SN, a = Math.random() * TAU; sp[i * 3] = x; sp[i * 3 + 1] = y; sp[i * 3 + 2] = z; sv[i * 3] = Math.cos(a) * v * Math.random(); sv[i * 3 + 1] = v * (0.6 + Math.random()); sv[i * 3 + 2] = Math.sin(a) * v * Math.random(); sl[i] = 0.5 + Math.random() * 0.6; } };
+  // Voyants de niveau et étiquettes.
+  const dots = Array.from({ length: 5 }, (_, k) => { const m = new T.Mesh(new T.SphereGeometry(0.04, 12, 8), new T.MeshBasicMaterial({ color: 0x24404c })); m.position.set(fx - 0.24 + k * 0.12, 1.22, fz + 0.5); g.add(m); return m; });
+  const lv = label('NIV. 1', { size: 50, h: 0.16, sub: 'Vente manuelle', fit: 'Vente automatique' }); lv.position.set(fx, 1.45, fz + 0.62); g.add(lv);
+  const info = label('En attente', { size: 40, h: 0.17, sub: '0 lingot', subCol: '#ffd27a', fit: 'Fonte : Platine 100 %' }); info.position.set(0.55, 1.12, 0.1); g.add(info);
   const title = label('RAFFINERIE', { size: 46, h: 0.16 }); title.position.set(0, 3.05, 0); g.add(title); titles[station.k] = title;
   pick(g, () => labGo('ins'));
-  let key = '';
-  tickers.push(() => {
+  let key = '', ik = '', prev = null, pour = 0, cool = 1, tilt = 0, pcol = [255, 160, 80], nStock = -1;
+  tickers.push((dt) => {
     if (!visible(3)) return;
-    const L = G.forgeLvl, busy = G.forge.cur ? 1 : 0, p = 0.75 + 0.25 * Math.sin(S.t * (busy ? 9 : 2));
-    win.material.opacity = 0.55 + 0.4 * p * (busy ? 1 : 0.6); plasma.material.opacity = (busy ? 0.75 : 0.35) * p;
+    const f = G.forge, L = G.forgeLvl, cur = f.cur, busy = cur ? 1 : 0, t = S.t;
+    // Début de fonte : petite gerbe ; fin : le creuset bascule et coule.
+    if (cur && cur !== prev && !RM) spark(bx, 1.0, 0, 8, 0.6);
+    if (prev && !cur) { pour = 1; pcol = prev.o.c; cool = 0; }
+    prev = cur;
+    const fl = 0.8 + 0.2 * Math.sin(t * 23) * Math.sin(t * 7.3);
+    mouthM.opacity = 0.6 + 0.35 * fl * (busy ? 1 : 0.7); coreGlow.material.opacity = (busy ? 0.7 : 0.35) * fl; heat.material.opacity = (busy ? 0.35 : 0.15) * fl;
+    emb.material.color.setRGB(1, 0.55 + 0.2 * fl, 0.25);
+    flame.scale.set(1, (busy ? 1.25 : 0.6) * (0.9 + 0.15 * Math.sin(t * 31)), 1); flameM.opacity = busy ? 0.65 : 0.3; flame2.scale.y = (busy ? 1.2 : 0.5) * (0.9 + 0.2 * Math.sin(t * 27 + 1));
+    // Bain de métal : couleur du minerai, chauffé au blanc à mesure que la fonte avance.
+    const pr = cur ? clamp(f.prog, 0, 1) : 0;
+    if (cur) meltM.color.copy(hot(cur.o.c, 0.65 - pr * 0.35)).offsetHSL(0, 0, pr * 0.15);
+    else if (pour > 0) meltM.color.copy(hot(pcol, 0.4));
+    melt.visible = !!cur || pour > 0.25; melt.position.y = 0.02 + (cur ? 0.03 + pr * 0.08 : pour * 0.1);
+    meltG.material.opacity = melt.visible ? 0.25 + pr * 0.45 : 0;
+    for (let i = 0; i < RN; i++) ringDots.setColorAt(i, i < pr * RN ? ON : OFF);
+    ringDots.instanceColor.needsUpdate = true;
+    // Bascule du creuset et filet de coulée.
+    if (pour > 0) pour = Math.max(0, pour - dt / 1.1);
+    const want = pour > 0.15 ? -1.05 : 0; tilt += (want - tilt) * Math.min(1, dt * (want ? 9 : 4)); piv.rotation.z = tilt;
+    const ca = Math.cos(tilt), sa = Math.sin(tilt), lx = bx + 0.26 * ca - 0.14 * sa, ly = 0.82 + 0.26 * sa + 0.14 * ca;
+    stream.visible = tilt < -0.75 && pour > 0.15;
+    if (stream.visible) {
+      const tx = mx - 0.04, ty = my + 0.08, h = ly - ty; stream.position.set((lx + tx) / 2, (ly + ty) / 2, 0); stream.scale.set(0.8 + 0.3 * Math.sin(t * 40), h, 0.8 + 0.3 * Math.sin(t * 40));
+      stream.rotation.z = Math.atan2(tx - lx, h) * -1; streamM.color.copy(hot(pcol, 0.55)).offsetHSL(0, 0, 0.2);
+      if (!RM && Math.random() < dt * 40) spark(tx, ty, 0, 2, 0.5);
+    }
+    // Lingot frais : il rougeoie puis prend la couleur de son métal.
+    if (cool < 1) {
+      if (pour < 0.6) cool = Math.min(1, cool + dt / 1.6);
+      fresh.visible = pour < 0.85; fresh.scale.y = clamp((0.85 - pour) * 2.5, 0.05, 1);
+      freshM.color.setRGB(...pcol.map((v) => v / 255)); freshM.emissiveIntensity = (1 - cool) * 1.6; freshG.material.opacity = (1 - cool) * 0.7;
+    } else { fresh.visible = false; freshG.material.opacity = 0; }
+    // Pile de stock.
+    const n = Math.min(PN, f.stock.length);
+    if (n !== nStock) {
+      if (n === 0 && nStock > 0 && !RM) spark(0.98, 0.4, 0.05, 24, 0.9);
+      nStock = n; pile.count = n;
+      for (let i = 0; i < n; i++) pile.setColorAt(i, new T.Color(...f.stock[i].o.c.map((v) => v / 255)));
+      if (pile.instanceColor) pile.instanceColor.needsUpdate = true;
+    }
+    // Étincelles : gravité, durée de vie.
+    for (let i = 0; i < SN; i++) {
+      if (sl[i] <= 0) continue; sl[i] -= dt; sv[i * 3 + 1] -= 3.2 * dt;
+      sp[i * 3] += sv[i * 3] * dt; sp[i * 3 + 1] += sv[i * 3 + 1] * dt; sp[i * 3 + 2] += sv[i * 3 + 2] * dt;
+      if (sl[i] <= 0 || sp[i * 3 + 1] < 0.12) { sl[i] = 0; sp[i * 3 + 1] = -9; }
+    }
+    sg.attributes.position.needsUpdate = true;
+    if (busy && !RM && Math.random() < dt * 6) spark(bx + (Math.random() - 0.5) * 0.2, 0.98, 0, 1, 0.4);
+    // Voyants et étiquettes.
     dots.forEach((d, k) => d.material.color.setHex(k < Math.min(L, 5) ? 0x5fe3ff : 0x24404c));
     const k2 = L + '' + FORGE(L).auto; if (k2 !== key) { key = k2; lv.userData.set(`NIV. ${L}`, FORGE(L).auto ? 'Vente automatique' : 'Vente manuelle'); }
+    const q = f.queue.length, i2 = (cur ? cur.o.n + Math.round(pr * 10) : '-') + '|' + f.stock.length + '|' + q;
+    if (i2 !== ik) { ik = i2; info.userData.set(cur ? `Fonte : ${cur.o.n} ${Math.round(pr * 100)} %` : q ? `${q} en file` : 'En attente', `${f.stock.length} lingot${f.stock.length > 1 ? 's' : ''}${f.stock.length ? ' · ' + fmt(stockValue()) : ''}`); }
   });
 }
 
@@ -417,7 +524,7 @@ function layout() {
 let HL = null, hint = null;
 const cons = [], tags = [];
 const _v = new T.Vector3();
-const NAMES = { worm: 'Ver', snail: 'Escargot', larve: 'Larve', fourmi: 'Fourmis', taupe: 'Taupe', serpent: 'Serpent' };
+const NAMES = { worm: 'Ver', snail: CARRIER.n, larve: 'Larve', fourmi: 'Fourmis', taupe: 'Taupe', serpent: 'Serpent' };
 function project(v) { _v.copy(v).project(cam); return [(_v.x + 1) / 2 * innerWidth, (1 - _v.y) / 2 * innerHeight, _v.z]; }
 const stAnchor = (i) => { const a = i * STEP; return new T.Vector3(Math.sin(a) * RS, ST[i].y, -Math.cos(a) * RS); };
 function buildHolo() {

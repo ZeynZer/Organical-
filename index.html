@@ -1,5 +1,9 @@
 <!DOCTYPE html>
 <html lang="fr"><head><meta charset="utf-8">
+<script>
+// Arrivée d'un voyage entre zones : le rideau couvre l'écran dès la première image.
+try { var zw = JSON.parse(sessionStorage.getItem('zl-warp') || 'null'); if (zw) { document.documentElement.classList.add('warp'); window.__warp = zw; } } catch (e) {}
+</script>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <meta name="theme-color" content="#050d16">
 <title>Zeynzer Labs</title>
@@ -437,6 +441,50 @@ button:focus-visible{outline:2px solid var(--cy);outline-offset:2px}
 .cta{width:100%;min-height:50px;border-radius:14px;border:1px solid rgba(200,245,255,.8);font-weight:700;font-size:16px;letter-spacing:.06em;text-transform:uppercase;color:#02202c;background:linear-gradient(180deg,#8eecff,#26b8e6);box-shadow:inset 0 1px 0 rgba(255,255,255,.6),0 6px 18px rgba(30,180,230,.35);cursor:pointer}
 #fps{position:fixed;z-index:11;left:8px;bottom:calc(var(--sab) + 100px);font:600 11px "Exo 2",sans-serif;padding:3px 7px;border-radius:7px;background:rgba(0,0,0,.6);color:var(--cy)}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+/* ---------- Zones ---------- */
+.zbt{position:relative}.zbt em{position:absolute;right:-3px;bottom:-3px;min-width:16px;height:16px;padding:0 4px;border-radius:8px;background:linear-gradient(#ffe39a,#f3b53c);color:#3a2400;font:800 10px/16px "Exo 2",sans-serif;font-style:normal;box-shadow:0 2px 6px rgba(0,0,0,.4)}
+.zn{position:fixed;inset:0;z-index:12;display:flex;align-items:flex-end;justify-content:center;padding:0 8px calc(var(--sab) + 8px);background:radial-gradient(120% 70% at 50% 100%,rgba(255,110,40,calc(var(--heat,0) * .45)),transparent 60%),rgba(2,8,14,.6);opacity:0;pointer-events:none;transition:opacity .3s;-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px)}
+.zn.open{opacity:1;pointer-events:auto}
+.znb{width:min(560px,100%);max-height:88dvh;overflow:auto;overscroll-behavior:contain;border-radius:26px;padding:14px 0 12px;transform:translateY(40px) scale(.98);transition:transform .5s var(--ease);scrollbar-width:none}
+.zn.open .znb{transform:none}.zn.heat .znb{animation:zshake .09s linear infinite;animation-play-state:running}
+@keyframes zshake{25%{translate:calc(var(--heat) * 1.6px) 0}75%{translate:calc(var(--heat) * -1.6px) 0}}
+.znh{display:flex;justify-content:space-between;align-items:center;padding:0 14px 10px}.znh h2{display:flex;align-items:center;gap:10px;margin:0;font:700 19px Orbitron,"Exo 2",sans-serif;letter-spacing:.08em}.znh h2 .i{color:var(--gold)}
+.zobj{margin:0 14px 14px;padding:14px;border-radius:20px;background:linear-gradient(160deg,rgba(60,20,8,.55),rgba(10,8,14,.6));border:1px solid rgba(255,150,80,.32);display:grid;gap:10px;box-shadow:inset 0 0 40px rgba(255,90,30,.08)}
+.zot .zb{display:inline-block;padding:3px 9px;border-radius:99px;background:rgba(255,150,80,.16);color:#ffc49a;font:700 10.5px "Exo 2",sans-serif;letter-spacing:.12em;text-transform:uppercase}
+.zot b{display:block;margin-top:6px;font-size:18px}.zot p{margin:4px 0 0;font-size:13px;color:var(--dim);line-height:1.4}
+.zr{display:grid;grid-template-columns:34px 1fr;gap:10px;align-items:center}.zri{width:34px;height:34px;border-radius:11px;display:grid;place-items:center;background:rgba(255,255,255,.06);color:#ffb27a}.zr.ok .zri{background:rgba(150,255,160,.16);color:#a6ffb0}
+.zr b{display:flex;justify-content:space-between;font-size:13.5px}.zr span{font-size:12px;color:var(--dim)}.zr i{display:block;height:5px;margin-top:5px;border-radius:3px;background:rgba(255,255,255,.08);overflow:hidden}.zr em{display:block;height:100%;transform-origin:left;background:linear-gradient(90deg,#ff8a3c,#ffd36a);transition:transform .6s var(--ease)}.zr.ok em{background:linear-gradient(90deg,#6ef0a0,#b8ffa0)}
+.zact{display:grid;grid-template-columns:auto 1fr;gap:8px}.zact .hold{min-height:50px;font-size:13px;border-color:rgba(255,180,110,.7);background:rgba(255,120,50,.1);color:#fff0e2}.zact .hold i{background:linear-gradient(90deg,rgba(255,120,40,.7),rgba(255,230,140,.9))}
+.zact .hold:not(:disabled){box-shadow:0 0 24px rgba(255,130,50,.35);animation:pulse 1.6s ease-in-out infinite}.zact .cta{min-height:50px;font-size:13.5px}
+.zsee{display:flex;align-items:center;gap:6px;min-height:50px;padding:0 14px;border-radius:14px;border:1px solid var(--line);background:rgba(10,30,46,.7);color:#d8f4ff;font:inherit;font-weight:700;font-size:13px;cursor:pointer}
+.zcar{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;padding:4px 7% 8px;scrollbar-width:none}.zcar::-webkit-scrollbar{display:none}
+.zc{flex:0 0 86%;scroll-snap-align:center;border-radius:22px;overflow:hidden;background:rgba(4,14,24,.8);border:1px solid color-mix(in srgb,var(--zc) 40%,transparent);box-shadow:0 14px 30px rgba(0,0,0,.35);transition:transform .35s var(--ease),box-shadow .35s}
+.zc.here{box-shadow:0 0 0 2px color-mix(in srgb,var(--zc) 70%,transparent),0 14px 30px rgba(0,0,0,.35)}
+.zc.new{animation:znew 1.8s var(--ease) 1}
+@keyframes znew{0%{transform:scale(.9);box-shadow:0 0 0 0 var(--zc)}40%{transform:scale(1.03);box-shadow:0 0 0 6px color-mix(in srgb,var(--zc) 50%,transparent),0 0 60px var(--zc)}100%{transform:none}}
+.zpv{position:relative;height:150px}.zpv canvas{width:100%;height:100%;display:block}
+.zst{position:absolute;left:10px;top:10px;display:flex;align-items:center;gap:5px;padding:4px 10px;border-radius:99px;background:rgba(4,12,20,.72);font:700 11px "Exo 2",sans-serif;letter-spacing:.06em;color:#eaf8ff}.zst .i{width:13px;height:13px}
+.zc.lk .zst{color:#ffd59a}.zc.lk .zpv::after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(135deg,transparent 0 14px,rgba(255,255,255,.03) 14px 28px)}
+.zi{padding:12px 14px 14px;display:grid;gap:6px}.zi small{font:700 10.5px "Exo 2",sans-serif;letter-spacing:.2em;color:var(--zc)}.zi h3{margin:0;font:700 22px Orbitron,"Exo 2",sans-serif;letter-spacing:.04em}.zi p{margin:0;font-size:13px;color:var(--dim);line-height:1.4}
+.zch{display:flex;flex-wrap:wrap;gap:6px}.zch span{display:flex;align-items:center;gap:5px;padding:4px 9px;border-radius:99px;background:rgba(255,255,255,.06);font-size:12px;font-weight:600}.zch .i{width:13px;height:13px;color:var(--zc)}
+.zgo{margin-top:4px;min-height:46px;border-radius:14px;border:1px solid var(--line);background:rgba(255,255,255,.05);color:var(--dim);font:inherit;font-weight:700;font-size:13px;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px}
+.zgo.cta{color:#2a1600;border:0;background:linear-gradient(180deg,color-mix(in srgb,var(--zc) 55%,#fff),var(--zc));box-shadow:0 8px 24px color-mix(in srgb,var(--zc) 40%,transparent)}
+.zdots{display:flex;justify-content:center;gap:6px;padding-top:4px}.zdots i{width:6px;height:6px;border-radius:3px;background:rgba(255,255,255,.2);transition:width .3s,background .3s}.zdots i.on{width:18px;background:var(--gold)}
+.sc[role=button]{cursor:pointer}
+/* Rideau de voyage entre zones */
+#warp{position:fixed;inset:0;z-index:40;display:none;place-items:center;pointer-events:none;background:radial-gradient(70% 55% at 50% 50%,color-mix(in srgb,var(--zc,#5fe3ff) 85%,#fff),color-mix(in srgb,var(--zc,#5fe3ff) 60%,#000) 60%,#04070c);clip-path:circle(0 at var(--wx,50%) var(--wy,50%))}
+#warp .wst{position:absolute;inset:-50%;background:repeating-conic-gradient(from 0deg,rgba(255,255,255,.18) 0 1.2deg,transparent 1.2deg 9deg);animation:wspin 6s linear infinite;mask:radial-gradient(circle,transparent 12%,#000 60%);-webkit-mask:radial-gradient(circle,transparent 12%,#000 60%)}
+#warp .wt{position:relative;text-align:center;color:#fff;text-shadow:0 4px 30px rgba(0,0,0,.35)}#warp small{display:block;font:700 13px "Exo 2",sans-serif;letter-spacing:.5em;opacity:.85}#warp b{display:block;font:800 clamp(40px,13vw,72px)/1 Orbitron,"Exo 2",sans-serif;letter-spacing:.08em;animation:wtitle 1s var(--ease) both}
+#warp.out{display:grid;animation:wout .8s cubic-bezier(.7,0,.3,1) forwards}
+.warp #warp{display:grid;clip-path:circle(150% at 50% 50%)}.warp #boot{display:none}
+#warp.in{display:grid;animation:win .95s cubic-bezier(.7,0,.3,1) forwards}#warp.in .wt{animation:wtout .6s ease forwards}
+@keyframes wout{from{clip-path:circle(0 at var(--wx) var(--wy))}to{clip-path:circle(150% at var(--wx) var(--wy))}}
+@keyframes win{from{clip-path:circle(150% at 50% 50%)}to{clip-path:circle(0 at 50% 50%)}}
+@keyframes wspin{to{transform:rotate(360deg)}}
+@keyframes wtitle{from{letter-spacing:.6em;opacity:0;filter:blur(10px)}to{letter-spacing:.08em;opacity:1;filter:none}}
+@keyframes wtout{to{transform:scale(1.25);opacity:0;filter:blur(6px)}}
+@media (prefers-reduced-motion:reduce){#warp .wst{animation:none}.zn.heat .znb{animation:none}}
 </style></head><body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <symbol id="i-dna" viewBox="0 0 24 24"><path d="M7 2c0 5 10 5 10 10S7 17 7 22M17 2c0 5-10 5-10 10s10 5 10 10M8.5 5h7M10 8.5h4M10 15.5h4M8.5 19h7"/></symbol>
@@ -445,6 +493,7 @@ button:focus-visible{outline:2px solid var(--cy);outline-offset:2px}
   <symbol id="i-gear" viewBox="0 0 24 24"><path d="M19.1 10.6 L21.9 10.8 L21.9 13.2 L19.1 13.4 L18 16 L19.9 18.2 L18.2 19.9 L16 18 L13.4 19.1 L13.2 21.9 L10.8 21.9 L10.6 19.1 L8 18 L5.8 19.9 L4.1 18.2 L6 16 L4.9 13.4 L2.1 13.2 L2.1 10.8 L4.9 10.6 L6 8 L4.1 5.8 L5.8 4.1 L8 6 L10.6 4.9 L10.8 2.1 L13.2 2.1 L13.4 4.9 L16 6 L18.2 4.1 L19.9 5.8 L18 8Z"/><circle cx="12" cy="12" r="3"/></symbol>
   <symbol id="i-coin" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M15.5 8.6a4.6 4.6 0 1 0 0 6.8M7.5 11h6M7.5 13.4h6"/></symbol>
   <symbol id="i-gem" viewBox="0 0 24 24"><path d="M7 4h10l4 5-9 11L3 9zM3 9h18M9.5 4 8 9l4 11 4-11-1.5-5"/></symbol>
+  <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.6 2.6 3.8 5.6 3.8 9s-1.2 6.4-3.8 9c-2.6-2.6-3.8-5.6-3.8-9s1.2-6.4 3.8-9z"/></symbol>
   <symbol id="i-depth" viewBox="0 0 24 24"><path d="M3 6h18M6 10h12M9 14h6M12 6v14M9 17l3 3 3-3"/></symbol>
   <symbol id="i-star" viewBox="0 0 24 24"><path d="M12 3l2.7 5.6 6.1.8-4.5 4.3 1.1 6.1L12 16.9l-5.4 2.9 1.1-6.1-4.5-4.3 6.1-.8z"/></symbol>
   <symbol id="i-hex" viewBox="0 0 46 46"><path d="M23 2.5 40.8 12.8v20.4L23 43.5 5.2 33.2V12.8z"/></symbol>
@@ -465,6 +514,10 @@ button:focus-visible{outline:2px solid var(--cy);outline-offset:2px}
   <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13 3 5 13.5h6L10 21l8-10.5h-6z"/></symbol><symbol id="i-flow" viewBox="0 0 24 24"><circle cx="5" cy="6" r="2.2"/><circle cx="19" cy="6" r="2.2"/><circle cx="5" cy="18" r="2.2"/><circle cx="19" cy="18" r="2.2"/><path d="M7.2 6h9.6M19 8.2v7.6M16.8 18H7.2"/><path d="M14.5 3.8 16.8 6l-2.3 2.2M9.5 15.8 7.2 18l2.3 2.2"/></symbol>
 </svg>
 
+<div id="warp" aria-hidden="true"><div class="wst"></div><div class="wt"><small></small><b></b></div></div>
+<script>
+if (window.__warp) { var w = document.getElementById('warp'), z = window.__warp; w.style.setProperty('--zc', 'rgb(' + z.c.join(',') + ')'); w.querySelector('small').textContent = 'ZONE ' + z.l; w.querySelector('b').textContent = z.n; }
+</script>
 <div id="boot" aria-hidden="true"><svg class="i"><use href="#i-dna"/></svg><b>ZEYNZER LABS</b><i></i></div>
 <canvas id="sky" aria-hidden="true"></canvas>
 <canvas id="cv" aria-label="Terrain de jeu. Glissez verticalement pour descendre sous terre."></canvas>
@@ -476,6 +529,7 @@ button:focus-visible{outline:2px solid var(--cy);outline-offset:2px}
   <div class="bar">
     <div class="brand"><svg class="i"><use href="#i-dna"/></svg><div><b>ZEYNZER</b><span>LABS<em class="adm">ADMIN</em></span></div></div>
     <div class="tools">
+      <button class="tb gl zbt" id="bZone" type="button" aria-label="Zones"><svg class="i"><use href="#i-globe"/></svg><em></em></button>
       <button class="tb gl" id="bAdm" type="button" aria-label="Mode admin"><svg class="i"><use href="#i-key"/></svg></button>
       <button class="tb gl" id="bStats" type="button" aria-label="Statistiques"><svg class="i"><use href="#i-stats"/></svg></button>
       <button class="tb gl" id="bGoals" type="button" aria-label="Missions"><svg class="i"><use href="#i-trophy"/></svg></button>
@@ -547,7 +601,7 @@ button:focus-visible{outline:2px solid var(--cy);outline-offset:2px}
 })();
 </script>
 <!-- modules:start -->
-<script type="importmap">{"imports":{"./src/audio.js":"./src/audio.js?v=6c74a953","./src/buildings.js":"./src/buildings.js?v=040f07a6","./src/config.js":"./src/config.js?v=900f5749","./src/fauna.js":"./src/fauna.js?v=3f7dc4c5","./src/game.js":"./src/game.js?v=4748ebe6","./src/goals.js":"./src/goals.js?v=d444a192","./src/hud.js":"./src/hud.js?v=943b1ade","./src/lab.js":"./src/lab.js?v=f755caed","./src/lab3d.js":"./src/lab3d.js?v=c1d0c4bf","./src/main.js":"./src/main.js?v=49126b26","./src/render.js":"./src/render.js?v=bbadb7e2","./src/sky.js":"./src/sky.js?v=74816dc9","./src/snail.js":"./src/snail.js?v=6929a0b9","./src/sprites.js":"./src/sprites.js?v=68f08924","./src/tuto.js":"./src/tuto.js?v=becd797e","./src/util.js":"./src/util.js?v=9167cfc7","./src/world.js":"./src/world.js?v=9c6edbe6","./src/worm.js":"./src/worm.js?v=70489163","./vendor/three.lab.js":"./vendor/three.lab.js?v=5710a8b8"}}</script>
-<script type="module" src="./src/main.js?v=49126b26"></script>
+<script type="importmap">{"imports":{"./src/audio.js":"./src/audio.js?v=6c74a953","./src/buildings.js":"./src/buildings.js?v=040f07a6","./src/config.js":"./src/config.js?v=3046eeaf","./src/core.js":"./src/core.js?v=e6dc81a3","./src/fauna.js":"./src/fauna.js?v=3f7dc4c5","./src/game.js":"./src/game.js?v=c3262f46","./src/goals.js":"./src/goals.js?v=e9669315","./src/hud.js":"./src/hud.js?v=35f6a6ad","./src/lab.js":"./src/lab.js?v=73cffdc4","./src/lab3d.js":"./src/lab3d.js?v=1577f42a","./src/main.js":"./src/main.js?v=788b153c","./src/render.js":"./src/render.js?v=0d933643","./src/sky.js":"./src/sky.js?v=74816dc9","./src/snail.js":"./src/snail.js?v=2f2adff7","./src/sprites.js":"./src/sprites.js?v=68f08924","./src/tuto.js":"./src/tuto.js?v=202e8e41","./src/util.js":"./src/util.js?v=9167cfc7","./src/world.js":"./src/world.js?v=36a9d370","./src/worm.js":"./src/worm.js?v=70489163","./src/zones.js":"./src/zones.js?v=940c58b3","./vendor/three.lab.js":"./vendor/three.lab.js?v=5710a8b8"}}</script>
+<script type="module" src="./src/main.js?v=788b153c"></script>
 <!-- modules:end -->
 </body></html>

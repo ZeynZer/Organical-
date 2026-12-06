@@ -1,5 +1,5 @@
 // État et logique : vers, tas de brut, escargots, raffinerie, vente, boosts, découvertes, objectifs, sauvegarde.
-import { W, SURF, HOLES, HOPPER_X, FX, ORES, WORM, SNAIL, LARVA, TAUPE, SERPENT, ANT, ANT_X, FORGE, COST, PILE_MAX, BOOST, LAB_UG, LAB_X, TRAITS, FUSIONS, HUMUS, MAX_SNAILS, MAX_LARVAE, MAX_MOLES, MAX_SNAKES, SKINS, PATTERNS, AUTO_LVL, BIOMES, biomeAt, tierOf, DEPTH, RARITY, MUTS, RESEQ, PRESTIGE, GENOME, geneCost, EVENTS, FOSSILS } from './config.js';
+import { W, SURF, HOLES, HOPPER_X, FX, ORES, WORM, SNAIL, LARVA, TAUPE, SERPENT, ANT, ANT_X, FORGE, COST, PILE_MAX, BOOST, LAB_UG, LAB_X, TRAITS, FUSIONS, HUMUS, MAX_SNAILS, MAX_LARVAE, MAX_MOLES, MAX_SNAKES, SKINS, PATTERNS, AUTO_LVL, BIOMES, biomeAt, tierOf, DEPTH, RARITY, MUTS, RESEQ, PRESTIGE, GENOME, geneCost, EVENTS, FOSSILS, ZONE, NEXT_ZONE, CORE, CARRIER, zoneMeta, saveMeta } from './config.js';
 import { surfAt, world, carve, nearOres, layerCol, inLab, addOre, pickOre } from './world.js';
 import { TAU, clamp, rnd, angD, lite, rgba, fmt } from './util.js';
 import { N, SP } from './worm.js';
@@ -418,7 +418,7 @@ export function traitVals(sp, k, n = 1) {
 
 /* ---------- Fusion génétique ---------- */
 export const owned = (sp) => (sp === 'worm' ? G.worms.length : sp === 'snail' ? G.snails.length : sp === 'larve' ? G.larvae.length : sp === 'taupe' ? G.moles.length : sp === 'serpent' ? G.snakes.length : sp === 'fourmi' ? G.hill : 0);
-const PNAME = { worm: 'vers', snail: 'escargots', larve: 'larves', taupe: 'taupes' }, P1 = { worm: 'ver', snail: 'escargot', larve: 'larve', taupe: 'taupe' };
+const PNAME = { worm: 'vers', snail: CARRIER.pl, larve: 'larves', taupe: 'taupes' }, P1 = { worm: 'ver', snail: CARRIER.n.toLowerCase(), larve: 'larve', taupe: 'taupe' };
 export function fusionState(id) {
   const f = FUSIONS.find((x) => x.id === id); if (!f) return null;
   if (f.soon) return { f, ok: false, why: 'Séquençage en cours' };
@@ -586,7 +586,8 @@ export function update(dt) {
 /* ---------- Sauvegarde ---------- */
 // Le mode admin joue sur une sauvegarde à part : la vraie progression n'est jamais touchée.
 export const ADMIN = typeof location !== 'undefined' && /[?&]admin\b/.test(location.search);
-export const KEY = ADMIN ? 'organical-admin' : 'organical-v2';
+// Une sauvegarde par zone ; la Prairie garde la clé historique.
+export const KEY = (ADMIN ? 'organical-admin' : 'organical-v2') + (ZONE.k === 'prairie' ? '' : '-' + ZONE.k);
 const oi = (it) => [ORES.indexOf(it.o), it.v];
 const io = (a) => ({ o: a[0] === -1 ? HUMUS : ORES[a[0]] || ORES[0], v: a[1] | 0 });
 const tunOut = (w) => ({ ...(w.mu ? { u: [w.mu.k, w.mu.r] } : {}), ...(w.rb ? { c: w.rb } : {}), n: w.trips, t: w.tun.map((p) => { const a = []; for (let k = 0; k < p.x.length; k++) a.push(Math.round(p.x[k] * 10) / 10, Math.round(p.y[k] * 10) / 10); return a; }) });
@@ -619,7 +620,8 @@ export function save() {
 export function load() {
   let d = null;
   try { if (location.hash === '#reset') { localStorage.removeItem(KEY); history.replaceState(null, '', location.pathname + location.search); } d = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { d = null; }
-  if (!d) { addWorm(); addSnail(); return 0; }
+  // Nouvelle partie. Dans une zone débloquée, le tutoriel est déjà connu : on démarre avec un petit capital.
+  if (!d) { addWorm(); addSnail(); if (ZONE.lvl > 1) { G.tut = -1; G.money = 250 * ZONE.lvl; } return 0; }
   G.money = d.m || 0; G.forgeLvl = d.fl || 1;
   if (d.pr) { G.pr.a = d.pr.a | 0; G.pr.t = d.pr.t | 0; G.pr.n = d.pr.n | 0; Object.assign(G.pr.u, d.pr.u || {}); }
   if (d.tr) for (const sp in G.tr) Object.assign(G.tr[sp], d.tr[sp] || {});
@@ -647,6 +649,22 @@ export function load() {
   if (away > 90 && G.wormLvl >= AUTO_LVL && FORGE(G.forgeLvl).auto && d.r > 0) return Math.round((d.r / 60) * Math.min(away, 7200) * 0.4);
   return 0;
 }
+/* ---------- Noyau terrestre et zones ---------- */
+// Percer le noyau : un creuseur doit être descendu assez bas, puis la sonde thermique se paie en crédits.
+let META = null;
+export const meta = () => META || (META = zoneMeta());
+export function coreState() {
+  const m = meta(), done = m.done.includes(ZONE.k), depOk = G.st.maxDepth >= CORE.dep;
+  return { done, depOk, dep: Math.min(G.st.maxDepth, CORE.dep), need: CORE.dep, cost: CORE.cost, ok: !done && depOk && G.money >= CORE.cost, next: NEXT_ZONE };
+}
+export function pierceCore() {
+  const s = coreState(); if (!s.ok) return false;
+  G.money -= s.cost; const m = zoneMeta(); META = m; m.done.push(ZONE.k); if (NEXT_ZONE && !m.u.includes(NEXT_ZONE.k)) m.u.push(NEXT_ZONE.k); saveMeta(m);
+  G.coreFx = G.T; G.emit('core', NEXT_ZONE); save(); return true;
+}
+// Change de zone : la partie en cours est sauvegardée, la page se recharge sur l'autre zone.
+export function travel(k) { const m = zoneMeta(); META = m; if (!m.u.includes(k) || k === ZONE.k) return false; save(); m.cur = k; saveMeta(m); frozen = true; return true; }
+
 /* ---------- Mode admin ---------- */
 export function adminGive(v) { G.money += v; save(); }
 export function adminAll() {
@@ -661,6 +679,7 @@ export function adminAll() {
   for (const o of ORES) G.disc.add(o.k);
   G.money = Math.max(G.money, 1e6); G.labSeen = true; G.emit('evolve', 'all'); save();
 }
+export function adminCore() { G.st.maxDepth = Math.max(G.st.maxDepth, CORE.dep); G.money = Math.max(G.money, CORE.cost); save(); }
 export function adminAdn(n) { G.pr.a += n; G.pr.t += n; save(); }
 export function adminEvent(k) { G.ev.length = 0; return spawnEvent(k); }
 export function adminSkipGoal() { if (G.goal < GOALS.length) { G.goal++; save(); } }

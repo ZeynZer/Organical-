@@ -2,7 +2,7 @@
 // Il s'ouvre entre les compteurs du haut et la navigation ; chaque onglet de la navigation y mène.
 import { G, price, buy, SHOP, shopPrice, buyShop, traitPrice, buyTrait, traitBulk, traitVals, fusionState, doFusion, wormSt, snailSt, larvaSt, taupeSt, serpentSt, setSkin, antSt, owned, mutables, mutTxt, reseq, adnGain, genePrice, geneLvl, buyGene, rebirth, valMult } from './game.js';
 import { sfx } from './audio.js';
-import { FORGE, AUTO_LVL, HOLES, ORES, TRAITS, FUSIONS, MAX_SNAILS, MAX_LARVAE, MAX_MOLES, MAX_SNAKES, SKINS, PATTERNS, RARITY, MUTS, RESEQ, PRESTIGE, GENOME } from './config.js';
+import { FORGE, AUTO_LVL, HOLES, ORES, TRAITS, FUSIONS, MAX_SNAILS, MAX_LARVAE, MAX_MOLES, MAX_SNAKES, SKINS, PATTERNS, RARITY, MUTS, RESEQ, PRESTIGE, GENOME, CARRIER } from './config.js';
 import { drawMole, drawSnake, drawAnt, drawHill } from './fauna.js';
 import { fmt, fm, TAU, lin, rrect, rgba, hash, clamp, ease, easeBack } from './util.js';
 import { drawWorm, drawLarva, N } from './worm.js';
@@ -14,7 +14,7 @@ const $ = (s, r = document) => r.querySelector(s);
 const vib = (p) => { try { if (localStorage.getItem('zl-vib') !== '0' && navigator.vibrate) navigator.vibrate(p); } catch (e) { /* non pris en charge */ } };
 const ORG = [
   { id: 'worm', tab: 'org', name: 'Ver de terre', lat: 'Lumbricus terrestris', col: [110, 230, 255], role: 'Creuse et remonte le brut' },
-  { id: 'snail', tab: 'org', name: 'Escargot', lat: 'Cornu aspersum', col: [130, 200, 255], role: 'Transporte le brut jusqu\'à la raffinerie' },
+  { id: 'snail', tab: 'org', name: CARRIER.n, lat: CARRIER.lat, col: [130, 200, 255], role: 'Transporte le brut jusqu\'à la raffinerie' },
   { id: 'larve', tab: 'org', name: 'Larve de hanneton', lat: 'Melolontha melolontha', col: [190, 240, 150], role: 'Creuse profond et ramène plusieurs minerais', fusion: 'larve' },
   { id: 'fourmi', tab: 'org', name: 'Fourmis', lat: 'Lasius niger', col: [230, 170, 120], role: 'Une file d\'ouvrières porte le brut à la raffinerie', fusion: 'fourmi' },
   { id: 'taupe', tab: 'org', name: 'Taupe', lat: 'Talpa europaea', col: [255, 180, 190], role: 'Creuse très profond et récolte des filons entiers', fusion: 'taupe' },
@@ -42,7 +42,7 @@ const SPECIES = ['worm', 'snail', 'larve', 'taupe', 'serpent', 'fourmi'];
 const owns = (id) => id === 'worm' || id === 'snail' || owned(id) > 0;
 const lvlOf = (sp) => ({ worm: G.wormLvl, snail: G.snailLvl, larve: G.larveLvl, taupe: G.taupeLvl, serpent: G.serpentLvl, fourmi: G.fourmiLvl }[sp]);
 const FUS = (id) => FUSIONS.find((f) => f.id === id);
-const PN = { worm: 'Ver', snail: 'Escargot', larve: 'Larve', taupe: 'Taupe', fourmi: 'Fourmis', serpent: 'Serpent' };
+const PN = { worm: 'Ver', snail: CARRIER.n, larve: 'Larve', taupe: 'Taupe', fourmi: 'Fourmis', serpent: 'Serpent' };
 // Bouton d'achat : grisé si on ne peut pas payer, avec une jauge de ce qu'on a déjà (cost null : maximum atteint).
 function aff(b, cost, have) {
   const mx = cost == null, ok = !mx && have >= cost; b.disabled = !ok; b.classList.toggle('mx', mx);
@@ -409,7 +409,7 @@ function drawFusion(dt, T) {
     rrect(g, x, y, cw, chh, 14); g.strokeStyle = `rgba(160,240,255,${0.35 + c * 0.5})`; g.lineWidth = 1.2; g.stroke();
     const met = (yy) => { rrect(g, x - 3, yy, cw + 6, 8, 3); g.fillStyle = lin(g, 0, yy, 0, yy + 8, [[0, '#e6eef0'], [1, '#56656a']]); g.fill(); };
     met(y - 5); met(y + chh - 3);
-    g.fillStyle = 'rgba(190,236,255,.8)'; g.font = '600 10px "Exo 2",sans-serif'; g.textAlign = 'center'; g.fillText(sp === 'worm' ? 'VER' : sp === 'snail' ? 'ESCARGOT' : 'LARVE', px, y + chh + 18);
+    g.fillStyle = 'rgba(190,236,255,.8)'; g.font = '600 10px "Exo 2",sans-serif'; g.textAlign = 'center'; g.fillText(sp === 'worm' ? 'VER' : sp === 'snail' ? CARRIER.n.toUpperCase() : 'LARVE', px, y + chh + 18);
   }
   // Résultat : l'espèce créée apparaît dans la chambre.
   if (done || f.soon) {
@@ -537,7 +537,7 @@ function refresh() {
     const id = c.o.id, has = owns(id), fb = n.querySelector('.fiche');
     n.classList.toggle('egg', !has);
     if (id === 'worm') { const s = wormSt(); n.querySelector('.lvl').textContent = 'NIV. ' + G.wormLvl; chips(n, [['Creusage', `${Math.round(s.dig)} cm/s`], ['Profondeur', fm(s.dep)]]); n.querySelector('.pn').textContent = `${G.worms.length} / ${HOLES.length} vers${G.wormLvl >= AUTO_LVL ? ' · autonomes' : ''}`; }
-    else if (id === 'snail') { const s = snailSt(); n.querySelector('.lvl').textContent = 'NIV. ' + G.snailLvl; chips(n, [['Vitesse', `${n1(s.spd)} cm/s`], ['Charge', `${s.cap} brut`]]); n.querySelector('.pn').textContent = `${G.snails.length} / ${MAX_SNAILS} escargots`; }
+    else if (id === 'snail') { const s = snailSt(); n.querySelector('.lvl').textContent = 'NIV. ' + G.snailLvl; chips(n, [['Vitesse', `${n1(s.spd)} cm/s`], ['Charge', `${s.cap} brut`]]); n.querySelector('.pn').textContent = `${G.snails.length} / ${MAX_SNAILS} ${CARRIER.pl}`; }
     else if (has) {
       n.querySelector('.lvl').textContent = 'NIV. ' + lvlOf(id);
       if (id === 'larve') { const s = larvaSt(); chips(n, [['Profondeur', fm(s.dep)], ['Charge', `${s.cap} minerais`]]); n.querySelector('.pn').textContent = `${G.larvae.length} / ${MAX_LARVAE} larves`; }

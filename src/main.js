@@ -1,10 +1,11 @@
 // Démarrage, caméra verticale, zoom d'entrée dans le labo, ciel, sons, boucle à 60 images par seconde.
-import { W, SURF, H, LAB_X, FX, LAB_UG, ORES, ANT_X, BIOMES, tierOf, EVENTS, RARITY } from './config.js';
+import { W, SURF, H, LAB_X, FX, LAB_UG, ORES, ANT_X, BIOMES, tierOf, EVENTS, RARITY, CORE_VIS, ZONE } from './config.js';
+import { initZones, openZones, tickZones, warpIn, zonesOpen } from './zones.js';
 import { clamp, fmt, fm } from './util.js';
 import { surfAt, genWorld } from './world.js';
 import { setK } from './sprites.js';
 import { bakeBuildings } from './buildings.js';
-import { G, update, load, save, sendWorm, boostWorm, boostSnail, boostAnts, sell, pat, wormPts, setFmt, grantOffline, SHOP, diggers, KEY, ADMIN, adminGive, adminAll, adminSkipGoal, tapEvent, adminAdn, adminEvent, mutTxt } from './game.js';
+import { G, update, load, save, sendWorm, boostWorm, boostSnail, boostAnts, sell, pat, wormPts, setFmt, grantOffline, SHOP, diggers, KEY, ADMIN, adminGive, adminAll, adminSkipGoal, tapEvent, adminAdn, adminEvent, mutTxt, adminCore } from './game.js';
 import { V, render } from './render.js';
 import { createSky, sunState } from './sky.js';
 import { initAudio, sfx, ambient } from './audio.js';
@@ -26,7 +27,8 @@ const zoomed = () => HZ.k > 0 || HZ.dir !== 0;
 let hudY = 0; // décalage du HUD du haut : il reste au-dessus de la surface et défile avec le terrain
 
 // Le haut de l'écran est occupé par le HUD, le bas par la navigation : la caméra en tient compte.
-const clampCam = (v) => clamp(v, SURF - V.viewH * 0.62, H - V.viewH + 10 + (V.insB || 0) / V.sc);
+// En bas, on voit le noyau terrestre sous la dernière couche.
+const clampCam = (v) => clamp(v, SURF - V.viewH * 0.62, H + CORE_VIS - V.viewH + (V.insB || 0) / V.sc);
 function layout() {
   const g = $('#goal'), gb = g.hidden ? stats.getBoundingClientRect() : g.getBoundingClientRect(), nb = nav.getBoundingClientRect();
   V.hudH = top.offsetHeight; V.insT0 = gb.bottom + hudY; V.insT = Math.max(0, V.insT0 - hudY); V.insB = V.cssH - nb.top;
@@ -93,6 +95,8 @@ function tap(px, py) {
   const wx = (px - V.offX) / V.sc, wy = py / V.sc + V.camY, tol = 14 / Math.min(1.4, V.sc);
   G.taps.push({ x: px, y: py, t0: G.T });
   if (tapEvent(wx, wy)) { buzz(8); return; }
+  // Noyau terrestre : ouvre l'objectif de zone (percée, voyage).
+  if (wy > H - 4) { buzz(10); openZones(); return; }
   // Ver au repos : l'envoyer. Ver en route : le stimuler.
   for (const w of G.worms) { const b = surfAt(w.hx); if (w.st === 'rest' && Math.abs(wx - w.hx) < 10 && wy > b - 18 && wy < b + 14) { if (sendWorm(w)) buzz(8); return; } }
   let best = null, bd = tol;
@@ -109,7 +113,7 @@ function tap(px, py) {
   }
 }
 let pid = null, src = null, lx = 0, sx0 = 0, sy0 = 0, ly = 0, lt = 0, moved = false;
-const busy = () => Z.dir || isOpen();
+const busy = () => Z.dir || isOpen() || zonesOpen();
 const goalEl = $('#goal');
 const down = (e) => {
   initAudio(); if (busy() || pid !== null) return;
@@ -202,7 +206,7 @@ let bootEl = document.getElementById('boot'), last = performance.now(), fpsN = 0
 let frameErr = 0;
 // Une erreur ponctuelle ne fige jamais le jeu : elle est signalée une fois, la boucle continue.
 function frame(now) {
-  if (bootEl) { bootEl.classList.add('gone'); const b = bootEl; bootEl = null; setTimeout(() => b.remove(), 600); window.__booted && window.__booted(); }
+  if (bootEl) { bootEl.classList.add('gone'); const b = bootEl; bootEl = null; setTimeout(() => b.remove(), 600); window.__booted && window.__booted(); warpIn(); }
   try { step(now); } catch (e) { if (frameErr++ < 3) console.error(e); }
   requestAnimationFrame(frame);
 }
@@ -245,7 +249,7 @@ function step(now) {
     const t = hudY ? `translateY(${(-hudY).toFixed(1)}px)` : ''; if (top.style.transform !== t) top.style.transform = t;
     V.insT = Math.max(0, (V.insT0 || 0) - hudY); toastsEl.style.top = Math.round(Math.max(V.insT, 0) + 8) + 'px';
   }
-  camButtons(dt);
+  camButtons(dt); tickZones(dt, G.T);
   t0 = performance.now(); hudFrame(dt); PROF.h += performance.now() - t0; PROF.n++;
   if ((layT -= dt) <= 0) { layT = 0.5; layout(); }
   if (fpsEl && !fpsEl.hidden) { fpsN++; fpsT += dt; if (fpsT >= 0.5) { fpsEl.textContent = Math.round(fpsN / fpsT) + ' fps'; fpsN = 0; fpsT = 0; } }
@@ -281,8 +285,12 @@ initHud({
   admin: ADMIN ? {
     give: adminGive, all: adminAll, skip: adminSkipGoal, adn: adminAdn, event: (k) => { const e = adminEvent(k); if (e) { if (isOpen()) closeLab(); camT = clampCam(e.y - (V.insT + band() * 0.5) / V.sc); camV = 0; } return e; }, tuto: () => { restartTuto(); if (isOpen()) closeLab(); camT = clampCam(restCam()); },
     speed: (v) => { if (v != null) speed = v; return speed; },
+    core: () => { adminCore(); goCore(); }, zones: () => openZones(),
   } : null,
 });
+// Descend jusqu'au noyau (après la percée, la caméra reste dessus pour l'onde de choc).
+function goCore() { if (isOpen()) closeLab(); camT = clampCam(H + CORE_VIS); camV = 0; sfx.whoosh(true); }
+initZones({ goCore });
 initTuto({
   camTo: (wy) => { camT = clampCam(wy - (V.insT + band() * 0.5) / V.sc); camV = 0; },
   follow: (wy) => { const y = (wy - V.camY) * V.sc, t = V.insT + band() * 0.3, b = V.insT + band() * 0.7; if (y < t || y > b) { camT = clampCam(wy - (V.insT + band() * 0.5) / V.sc); camV = 0; } },

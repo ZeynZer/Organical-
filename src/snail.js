@@ -1,6 +1,7 @@
 // Rendu de l'escargot : pied qui ondule, coquille spiralée mise en cache, tentacules oculaires.
 import { TAU, grad, lin, hash, makeCanvas } from './util.js';
 import { blitOre } from './sprites.js';
+import { CARRIER } from './config.js';
 
 const SR = 10; // rayon de la coquille
 const SHELLS = new Map(); let shell = null;
@@ -35,8 +36,11 @@ function stalk(c, o, a, T, ph) {
   c.fillStyle = `rgba(255,255,255,${0.85 * a})`; c.beginPath(); c.arc(tx - 0.4, ty - 0.45, 0.4, 0, TAU); c.fill();
 }
 
-// x, y : point au sol ; dir : 1 vers la droite, -1 vers la gauche.
+// x, y : point au sol ; dir : 1 vers la droite, -1 vers la gauche. Sur la plage, le transporteur est un crabe.
 export function drawSnail(c, x, y, dir, ph, T, load, K, scale = 1) {
+  if (CARRIER.k === 'crabe') drawCrab(c, x, y, dir, ph, T, load, scale); else drawSnailRaw(c, x, y, dir, ph, T, load, K, scale);
+}
+export function drawSnailRaw(c, x, y, dir, ph, T, load, K, scale = 1) {
   K = Math.round(K * 4) / 4; if (!shell || shell.K !== K) { shell = SHELLS.get(K); if (!shell) bakeShell(K); }
   c.save(); c.translate(x, y); c.scale(dir * scale, scale);
   const sx = 1 + Math.sin(ph) * 0.05;
@@ -69,4 +73,62 @@ export function drawSnail(c, x, y, dir, ph, T, load, K, scale = 1) {
   if (load && load.length) for (let i = 0; i < load.length; i++) { const it = load[i]; blitOre(c, 'raw', it.o, (i - (load.length - 1) / 2) * 5.2, -SR - 2.2 - (i % 2) * 1.2, 3.1, it.v); }
   c.restore();
   c.restore();
+}
+
+// Crabe vu de face, qui marche en crabe : carapace vernie, huit pattes articulées qui se lèvent en alternance,
+// pinces levées qui portent le minerai au-dessus de la tête (ou qui pincent dans le vide), yeux pédonculés.
+function leg(c, bx, by, sd, k, ph, col) {
+  const lift = Math.max(0, Math.sin(ph + k * 1.6 + (sd > 0 ? Math.PI : 0))) * 2.4, reach = 6.4 + k * 1.1;
+  const kx = bx + sd * (reach * 0.62), ky = by - 4.6 - lift * 0.6 + k * 0.3, fx = bx + sd * (reach + 1.4 + Math.cos(ph + k) * 0.8), fy = -lift;
+  c.strokeStyle = col; c.lineWidth = 1.5 - k * 0.12; c.beginPath(); c.moveTo(bx, by); c.lineTo(kx, ky); c.lineTo(fx, fy); c.stroke();
+  c.strokeStyle = 'rgba(255,220,190,.35)'; c.lineWidth = 0.4; c.beginPath(); c.moveTo(bx, by - 0.4); c.lineTo(kx, ky - 0.5); c.stroke();
+}
+function claw(c, sd, up, T, ph) {
+  const snap = up ? 0.12 : 0.25 + 0.25 * Math.max(0, Math.sin(T * 3.1 + sd * 1.3)), sx = sd * 9.5, sy = -10.5;
+  const ex = up ? sd * 7.5 : sd * 15.5, ey = up ? -22 : -15 + Math.sin(ph * 0.5 + sd) * 0.8, hx = up ? sd * 4.2 : sd * 17.2, hy = up ? -27.5 : -21;
+  c.strokeStyle = '#b43c24'; c.lineWidth = 2.6; c.lineCap = 'round'; c.beginPath(); c.moveTo(sx, sy); c.quadraticCurveTo(sd * (up ? 13 : 14), up ? -15 : -11, ex, ey); c.stroke();
+  const a = Math.atan2(hy - ey, hx - ex);
+  c.save(); c.translate(ex, ey); c.rotate(a);
+  c.fillStyle = lin(c, 0, -3, 0, 3, [[0, '#ff8a5c'], [0.55, '#d24a2c'], [1, '#8e2a18']]);
+  c.beginPath(); c.ellipse(3.2, 0, 4.4, 3.1, 0, 0, TAU); c.fill();
+  // Doigt fixe et doigt mobile (qui pince).
+  c.beginPath(); c.moveTo(6.4, -1.6); c.quadraticCurveTo(10.2, -2.6, 11, -0.6); c.quadraticCurveTo(9, -0.4, 6.6, 0.2); c.fill();
+  c.save(); c.translate(6.4, 0.8); c.rotate(snap); c.beginPath(); c.moveTo(0, -0.4); c.quadraticCurveTo(3.4, 0.4, 4.2, 2.2); c.quadraticCurveTo(2.2, 1.8, 0, 1.4); c.fill(); c.restore();
+  c.fillStyle = '#2a120c'; c.beginPath(); c.arc(10.8, -0.7, 0.45, 0, TAU); c.fill();
+  c.fillStyle = 'rgba(255,240,220,.55)'; c.beginPath(); c.ellipse(2.4, -1.5, 2, 0.7, -0.1, 0, TAU); c.fill();
+  c.restore();
+}
+export function drawCrab(c, x, y, dir, ph, T, load, scale = 1) {
+  const up = !!(load && load.length), bob = Math.abs(Math.sin(ph * 1.1)) * 0.7, tilt = dir * 0.04 * Math.sin(ph * 1.1);
+  c.save(); c.translate(x, y); c.scale(scale * 0.92, scale * 0.92);
+  c.fillStyle = 'rgba(0,0,0,.24)'; c.beginPath(); c.ellipse(0, 0.8, 17, 2, 0, 0, TAU); c.fill();
+  c.lineCap = 'round'; c.lineJoin = 'round';
+  for (let k = 3; k >= 0; k--) for (const sd of [-1, 1]) leg(c, sd * (6 - k * 0.8), -6.5 - bob + k * 0.6, sd, k, ph * 1.1, k % 2 ? '#a8361f' : '#c4462a');
+  c.save(); c.translate(0, -bob); c.rotate(tilt);
+  // Pinces derrière la carapace quand elles portent, devant sinon.
+  if (up) { claw(c, -1, true, T, ph); claw(c, 1, true, T, ph); }
+  // Yeux pédonculés.
+  for (const sd of [-1, 1]) {
+    const ex = sd * 3.4 + Math.sin(T * 1.9 + sd) * 0.3, ey = -17.4 + Math.sin(T * 2.6 + sd * 2) * 0.3;
+    c.strokeStyle = '#b8442a'; c.lineWidth = 1.1; c.beginPath(); c.moveTo(sd * 2.6, -12.5); c.lineTo(ex, ey); c.stroke();
+    c.fillStyle = '#16100e'; c.beginPath(); c.arc(ex, ey, 1.2, 0, TAU); c.fill();
+    c.fillStyle = 'rgba(255,255,255,.9)'; c.beginPath(); c.arc(ex - 0.35, ey - 0.4, 0.38, 0, TAU); c.fill();
+  }
+  // Carapace : ovale large, bord dentelé, reflets.
+  const shell = new Path2D(); shell.moveTo(-12, -9.5);
+  for (let k = 0; k <= 8; k++) { const a = Math.PI + (k / 8) * Math.PI, r = k % 2 ? 12.4 : 11.6; shell.lineTo(Math.cos(a) * r, -9 + Math.sin(a) * 6.4 * (r / 12)); }
+  shell.quadraticCurveTo(10.4, -4.4, 0, -3.6); shell.quadraticCurveTo(-10.4, -4.4, -12, -9.5); shell.closePath();
+  c.fillStyle = grad(c, -3, -13.5, 1, 0, -9, 13, [[0, '#ff9b6a'], [0.45, '#e2552f'], [0.85, '#a8321c'], [1, '#7a2212']]); c.fill(shell);
+  c.save(); c.clip(shell);
+  c.fillStyle = 'rgba(255,214,170,.35)'; for (let k = 0; k < 14; k++) { c.beginPath(); c.arc(-9 + hash(k, 4) * 18, -13 + hash(k, 7) * 7, 0.35 + hash(k, 9) * 0.5, 0, TAU); c.fill(); }
+  c.fillStyle = 'rgba(80,16,8,.25)'; c.beginPath(); c.ellipse(0, -4.6, 12, 2.4, 0, 0, TAU); c.fill();
+  c.restore();
+  c.strokeStyle = 'rgba(90,20,10,.7)'; c.lineWidth = 0.5; c.stroke(shell);
+  c.strokeStyle = 'rgba(120,30,16,.45)'; c.lineWidth = 0.35; c.beginPath(); c.moveTo(-4, -13.6); c.quadraticCurveTo(0, -11.6, 4, -13.6); c.moveTo(-6, -10.6); c.quadraticCurveTo(0, -8.8, 6, -10.6); c.stroke();
+  c.fillStyle = 'rgba(255,248,236,.6)'; c.beginPath(); c.ellipse(-4.6, -13.4, 3.4, 0.9, -0.2, 0, TAU); c.fill();
+  // Bouche qui mâchonne.
+  c.strokeStyle = 'rgba(70,16,8,.8)'; c.lineWidth = 0.45; c.beginPath(); c.moveTo(-1.2, -5.4); c.quadraticCurveTo(0, -5 + Math.sin(T * 7) * 0.3, 1.2, -5.4); c.stroke();
+  if (!up) { claw(c, -1, false, T, ph); claw(c, 1, false, T, ph); }
+  if (up) for (let i = 0; i < load.length; i++) { const it = load[i]; blitOre(c, 'raw', it.o, (i - (load.length - 1) / 2) * 5, -29.5 - (i % 2) * 1.6, 3.1, it.v); }
+  c.restore(); c.restore();
 }

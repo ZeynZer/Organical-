@@ -1,6 +1,6 @@
 // Tutoriel guidé : un projecteur met en lumière chaque élément (dôme, ver, escargot, raffinerie, mission, labo)
 // et attend que le joueur fasse l'action demandée. L'étape en cours est sauvegardée (G.tut, -1 = terminé).
-import { LAB_X, FX } from './config.js';
+import { LAB_X, FX, CARRIER } from './config.js';
 import { G, pat, traitPrice } from './game.js';
 import { surfAt } from './world.js';
 import { V } from './render.js';
@@ -26,7 +26,7 @@ const STEPS = [
     tgt: () => { const w = worm(); return world(w.hx, surfAt(w.hx) - 4, 24); }, wy: () => surfAt(worm().hx), done: () => worm().st !== 'rest' || G.st.trips > 0 },
   { t: 'Sous la surface', p: 'Le ver creuse une galerie, repère un minerai et le remonte. Faites glisser l\'écran pour explorer, ou restez appuyé pour zoomer.',
     tgt: () => { const w = worm(), q = pat(w.path, w.s); return world(q[0], q[1], 26); }, follow: () => pat(worm().path, worm().s)[1], done: () => G.st.trips > 0 },
-  { t: 'L\'escargot transporteur', p: 'Il ramasse le minerai brut au bord du terrier et l\'apporte à la raffinerie. Touchez-le pour l\'accélérer.',
+  { t: `${CARRIER.n} transporteur`, p: 'Il ramasse le minerai brut au bord du terrier et l\'apporte à la raffinerie. Touchez-le pour l\'accélérer.',
     tgt: () => { const s = snail(); return world(s.x, surfAt(s.x) - 10, 28); }, wy: () => surfAt(snail().x), done: forgeBusy },
   { t: 'La raffinerie', p: () => (G.forge.stock.length ? 'Les lingots sont prêts : touchez la raffinerie pour les vendre.' : 'Elle transforme le brut en lingots. Encore quelques secondes…'),
     tgt: () => world(FX, surfAt(FX) - 52, 62), wy: () => surfAt(FX) - 40, done: () => G.st.sales > 0 },

@@ -1,6 +1,6 @@
 // Rendu de la scène. Le ciel est un shader WebGL derrière ce canvas (zones transparentes) ;
 // ici : paysage en couches, sous-sol, minerais, bâtiments, créatures, lumière du jour et de la nuit, effets.
-import { W, SURF, H, Y0, LAB_X, HOLES, FX, FORGE, AUTO_LVL, ANT_X, BIOMES, biomeAt, EVENTS, SKINS } from './config.js';
+import { W, SURF, H, Y0, LAB_X, HOLES, FX, FORGE, AUTO_LVL, ANT_X, BIOMES, biomeAt, EVENTS, SKINS, BEACH, CORE_GAP, CORE_VIS, CORE, ZONE, NEXT_ZONE } from './config.js';
 import { TAU, clamp, rgba, lite, grad, lin, rrect, fmt, fm, seeded, hash, ease } from './util.js';
 import { surfAt, world, ensureComp, recompose } from './world.js';
 import { blitOre, blitGlow, blitSoft, blitCoin, getK } from './sprites.js';
@@ -8,22 +8,27 @@ import { drawWorm, drawLarva } from './worm.js';
 import { drawMole, drawSnake, drawAnt, drawHill } from './fauna.js';
 import { drawSnail } from './snail.js';
 import { drawLab, drawLabLights, drawRefinery, drawRefineryLights } from './buildings.js';
-import { G, pat, wormPts, pilePos, stockValue, diggers } from './game.js';
+import { G, pat, wormPts, pilePos, stockValue, diggers, coreState } from './game.js';
+import { drawCore, CX as CORE_X } from './core.js';
 
 export const V = { c: null, dpr: 1, sc: 1, offX: 0, camY: 0, viewH: 0, cssW: 0, cssH: 0, cam0: 0, marks: [], hud: { x: 0, y: 0 }, sun: null, labHot: false };
 
 /* Herbe : brins regroupés par teinte pour peu d'appels de dessin. */
 const BACK = [], FRONT = [], DAISY = [], FLIES = [];
 {
-  const r = seeded(11), pal = (f) => Array.from({ length: 6 }, (_, i) => `hsl(${84 + i * 5},${42 + i * 3}%,${f ? 36 + i * 2.4 : 24 + i * 2.6}%)`);
+  // Plage : oyats clairsemés, plus hauts et plus pâles.
+  const r = seeded(11), pal = (f) => Array.from({ length: 6 }, (_, i) => BEACH ? `hsl(${54 + i * 4},${30 + i * 3}%,${f ? 50 + i * 3 : 36 + i * 3}%)` : `hsl(${84 + i * 5},${42 + i * 3}%,${f ? 36 + i * 2.4 : 24 + i * 2.6}%)`);
   const pb = pal(0), pf = pal(1);
   for (const g of pb) BACK.push({ col: g, b: [] }); for (const g of pf) FRONT.push({ col: g, b: [] });
   for (let x = 0; x < W; x += 1.2) {
     const f = r() < 0.36, bl = { x: x + r() * 1.2, h: (f ? 4 : 6) + r() * (f ? 5 : 9), ln: (r() - 0.5) * 2.4 };
     if (Math.abs(bl.x - LAB_X) < 60 && f) continue;
+    if (BEACH) { if ((Math.sin(x * 0.045) + Math.sin(x * 0.13)) < 0.7 || r() < 0.35) continue; bl.h *= 1.35; bl.ln *= 1.8; }
     (f ? FRONT : BACK)[(r() * 6) | 0].b.push(bl);
   }
   for (let i = 0, n = 0; i < 90 && n < 14; i++) { const x = 8 + r() * (W - 16); if (HOLES.some((h) => Math.abs(x - h) < 9) || Math.abs(x - LAB_X) < 64 || x > FX - 44) continue; n++; DAISY.push({ x, h: 7 + r() * 5, s: 0.8 + r() * 0.4, col: ['#fbfaf3', '#c9a2ff', '#ff9fcf', '#fbfaf3'][(r() * 4) | 0] }); }
+  // Plage : coquillages et étoiles de mer posés sur le sable.
+  if (BEACH) { DAISY.length = 0; for (let i = 0, n = 0; i < 120 && n < 22; i++) { const x = 6 + r() * (W - 12); if (HOLES.some((h) => Math.abs(x - h) < 8) || Math.abs(x - LAB_X) < 62 || Math.abs(x - FX) < 40) continue; n++; DAISY.push({ x, t: r() < 0.3 ? 'star' : 'shell', a: (r() - 0.5) * 1.2, s: 0.7 + r() * 0.6, col: [[255, 214, 200], [250, 240, 226], [255, 176, 150], [236, 196, 255]][(r() * 4) | 0] }); } }
   for (let i = 0; i < 16; i++) FLIES.push({ x: r() * W, y: 6 + r() * 40, s: r() * 10, f: 0.3 + r() * 0.5 });
 }
 function grass(c, groups, T, front) {
@@ -39,12 +44,44 @@ function grass(c, groups, T, front) {
     c.stroke();
   }
   if (!front) return;
+  if (BEACH) { for (const d of DAISY) shellAt(c, d); return; }
   for (const d of DAISY) {
     const by = surfAt(d.x), sw = Math.sin(T * 1.3 + d.x * 0.04) * 1.2, tx = d.x + sw, ty = by - d.h;
     c.strokeStyle = '#5d8a3e'; c.lineWidth = 0.6; c.beginPath(); c.moveTo(d.x, by); c.quadraticCurveTo(d.x, by - d.h * 0.5, tx, ty); c.stroke();
     c.fillStyle = d.col; for (let k = 0; k < 7; k++) { const a = (k / 7) * TAU; c.beginPath(); c.ellipse(tx + Math.cos(a) * 1.4 * d.s, ty + Math.sin(a) * 1.4 * d.s, 1 * d.s, 0.5 * d.s, a, 0, TAU); c.fill(); }
     c.fillStyle = '#f2c33a'; c.beginPath(); c.arc(tx, ty, 0.75 * d.s, 0, TAU); c.fill();
   }
+}
+// Coquillage en éventail ou étoile de mer, à moitié enfoncé dans le sable.
+function shellAt(c, d) {
+  const y = surfAt(d.x) + 0.4; c.save(); c.translate(d.x, y); c.rotate(d.a * 0.3); c.scale(d.s, d.s);
+  if (d.t === 'star') {
+    c.fillStyle = '#e8743a'; c.beginPath(); for (let k = 0; k < 10; k++) { const a = -Math.PI / 2 + (k / 10) * TAU + d.a, r = k % 2 ? 0.9 : 2.4; c.lineTo(Math.cos(a) * r, Math.sin(a) * r * 0.55 - 0.6); } c.closePath(); c.fill();
+    c.fillStyle = 'rgba(255,220,170,.8)'; for (let k = 0; k < 5; k++) { const a = -Math.PI / 2 + (k / 5) * TAU + d.a; c.beginPath(); c.arc(Math.cos(a) * 1.3, Math.sin(a) * 0.7 - 0.6, 0.22, 0, TAU); c.fill(); }
+  } else {
+    c.fillStyle = rgba(d.col, 1); c.beginPath(); c.moveTo(0, 0.2); c.arc(0, 0.2, 2.2, Math.PI * 1.05, Math.PI * 1.95); c.closePath(); c.fill();
+    c.strokeStyle = 'rgba(150,90,70,.55)'; c.lineWidth = 0.22; c.beginPath(); for (let k = 1; k < 6; k++) { const a = Math.PI * (1.05 + k * 0.15); c.moveTo(0, 0.2); c.lineTo(Math.cos(a) * 2.1, 0.2 + Math.sin(a) * 2.1); } c.stroke();
+    c.fillStyle = 'rgba(255,255,255,.55)'; c.beginPath(); c.ellipse(-0.6, -1.1, 0.7, 0.25, -0.3, 0, TAU); c.fill();
+  }
+  c.restore();
+}
+// Palmier en silhouette (dunes du fond) : stipe arqué, palmes qui ondulent au vent.
+function palm(c, x, y, h, T, col) {
+  const bend = h * 0.22, tx = x + bend, ty = y - h, sw = Math.sin(T * 0.9 + x) * 0.6;
+  c.strokeStyle = col; c.lineCap = 'round'; c.lineWidth = h * 0.06; c.beginPath(); c.moveTo(x, y); c.quadraticCurveTo(x - bend * 0.2, y - h * 0.55, tx, ty); c.stroke();
+  c.fillStyle = col;
+  for (let k = 0; k < 7; k++) {
+    const a = -Math.PI / 2 + (k - 3) * 0.55 + sw * 0.08, L = h * (0.42 + 0.08 * Math.cos(k * 1.7)), ex = tx + Math.cos(a) * L, ey = ty + Math.sin(a) * L * 0.55 + L * 0.35 * Math.abs(Math.cos(a));
+    const nx = -Math.sin(a), ny = Math.cos(a), mx = (tx + ex) / 2 + nx * h * 0.05 - Math.cos(a) * 0.4, my = (ty + ey) / 2 - h * 0.08;
+    c.beginPath(); c.moveTo(tx, ty); c.quadraticCurveTo(mx + nx * h * 0.06, my + ny * h * 0.06, ex, ey); c.quadraticCurveTo(mx - nx * h * 0.04, my - ny * h * 0.02, tx, ty); c.fill();
+  }
+  c.beginPath(); c.arc(tx, ty + h * 0.02, h * 0.05, 0, TAU); c.fill();
+}
+// Mouette en vol plané.
+function gull(c, i, T) {
+  const u = (T * (0.018 + i * 0.006) + i * 0.37) % 1, x = -20 + u * (W + 40), y = SURF - 70 - i * 18 + Math.sin(T * 0.6 + i * 2) * 8, f = Math.sin(T * (4 + i)) * 0.5 + 0.5, s = 2.4 - i * 0.4;
+  c.strokeStyle = 'rgba(250,250,255,.9)'; c.lineWidth = 0.6; c.lineCap = 'round'; c.beginPath();
+  c.moveTo(x - s * 2, y - s * (0.2 + f * 0.8)); c.quadraticCurveTo(x - s, y - s * 0.6 * f - 0.6, x, y); c.quadraticCurveTo(x + s, y - s * 0.6 * f - 0.6, x + s * 2, y - s * (0.2 + f * 0.8)); c.stroke();
 }
 // Couleur selon l'heure : jour, coucher, nuit.
 const mixc = (S, d, s, n) => { const k = d.map((v, i) => v + (s[i] - v) * S.set * 0.8); return k.map((v, i) => v + (n[i] - v) * S.night); };
@@ -226,7 +263,9 @@ function butterfly(c, i, T) {
 }
 
 export function render() {
-  const { c, dpr, sc, offX, cssW, cssH } = V, camY = V.camY, viewH = V.viewH, T = G.T, K = getK(), S = V.sun;
+  // Percée du noyau : la caméra tremble quelques instants.
+  const qk = G.coreFx != null && G.T - G.coreFx < 1.6 ? (1 - (G.T - G.coreFx) / 1.6) * 3.2 : 0;
+  const { c, dpr, sc, offX, cssW, cssH } = V, camY = V.camY + (qk ? Math.sin(G.T * 63) * qk : 0), viewH = V.viewH, T = G.T, K = getK(), S = V.sun;
   c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, cssW, cssH);
   const sy = (SURF - camY) * sc, xl = -offX / sc - 2, xr = (cssW - offX) / sc + 2;
   c.fillStyle = '#22150d'; c.fillRect(0, Math.max(0, sy + 4 * sc), cssW, cssH);
@@ -234,9 +273,11 @@ export function render() {
   const k = camY - V.cam0, horW = SURF - 40 + k * 0.5, surfVis = camY < SURF + 30;
   if (surfVis) {
     // Montagnes lointaines, mer, collines boisées.
-    ridge(c, horW + 1, 46, 0.011, 1.2, xl, xr, css(mixc(S, [150, 178, 204], [176, 136, 160], [26, 34, 62])));
-    ridge(c, horW + 1, 24, 0.017, 4.1, xl, xr, css(mixc(S, [128, 160, 186], [150, 112, 136], [22, 30, 54])));
-    const sea0 = mixc(S, [96, 150, 196], [214, 140, 120], [14, 22, 46]), sea1 = mixc(S, [58, 110, 160], [120, 80, 110], [8, 14, 32]);
+    if (!BEACH) {
+      ridge(c, horW + 1, 46, 0.011, 1.2, xl, xr, css(mixc(S, [150, 178, 204], [176, 136, 160], [26, 34, 62])));
+      ridge(c, horW + 1, 24, 0.017, 4.1, xl, xr, css(mixc(S, [128, 160, 186], [150, 112, 136], [22, 30, 54])));
+    } else ridge(c, horW + 1, 7, 0.04, 2.2, W * 0.62, W * 0.86, css(mixc(S, [120, 160, 170], [170, 120, 130], [20, 28, 52]))); // îlot au large
+    const sea0 = BEACH ? mixc(S, [110, 200, 220], [230, 150, 120], [14, 26, 50]) : mixc(S, [96, 150, 196], [214, 140, 120], [14, 22, 46]), sea1 = BEACH ? mixc(S, [30, 150, 176], [110, 90, 120], [6, 16, 36]) : mixc(S, [58, 110, 160], [120, 80, 110], [8, 14, 32]);
     c.fillStyle = lin(c, 0, horW, 0, SURF, [[0, css(sea0)], [1, css(sea1)]]); c.fillRect(xl, horW, xr - xl, SURF - horW + 2);
     if (S.e > -0.1) {
       const sx = (S.sx - offX) / sc, a = clamp((S.e + 0.1) * 3, 0, 1) * (0.5 + S.set * 0.6);
@@ -245,9 +286,28 @@ export function render() {
       c.globalCompositeOperation = 'source-over';
     }
     c.fillStyle = css(mixc(S, [255, 255, 255], [255, 220, 200], [120, 140, 190]), 0.35); c.fillRect(xl, horW, xr - xl, 0.6);
-    ridge(c, SURF - 8 + k * 0.2, 20, 0.019, 2.3, xl, xr, css(mixc(S, [104, 146, 100], [120, 100, 90], [18, 30, 32])), true);
-    ridge(c, SURF + 1 + k * 0.08, 8, 0.027, 0.7, xl, xr, css(mixc(S, [126, 172, 108], [140, 130, 96], [22, 38, 34])));
-    if (S.day > 0.2) { butterfly(c, 0, T); butterfly(c, 1, T); }
+    if (BEACH) {
+      // Vagues qui roulent vers le rivage : lignes d'écume qui avancent puis se retirent.
+      c.lineCap = 'round';
+      for (let i = 0; i < 5; i++) {
+        const u = ((T * 0.11 + i / 5) % 1), yy = horW + 4 + u * (SURF - horW - 12), a = Math.sin(u * Math.PI) * 0.55 * (0.4 + S.day * 0.6);
+        c.strokeStyle = `rgba(240,255,255,${a})`; c.lineWidth = 0.5 + u * 1.1; c.beginPath();
+        for (let x = xl; x <= xr; x += 6) { const y = yy + Math.sin(x * 0.05 + i * 2 + T * 0.7) * (0.6 + u * 1.4); x === xl ? c.moveTo(x, y) : c.lineTo(x, y); } c.stroke();
+      }
+      const sw = Math.sin(T * 0.7) * 2.2;
+      c.fillStyle = css(mixc(S, [236, 250, 248], [255, 220, 200], [80, 100, 130]), 0.55); c.beginPath(); c.moveTo(xl, SURF - 9 + sw);
+      for (let x = xl; x <= xr + 6; x += 6) c.lineTo(x, SURF - 9 + sw + Math.sin(x * 0.08 + T * 1.3) * 0.8); c.lineTo(xr, SURF); c.lineTo(xl, SURF); c.fill();
+      // Dunes, palmiers en silhouette, sable de la plage.
+      ridge(c, SURF - 4 + k * 0.2, 12, 0.021, 2.3, xl, xr, css(mixc(S, [226, 196, 140], [214, 150, 120], [40, 42, 60])));
+      const pc = css(mixc(S, [54, 92, 66], [80, 60, 70], [10, 16, 24]));
+      for (const [px, ph2] of [[188, 26], [262, 21], [328, 30], [-6, 24]]) palm(c, px, SURF - 10 + k * 0.2, ph2, T, pc);
+      ridge(c, SURF + 1 + k * 0.08, 5, 0.03, 0.7, xl, xr, css(mixc(S, [240, 214, 160], [230, 170, 130], [46, 48, 64])));
+      if (S.day > 0.2) { gull(c, 0, T); gull(c, 1, T); gull(c, 2, T); }
+    } else {
+      ridge(c, SURF - 8 + k * 0.2, 20, 0.019, 2.3, xl, xr, css(mixc(S, [104, 146, 100], [120, 100, 90], [18, 30, 32])), true);
+      ridge(c, SURF + 1 + k * 0.08, 8, 0.027, 0.7, xl, xr, css(mixc(S, [126, 172, 108], [140, 130, 96], [22, 38, 34])));
+      if (S.day > 0.2) { butterfly(c, 0, T); butterfly(c, 1, T); }
+    }
   }
   // Sous-sol (une seule image pré-composée).
   const y0 = Math.max(Y0, camY - 2), y1 = Math.min(H, camY + viewH + 2), R = world.R;
@@ -264,6 +324,16 @@ export function render() {
         c.drawImage(world.comp, sd < 0 ? 0 : (W - ws) * R, sy0, ws * R, sh, sd < 0 ? 0 : W - ws, y0, ws, y1 - y0); c.restore();
       }
       c.fillStyle = 'rgba(4,8,14,.4)'; if (xl < 0) c.fillRect(xl, y0, -xl, y1 - y0); if (xr > W) c.fillRect(W, y0, xr - W, y1 - y0);
+    }
+  }
+  // Noyau terrestre, sous la dernière couche.
+  if (camY + viewH > H - 150) {
+    const st = coreState(); drawCore(c, T, camY, viewH, xl, xr, st, G.coreFx);
+    const ly = H + CORE_GAP + 44;
+    if (camY + viewH > ly - 10) {
+      pill(c, CORE_X, ly, 'NOYAU TERRESTRE', false, 7.5, true);
+      const sub = st.done ? (NEXT_ZONE ? `Percé · vortex vers la zone ${NEXT_ZONE.lvl} : ${NEXT_ZONE.n}` : 'Percé · zone suivante bientôt') : st.ok ? 'Touchez pour percer le noyau' : st.depOk ? `Sonde thermique : ${fmt(st.cost)}` : `Un creuseur doit atteindre ${fm(st.need)}`;
+      pill(c, CORE_X, ly + 15, sub, st.ok || (st.done && !!NEXT_ZONE), 6);
     }
   }
   if (camY + viewH > SURF) {
@@ -421,7 +491,6 @@ export function render() {
     if (V.labHot) pill(c, LAB_X, lo - 112 + Math.sin(T * 2.4) * 1.5, 'Entrez dans le labo', true, 8);
   }
   for (const p of G.pops) { const e = (T - p.t0) / (p.d || 1.4); c.globalAlpha = Math.max(0, 1 - e * e); c.font = `700 ${p.big === 2 ? 14 : p.big ? 12 : 9}px "Exo 2",ui-sans-serif,sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineWidth = 2.6; c.strokeStyle = 'rgba(4,14,24,.75)'; const y = p.y - ease(Math.min(1, e * 1.5)) * 16; c.strokeText(p.txt, p.x, y); c.fillStyle = p.col || '#bff3ff'; c.fillText(p.txt, p.x, y); c.globalAlpha = 1; }
-  if (H < camY + viewH) { c.fillStyle = '#120c0a'; c.fillRect(0, H, W, camY + viewH - H + 10); }
   // Écran : bandes latérales, règle, marqueurs, effleurements, pièces.
   c.setTransform(dpr, 0, 0, dpr, 0, 0);
   if (offX > 1) {

@@ -100,6 +100,21 @@ Une fois le tutoriel terminé et 10 minerais remontés, un événement apparaît
 | Bloc rare | 160 s | il s'use sous les creuseurs et sous vos doigts, puis libère 5 minerais précieux |
 | Fossile | 150 s | dégagé par un creuseur : environ 2,5 minutes de revenus |
 
+## Noyau terrestre et zones
+
+Tout au fond de la carte, sous la dernière couche, une cavité s'ouvre sur le **noyau terrestre** : plasma qui circule, couronne qui pulse, protubérances et braises qui montent. On y descend en faisant défiler le terrain jusqu'en bas.
+
+Pour **percer le noyau** et ouvrir la zone suivante, il faut avoir creusé jusqu'à sa profondeur et réunir le prix de la sonde thermique (25 M € dans la Prairie). Le panneau **Zones** (bouton globe en haut, carte de profondeur, ou toucher le noyau) montre les deux conditions avec leurs jauges, un bouton pour aller voir le noyau et un bouton à maintenir. Une fois la charge pleine : secousse, éclair, ondes de choc, puis un vortex aux couleurs de la nouvelle zone tourne au sommet du noyau.
+
+Chaque zone a **sa propre partie** ; on passe de l'une à l'autre depuis le carrousel du panneau (aperçus animés de chaque zone), avec un rideau de transition.
+
+| Zone | Niveau | Surface | Porteurs | Minerais | Percée |
+|---|---|---|---|---|---|
+| Prairie | 1 | herbe, fleurs | escargots | valeur ×1 | 25 M € |
+| Plage | 2 | sable, palmiers, mer turquoise, mouettes | crabes (+35 % de vitesse, pinces levées quand ils portent) | valeur ×2 | 120 M € |
+
+Dans la Plage, les couches deviennent Sable doré, Grès coquillier, Récif fossile et Grotte marine. Une nouvelle partie de zone 2 démarre sans tutoriel, avec un petit capital.
+
 ## Labo en 3D
 
 En entrant dans le labo, on arrive dans une vraie salle circulaire en 3D, sous un dôme géodésique dont le ciel suit l'heure du jeu. Six postes sont disposés en cercle :
@@ -109,7 +124,7 @@ En entrant dans le labo, on arrive dans une vraie salle circulaire en 3D, sous u
 | Cuves des organismes | une cuve animée par espèce | étiquettes de niveau, fiche ouverte à côté de la cuve touchée |
 | Labo génétique | les deux parents de la fusion sélectionnée, noyau et anneaux qui s'emballent pendant la fusion | recettes, maintien pour fusionner |
 | Séquenceur d'ADN | double hélice et hologramme de l'ADN rare disponible | ADN rare, maintien pour lancer la souche, génome |
-| Raffinerie | four à plasma, niveau et mode de vente | niveau, vitesse, évolution |
+| Raffinerie | fonderie animée : four à foyer incandescent, creuset sur brûleur qui prend la couleur du minerai en cours, jauge de fonte, coulée dans la lingotière, lingot qui refroidit, pile de lingots du stock (une couleur par minerai), étincelles | niveau, vitesse, évolution |
 | Vitrine des minerais | chaque minerai sur son socle (silhouette tant qu'il n'est pas découvert) | nom et prix sous chaque minerai |
 | Comptoir | une fiole par accélérateur, remplie selon le temps restant | activer ou prolonger chaque accélérateur |
 
@@ -154,6 +169,7 @@ Ajoutez `?admin` à l'adresse (par exemple https://zeynzer.github.io/Organical-/
 - ajouter des crédits ou 5 ADN rare, valider la mission en cours ;
 - déclencher un événement souterrain (la caméra s'y place) ;
 - accélérer le temps (×1, ×2, ×5, ×10) ;
+- préparer la percée du noyau (profondeur et crédits réunis) et ouvrir le panneau Zones ; en admin, toutes les zones sont débloquées dès le départ, la Plage comprise ;
 - rejouer le tutoriel ou repartir de zéro.
 
 ## Structure
@@ -171,6 +187,8 @@ Ajoutez `?admin` à l'adresse (par exemple https://zeynzer.github.io/Organical-/
 | `src/buildings.js` | Labo (dôme et complexe souterrain) et raffinerie |
 | `src/sprites.js` | Sprites mis en cache (minerais, halos, fumée, nuages, pièces) |
 | `src/lab.js` | Intérieur du labo : organismes, fiches animées, labo génétique (fusion), améliorations, cartes, boutique |
+| `src/core.js` | Noyau terrestre (plasma, couronne, vortex, onde de choc de la percée) |
+| `src/zones.js` | Panneau Zones : objectif, maintien pour percer, carrousel des zones, voyage |
 | `src/lab3d.js` | Labo en 3D : salle, six postes, caméra, gestes, feuille à trois hauteurs |
 | `src/tuto.js` | Tutoriel guidé (projecteur, bulles, suivi caméra) |
 | `src/hud.js` | Compteurs, mission, navigation, statistiques, missions, réglages, notifications |

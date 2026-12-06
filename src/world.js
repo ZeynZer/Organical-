@@ -1,5 +1,5 @@
 // Le sous-sol : couches, texture, minerais enfouis, et creusage.
-import { W, SURF, H, Y0, ORES, HOLES, LAB_X, LAB_UG, FX } from './config.js';
+import { W, SURF, H, Y0, ORES, HOLES, LAB_X, LAB_UG, FX, BEACH } from './config.js';
 import { TAU, clamp, rgba, lite, shade, seeded, vn, fbm, makeCanvas } from './util.js';
 
 export const inLab = (x, d, m = 0) => x < LAB_UG.x1 + m && d < LAB_UG.d + m;
@@ -9,7 +9,9 @@ for (let x = 0; x <= W; x++) { SX.push(surfAt(x)); WB.push((vn(x * 0.025, 3.7) -
 
 // Humus, terre, argile, marne, schiste.
 // Calées sur les biomes : terreau, argile, grottes de cristal (marne mauve), nappe (roche bleutée), basalte.
-const LAY = [[0, [44, 30, 22]], [30, [86, 58, 40]], [300, [122, 74, 46]], [680, [104, 90, 106]], [950, [62, 76, 92]], [1200, [54, 42, 42]]];
+// Plage : sable sec, sable mouillé, grès, récif fossile (gris-vert), grotte marine, basalte.
+const LAY = BEACH ? [[0, [206, 168, 110]], [30, [168, 128, 84]], [300, [146, 108, 76]], [680, [86, 112, 116]], [950, [52, 80, 102]], [1200, [54, 42, 42]]]
+  : [[0, [44, 30, 22]], [30, [86, 58, 40]], [300, [122, 74, 46]], [680, [104, 90, 106]], [950, [62, 76, 92]], [1200, [54, 42, 42]]];
 export function layerCol(d, x) {
   const w = d + (d > 20 ? WB[clamp(x | 0, 0, W)] : 0);
   let i = 0; while (i < LAY.length - 1 && w >= LAY[i + 1][0]) i++;
