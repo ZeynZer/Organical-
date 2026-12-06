@@ -137,11 +137,13 @@ function navFrame(dt) {
   dt = Math.min(dt, 1 / 30);
   // Ressort : souple au repos (léger rebond), ferme sous le doigt.
   const K = NV.drag && NV.drag.moved ? 900 : 420, C = NV.drag && NV.drag.moved ? 55 : 26;
-  NV.vx += (K * (NV.tx - NV.x) - C * NV.vx) * dt; NV.x += NV.vx * dt;
+  // Petits pas fixes : à 30 images/s un seul pas rendait le ressort instable (la loupe s'envolait).
+  for (let n = Math.ceil(dt / 0.004), h = dt / n, i = 0; i < n; i++) { NV.vx += (K * (NV.tx - NV.x) - C * NV.vx) * h; NV.x += NV.vx * h; }
+  if (!Number.isFinite(NV.x)) { NV.x = NV.tx; NV.vx = 0; }
   if (Math.abs(NV.tx - NV.x) < 0.2 && Math.abs(NV.vx) < 2) { NV.x = NV.tx; NV.vx = 0; }
   NV.lift += (NV.lt - NV.lift) * Math.min(1, dt * 16);
   const st = Math.min(0.28, Math.abs(NV.vx) / 2400), L = NV.lift;
-  const sx = (1 + 0.1 * L) * (1 + st), sy = (1 + 0.24 * L) * (1 - st * 0.45);
+  const sx = (1 + 0.1 * L) * (1 + st), sy = (1 + 0.1 * L) * (1 - st * 0.45);
   const k = `${NV.x.toFixed(1)}|${sx.toFixed(3)}|${sy.toFixed(3)}`; if (k === NV.k) return; NV.k = k;
   E.hl.style.transform = `translate3d(${NV.x.toFixed(1)}px,0,0) scale(${sx.toFixed(3)},${sy.toFixed(3)})`;
   E.hl.classList.toggle('up', L > 0.5);
