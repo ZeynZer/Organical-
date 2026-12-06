@@ -54,7 +54,7 @@ export function badges() {
 let el, list, open = false, tab = 'org', view = 'list', cur = 'worm', cards = [], dpr = 1, flash = {}, ores = [], shops = [];
 export const isOpen = () => open;
 // Branchements du labo 3D : il est prévenu de chaque changement de vue, et peut piloter le panneau.
-export const hooks = { view: null };
+export const hooks = { view: null, m3: false };
 const notify = () => hooks.view && hooks.view(tab, view, cur);
 export const labState = () => ({ tab, view, cur, fu: FU && { id: FU.id, ch: FU.ch, ph: FU.ph, t0: FU.t0 }, so: SO && { ch: SO.ch, done: SO.done } });
 // Navigation demandée depuis la scène 3D (poste touché, balayage).
@@ -69,6 +69,16 @@ export function labGo(st, sp) {
 // Carte de minerai mise en avant (touchée dans la vitrine 3D).
 export function focusOre(k) { const n = list.querySelector(`.oc[data-k="${k}"]`); if (!n) return; n.scrollIntoView({ block: 'center', behavior: 'smooth' }); n.classList.remove('hl'); void n.offsetWidth; n.classList.add('hl'); }
 export const curTab = () => tab;
+// Labo 3D : les blocs de commande sont posés contre les machines (fiche, fusion, souche, raffinerie, boutique).
+export const labNodes = () => ({ fiche: sec.fiche, fusion: sec.fusion, souche: sec.souche, shop: sec.shop, forge: cards.find((c) => c.o.id === 'forge').n });
+// Étiquette d'une cuve : possédée, niveau, et une amélioration est-elle à portée ?
+export function tankInfo(id) {
+  if (!owns(id)) { const fs = fusionState(id); return { own: false, can: !!(fs && fs.ok) }; }
+  let can = TRAITS[id].some((t) => G.money >= traitPrice(id, t.k));
+  if (id === 'worm' || id === 'snail') { const p = price(id === 'worm' ? 'wormPop' : 'snailPop'); can = can || (p != null && G.money >= p); }
+  return { own: true, lvl: lvlOf(id), can };
+}
+export const fusionInfo = () => FUSIONS.some((f) => { const fs = fusionState(f.id); return fs && fs.ok; });
 export const curView = () => view;
 const sec = {};
 let FI = null, FU = null, SO = null; // fiche, fusion, nouvelle souche
@@ -155,10 +165,12 @@ export function setTab(t, anim = true) {
 }
 function swap() { list.classList.remove('swap'); void list.offsetWidth; list.classList.add('swap'); }
 function applyView() {
+  if (hooks.m3) { for (const k in sec) sec[k].hidden = !['fiche', 'fusion', 'souche', 'shop'].includes(k); for (const c of cards) c.n.hidden = c.o.id !== 'forge'; return; }
   const vt = tab === 'org' && view !== 'list' ? view : tab === 'org' ? 'org' : tab;
   for (const c of cards) c.n.hidden = c.o.tab === 'ins' && tab !== 'ins';
   for (const k in sec) sec[k].hidden = k !== vt;
 }
+export function labRefresh() { applyView(); if (open) refresh(); }
 function showView(v) { view = v; applyView(); list.scrollTop = 0; swap(); sizeCanvases(); refresh(); notify(); }
 function sizeCanvases() {
   dpr = Math.min(devicePixelRatio || 1, 2.5);
@@ -312,7 +324,7 @@ function drawFusion(dt, T) {
     }
   }
   // En 3D, le canevas est caché : la scène 3D montre la fusion, on ne garde que la logique.
-  if (document.body.classList.contains('in3d')) { FU.parts.length = 0; return; }
+  if (hooks.m3) { FU.parts.length = 0; return; }
   const c = easeBack(Math.min(1, FU.ch)) * 0.98, done = FU.ph === 'done', te = done ? T - FU.t0 : 0;
   g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
   const shake = !done && FU.ch > 0.6 ? (FU.ch - 0.6) * 5 : 0; g.translate((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake);
@@ -466,9 +478,12 @@ function drawColl() {
 
 const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 function refresh() {
-  if (tab === 'org' && view === 'fiche') refreshFiche();
-  if (tab === 'org' && view === 'fusion') refreshFusion();
-  if (tab === 'org' && view === 'souche') refreshSouche();
+  if (hooks.m3) { if (view === 'fiche') refreshFiche(); refreshFusion(); refreshSouche(); }
+  else {
+    if (tab === 'org' && view === 'fiche') refreshFiche();
+    if (tab === 'org' && view === 'fusion') refreshFusion();
+    if (tab === 'org' && view === 'souche') refreshSouche();
+  }
   if (tab === 'org' && view === 'list') { const g = adnGain(), b = $('.gene.sou small', list); b.textContent = g >= 1 ? `Repartez de zéro contre +${g} ADN rare et des bonus permanents.` : G.pr.t ? `${G.pr.a} ADN rare · génome et bonus permanents` : `Repartez de zéro contre de l'ADN rare (dès ${fmt(PRESTIGE.min)} gagnés).`; $('.gene.sou', list).classList.toggle('rdy', g >= 1); }
   for (const c of cards) {
     if (c.o.locked || c.n.hidden || !c.n.offsetParent) continue;
@@ -555,6 +570,8 @@ function drawTank(c, T) {
 let lastT = 0;
 export function tickLab(T) {
   if (!open) return; const now = performance.now() / 1000, dt = Math.min(0.05, Math.max(0, now - lastT)); lastT = now;
+  // En 3D, les dessins sont faits par la scène : on ne garde que la logique (maintien des boutons).
+  if (hooks.m3) { drawFusion(dt, T); tickSouche(dt); return; }
   if (tab === 'org' && view === 'fiche') drawTerra(T);
   else if (tab === 'org' && view === 'fusion') drawFusion(dt, T);
   else if (tab === 'org' && view === 'souche') tickSouche(dt);

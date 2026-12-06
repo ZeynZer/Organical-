@@ -20,7 +20,7 @@ export function initHud(o) {
   for (const k of ['mv', 'rv', 'recV', 'recS', 'depV', 'depS', 'goal', 'buffs', 'toasts', 'nav', 'sheet', 'shT', 'shB', 'shI']) E[k] = document.getElementById(k);
   E.cr = $('.sc.cr'); E.gt = $('#goal .gt'); E.gd = $('#goal .gd'); E.gbar = $('#goal .gb i'); E.gbl = $('#goal .gb span'); E.gr = $('#goal .gr b'); E.hl = $('#nav .hl');
   E.nbs = [...document.querySelectorAll('.nb')];
-  E.nbs.forEach((b) => b.addEventListener('click', () => { initAudio(); sfx.tap(); onNav(b.dataset.go); }));
+  E.nbs.forEach((b) => b.addEventListener('click', () => { initAudio(); sfx.tap(); const g = b.dataset.go; if (g === 'goals' || g === 'set') { sheet(g); return; } onNav(g); }));
   E.goal.addEventListener('click', (e) => { const dg = +E.goal.dataset.drag || 0; delete E.goal.dataset.drag; if (Date.now() - dg < 600) return; claim(e); });
   $('#bStats').addEventListener('click', () => sheet('stats'));
   E.recC = $('#recC'); E.recC.addEventListener('click', () => sheet('chain')); E.recC.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') sheet('chain'); });
@@ -44,8 +44,10 @@ export function initHud(o) {
 
 /* ---------- Navigation ---------- */
 export function setNav(t, anim = true) {
+  // Labo 3D : organismes, cartes et améliorations sont des machines du labo, le bouton Labo s'allume.
+  if (document.body.classList.contains('nav3d') && (t === 'org' || t === 'col' || t === 'ins')) t = 'lab';
   cur = t;
-  const i = Math.max(0, E.nbs.findIndex((b) => b.dataset.go === t)), b = E.nbs[i];
+  const vis = (b) => b.offsetWidth > 0, j = E.nbs.findIndex((b) => b.dataset.go === t && vis(b)), i = Math.max(0, j >= 0 ? j : E.nbs.findIndex(vis)), b = E.nbs[i];
   E.nbs.forEach((n, k) => n.classList.toggle('on', k === i));
   if (!anim) E.hl.style.transition = 'none';
   E.hl.style.width = b.offsetWidth + 'px'; E.hl.style.transform = `translateX(${b.offsetLeft}px)`;
@@ -69,7 +71,7 @@ export function hudFrame(dt) {
   // Goulet hors creusage depuis quelques secondes : pastille sur le compteur de récupération.
   const ch = chain(); warnT = ch.neck === 'dig' ? 0 : warnT + 0.25; E.recC.classList.toggle('warn', warnT > 4);
   if (shOpen && shKind === 'chain') chainBody(ch);
-  const bd = badges();
+  const bd = badges(); bd.lab = bd.org + bd.ins + bd.col;
   for (const b of E.nbs) { const i = b.querySelector('i'); if (!i) continue; const n = bd[b.dataset.go] || 0; i.textContent = n; i.classList.toggle('show', n > 0); }
 }
 export function gain(v) {

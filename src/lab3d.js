@@ -5,7 +5,8 @@
 import * as T from '../vendor/three.lab.js';
 import { G, SHOP } from './game.js';
 import { ORES, FORGE, FUSIONS } from './config.js';
-import { hooks, labState, labGo, focusOre, specimen, specimenAt } from './lab.js';
+import { hooks, labState, labGo, focusOre, specimen, specimenAt, labNodes, tankInfo, labRefresh } from './lab.js';
+import { fmt } from './util.js';
 import { sunState } from './sky.js';
 import { sfx } from './audio.js';
 
@@ -30,6 +31,7 @@ const TANK_DX = 0.7;
 let R = null, scene, cam, cv, ray, env, ok = false, active = false, alpha = 0, onNav = () => {};
 const S = { yaw: 0, yawT: 0, st: 0, tank: -1, drag: null, intro: 0, pr: 1, slow: 0, sheet: 'mid', t: 0 };
 const camP = new T.Vector3(0, EYE, 0), camL = new T.Vector3(0, 1, -5), wantP = new T.Vector3(), wantL = new T.Vector3();
+const groups = [], tankObjs = [];
 const picks = []; // objets touchables : { o: Object3D, go: () => void }
 const tickers = []; // fonctions appelées à chaque image (station visible seulement)
 
@@ -153,7 +155,7 @@ function buildRoom() {
 // Groupe placé sur le cercle, face au centre : x local = droite à l'écran, z local = vers le visiteur.
 function station(i) {
   const a = i * STEP, g = new T.Group(); station.k = i;
-  g.position.set(Math.sin(a) * RS, 0, -Math.cos(a) * RS); g.rotation.y = -a; scene.add(g);
+  g.position.set(Math.sin(a) * RS, 0, -Math.cos(a) * RS); g.rotation.y = -a; scene.add(g); groups[i] = g;
   // Socle commun : estrade et bandeau lumineux.
   const base = new T.Mesh(new T.CylinderGeometry(ST[i].w * 0.62, ST[i].w * 0.66, 0.12, 6), M.dark); base.position.y = 0.06; base.scale.z = 0.5; g.add(base);
   const rim = new T.Mesh(new T.TorusGeometry(ST[i].w * 0.63, 0.012, 6, 6), M.cyan); rim.rotation.x = Math.PI / 2; rim.rotation.z = Math.PI / 6; rim.scale.y = 0.5; rim.position.y = 0.125; g.add(rim);
@@ -203,12 +205,11 @@ function buildOrg() {
   SPECIES.forEach(([id, col], k) => {
     const x = (k - 2) * TANK_DX, tk = tank(g, x, col);
     const cr = creature(tk.t, 0.44, 0.88, 0.28 + tk.h * 0.48, (c, w, h) => specimen(c, id, w, h, S.t, 6, h - 12));
-    const nm = label({ worm: 'Ver', snail: 'Escargot', larve: 'Larve', fourmi: 'Fourmis', taupe: 'Taupe' }[id], { size: 40, h: 0.11 }); nm.position.set(0, 0.07, 0.34); tk.t.add(nm);
     // Bulles qui montent.
     const n = 12, bp = new Float32Array(n * 3), bs = []; for (let i = 0; i < n; i++) { bs.push(Math.random()); bp[i * 3] = (Math.random() - 0.5) * 0.3; bp[i * 3 + 2] = (Math.random() - 0.5) * 0.3; }
     const bg = new T.BufferGeometry(); bg.setAttribute('position', new T.BufferAttribute(bp, 3));
     const bub = new T.Points(bg, new T.PointsMaterial({ map: glowTex, color: 0xffffff, size: 0.035, transparent: true, opacity: 0.8, blending: T.AdditiveBlending, depthWrite: false })); tk.t.add(bub);
-    tanks.push({ id, tk, cr, bg, bs, n }); org.push(cr);
+    tanks.push({ id, tk, cr, bg, bs, n }); org.push(cr); tankObjs.push(tk.t);
     pick(tk.t, () => labGo('tank', id));
   });
   const title = label('CUVES DES ORGANISMES', { size: 46, h: 0.16 }); title.position.set(0, 1.92, 0); g.add(title); titles[station.k] = title;
@@ -328,7 +329,7 @@ function buildCol() {
     const ghost = new T.LineSegments(new T.EdgesGeometry(geo), new T.LineBasicMaterial({ color: 0x5fe3ff, transparent: true, opacity: 0.35 }));
     real.position.y = ghost.position.y = 0.9; it.add(real, ghost);
     const halo = glow(o.c, 0.55, 0.4); halo.position.y = 0.9; it.add(halo);
-    const nm = label('???', { size: 40, h: 0.12, fit: 'Améthyste' }); nm.position.set(0, 0.42, 0.24); it.add(nm);
+    const nm = label('???', { size: 40, h: 0.17, sub: ' ', fit: 'Améthyste' }); nm.position.set(0, 0.42, 0.24); it.add(nm);
     items.push({ o, it, real, ghost, halo, nm, cone, has: null });
     pick(it, () => { labGo('col'); setTimeout(() => focusOre(o.k), 60); });
   });
@@ -337,7 +338,7 @@ function buildCol() {
     if (!visible(4)) return;
     for (const it of items) {
       const has = G.disc.has(it.o.k);
-      if (has !== it.has) { it.has = has; it.real.visible = it.halo.visible = has; it.ghost.visible = !has; it.cone.material.opacity = has ? 0.1 : 0.03; it.nm.userData.set(has ? it.o.n : '???'); }
+      if (has !== it.has) { it.has = has; it.real.visible = it.halo.visible = has; it.ghost.visible = !has; it.cone.material.opacity = has ? 0.1 : 0.03; it.nm.userData.set(has ? it.o.n : '???', has ? fmt(it.o.v) + ' / unité' : 'non découvert'); }
       const r = S.t * 0.6 + it.o.v * 0.01; it.real.rotation.set(0.3, r, 0.1); it.ghost.rotation.copy(it.real.rotation);
       it.real.position.y = it.ghost.position.y = 0.92 + Math.sin(S.t * 1.5 + it.o.v) * 0.025;
     }
@@ -371,9 +372,13 @@ function buildShop() {
 }
 
 /* ---------- Caméra ---------- */
-// Cadrage : distance pour que la largeur w et la hauteur h tiennent dans la zone visible (au-dessus de la feuille).
-let vis = { top: 0, bot: 0, h: 1, w: 1 };
+// Cadrage : la machine tient dans un rectangle de l'écran (F), le reste est laissé à ses commandes.
+let vis = { w: 1, h: 1 };
+const F = { l: 0, t: 0, r: 1, b: 1 }, FT = { l: 0, t: 0, r: 1, b: 1 };
 const FOV = 46;
+// Part de la hauteur laissée à la machine ; dessous, ses commandes (1 : pas de bloc dessous).
+const FR = [1, 0.5, 0.4, 0.5, 1, 0.5];
+const FICHE_W = 0.38; // fiche ouverte : la cuve à gauche, les commandes à droite
 function fitDist(w, h) {
   const tv = Math.tan((FOV * Math.PI) / 360), asp = vis.w / Math.max(1, vis.h), th = tv * asp;
   return Math.max((w / 2) / th, (h / 2) / tv) * 1.06;
@@ -388,97 +393,131 @@ function aim() {
   // On reste dans la salle.
   const r = Math.hypot(wantP.x, wantP.z); if (r > ROOM - 0.8) wantP.multiplyScalar((ROOM - 0.8) / r);
 }
-// Zone visible : du bas des compteurs du haut au bord de la feuille. Le centre optique y est recalé.
+const bounds = () => {
+  const cs = getComputedStyle(document.documentElement);
+  return { t: (parseFloat(cs.getPropertyValue('--labT')) || 150) + 2, b: innerHeight - (parseFloat(cs.getPropertyValue('--labB')) || 96) };
+};
+// Rectangle visé pour la machine selon le poste et la fiche ouverte.
+function target() {
+  const W = innerWidth, { t, b } = bounds(), av = b - t;
+  if (S.st === 0 && S.tank >= 0) { FT.l = 0; FT.r = Math.round(W * FICHE_W); FT.t = t + 10; FT.b = b - 10; return; }
+  FT.l = 0; FT.r = W; FT.t = t + (FR[S.st] < 1 ? 26 : 30); FT.b = FR[S.st] < 1 ? t + av * FR[S.st] : b - 64;
+}
+// Projection recentrée sur F : le poste regardé tombe au milieu de son rectangle.
 function layout() {
-  const W = innerWidth, H = innerHeight, cs = getComputedStyle(document.documentElement);
-  const labT = parseFloat(cs.getPropertyValue('--labT')) || 150, labB = parseFloat(cs.getPropertyValue('--labB')) || 96;
-  vis.top = labT + 58; vis.bot = H - labB - sheetH(); vis.h = Math.max(80, vis.bot - vis.top); vis.w = W;
-  const yc = (vis.top + vis.bot) / 2, Hf = 2 * Math.max(yc, H - yc);
-  cam.fov = (2 * Math.atan(Math.tan((FOV * Math.PI) / 360) * Hf / vis.h) * 180) / Math.PI; cam.aspect = W / Hf;
-  cam.setViewOffset(W, Hf, 0, Hf / 2 - yc, W, H); cam.updateProjectionMatrix();
-  bar.style.top = Math.round(labT - 2) + 'px';
+  const W = innerWidth, H = innerHeight, xc = (F.l + F.r) / 2, yc = (F.t + F.b) / 2, vw = Math.max(80, F.r - F.l), vh = Math.max(80, F.b - F.t);
+  vis.w = vw; vis.h = vh;
+  const Hf = 2 * Math.max(yc, H - yc), Wf = 2 * Math.max(xc, W - xc);
+  cam.fov = (2 * Math.atan(Math.tan((FOV * Math.PI) / 360) * Hf / vh) * 180) / Math.PI; cam.aspect = Wf / Hf;
+  cam.setViewOffset(Wf, Hf, Wf / 2 - xc, Hf / 2 - yc, W, H); cam.updateProjectionMatrix();
 }
 
-/* ---------- Feuille (panneau) à trois hauteurs ---------- */
-const panel = () => document.querySelector('#lab .panel');
-function sheetH() {
-  const cs = getComputedStyle(document.documentElement), labT = parseFloat(cs.getPropertyValue('--labT')) || 150, labB = parseFloat(cs.getPropertyValue('--labB')) || 96;
-  const avail = innerHeight - labT - labB, st = G.tut !== -1 ? 'full' : S.sheet;
-  return Math.round(st === 'full' ? avail : st === 'mini' ? Math.min(118, avail) : clamp(avail * 0.56, 260, avail));
+/* ---------- Commandes posées contre les machines ---------- */
+// Des blocs HTML (texte net, vrais boutons) accrochés à un point 3D : ils suivent la machine quand la salle tourne.
+let HL = null, hint = null;
+const cons = [], tags = [];
+const _v = new T.Vector3();
+const NAMES = { worm: 'Ver', snail: 'Escargot', larve: 'Larve', fourmi: 'Fourmis', taupe: 'Taupe' };
+function project(v) { _v.copy(v).project(cam); return [(_v.x + 1) / 2 * innerWidth, (1 - _v.y) / 2 * innerHeight, _v.z]; }
+const stAnchor = (i) => { const a = i * STEP; return new T.Vector3(Math.sin(a) * RS, ST[i].y, -Math.cos(a) * RS); };
+function buildHolo() {
+  HL = document.createElement('div'); HL.id = 'holo'; document.body.appendChild(HL);
+  const N = labNodes();
+  const mk = (st, node, mode, cls) => { const el = document.createElement('div'); el.className = 'hc ' + cls; el.appendChild(node); HL.appendChild(el); const c = { el, st, mode, ck: '' }; cons.push(c); return c; };
+  mk(1, N.fusion, 'below', 'hfus'); mk(2, N.souche, 'below', 'hsou'); mk(3, N.forge, 'below', 'hins'); mk(5, N.shop, 'below', 'hshop');
+  const fi = mk(0, N.fiche, 'right', 'hfi');
+  // Glisser sur la fiche : espèce suivante ou précédente.
+  let fx = 0, fy = 0, fo = false;
+  fi.el.addEventListener('pointerdown', (e) => { fx = e.clientX; fy = e.clientY; fo = true; });
+  fi.el.addEventListener('pointerup', (e) => { if (!fo) return; fo = false; const dx = e.clientX - fx, dy = e.clientY - fy; if (Math.abs(dx) > 60 && Math.abs(dy) < Math.abs(dx) * 0.6) step(dx < 0 ? 1 : -1); });
+  fi.el.addEventListener('pointercancel', () => { fo = false; });
+  // Étiquettes au pied des cuves : nom, niveau, pastille quand une amélioration est possible. Les toucher ouvre la fiche.
+  SPECIES.forEach(([id], k) => {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'htag'; b.dataset.id = id;
+    b.addEventListener('click', () => { sfx.tap(); vib(8); labGo('tank', id); });
+    HL.appendChild(b); tags.push({ b, el: b, id, k, h: '', ck: '' });
+  });
+  // Bouton de fermeture de la fiche (revient à la vue des cuves).
+  const x = document.createElement('button'); x.type = 'button'; x.className = 'hclose'; x.setAttribute('aria-label', 'Fermer la fiche'); x.innerHTML = '<svg class="i"><use href="#i-x"/></svg>';
+  x.addEventListener('click', () => { sfx.tap(); labGo('org'); }); N.fiche.prepend(x);
+  // Première visite : on montre qu'il suffit de glisser.
+  let seen = false; try { seen = localStorage.getItem('zl-swipe') === '1'; } catch (e) { /* ignore */ }
+  if (!seen) { hint = document.createElement('div'); hint.className = 'hhint'; hint.innerHTML = '<i></i><span>Glissez pour passer d\'une machine à l\'autre</span>'; HL.appendChild(hint); }
+  labRefresh();
 }
-function setSheet(st, snd = true) {
-  if (st === S.sheet) return; S.sheet = st; try { localStorage.setItem('zl-sheet', st); } catch (e) { /* ignore */ }
-  document.documentElement.style.setProperty('--sh', sheetH() + 'px'); document.body.dataset.sheet = st;
-  layout(); if (snd) { sfx.tap(); vib(8); }
+function swiped() { if (!hint) return; hint.classList.add('off'); const h = hint; hint = null; setTimeout(() => h.remove(), 500); try { localStorage.setItem('zl-swipe', '1'); } catch (e) { /* ignore */ } }
+let fz = 0, tagT = 0;
+const css = (c, x, y, w, mh, o) => {
+  const k = `${x | 0},${y | 0},${w | 0},${mh | 0},${o.toFixed(2)}`; if (k === c.ck) return; c.ck = k;
+  const st = c.el.style; st.transform = `translate3d(${x | 0}px,${y | 0}px,0)`; st.opacity = o.toFixed(2);
+  if (w) st.width = (w | 0) + 'px'; if (mh) st.maxHeight = (mh | 0) + 'px';
+  st.visibility = o < 0.02 ? 'hidden' : 'visible'; st.pointerEvents = o > 0.6 ? 'auto' : 'none';
+};
+function holo(dt) {
+  const W = innerWidth, { b } = bounds();
+  fz += ((S.st === 0 && S.tank >= 0 ? 1 : 0) - fz) * Math.min(1, dt * 10);
+  const near = (i) => clamp(1 - Math.abs(angDiff(S.yaw, i * STEP)) / (STEP * 0.5), 0, 1);
+  const xc = (F.l + F.r) / 2;
+  for (const c of cons) {
+    let o = near(c.st); if (c.mode === 'right') o *= fz;
+    if (o <= 0.01) { css(c, -9999, 0, 0, 0, 0); continue; }
+    if (c.mode === 'right') {
+      // Fiche : à droite de la cuve, elle la suit.
+      if (S.tank >= 0) S.lt = S.tank; const [px] = project(tankObjs[S.lt || 0].getWorldPosition(_p)), w = W - F.r - 8;
+      css(c, F.r + 2 + (px - xc), F.t, w, F.b - F.t, o);
+    } else {
+      const [px] = project(stAnchor(c.st)), w = Math.min(W - 16, 460), top = F.b + 6;
+      css(c, (W - w) / 2 + (px - xc), top, w, b - 8 - top, o);
+    }
+  }
+  // Étiquettes des cuves (vue d'ensemble seulement).
+  const ot = near(0) * (1 - fz);
+  if ((tagT -= dt) <= 0) { tagT = 0.3; for (const t of tags) { const i = tankInfo(t.id), h = `<b>${NAMES[t.id]}</b><span>${i.own ? 'Niv. ' + i.lvl : 'À créer'}</span>${i.can ? '<i></i>' : ''}`; if (h !== t.h) { t.h = h; t.b.innerHTML = h; t.b.classList.toggle('egg', !i.own); } } }
+  for (const t of tags) {
+    if (ot <= 0.01) { css(t, -9999, 0, 0, 0, 0); continue; }
+    _p.set(0, 0.06, 0.36); tankObjs[t.k].localToWorld(_p); const [x, y] = project(_p);
+    css(t, x, y, 0, 0, ot);
+  }
+  if (hint) hint.style.opacity = (near(S.st) * (S.drag ? 0.3 : 1)).toFixed(2);
 }
-function sheetDrag() {
-  const p = panel(), grip = document.createElement('div'); grip.className = 'grip'; grip.innerHTML = '<i></i>'; p.prepend(grip);
-  let y0 = 0, h0 = 0, on = false, moved = 0;
-  const start = (e) => { on = true; moved = 0; y0 = e.clientY; h0 = sheetH(); p.parentElement.classList.add('drag'); e.target.setPointerCapture && e.target.setPointerCapture(e.pointerId); };
-  const move = (e) => { if (!on) return; const d = y0 - e.clientY; moved = Math.max(moved, Math.abs(d)); document.documentElement.style.setProperty('--sh', clamp(h0 + d, 90, innerHeight) + 'px'); };
-  const end = (e) => {
-    if (!on) return; on = false; p.parentElement.classList.remove('drag');
-    const d = y0 - e.clientY, order = ['mini', 'mid', 'full'], i = order.indexOf(S.sheet);
-    let k = i; if (moved < 6) k = (i + 1) % 3; else if (d > 40) k = Math.min(2, i + 1 + (d > 260 ? 1 : 0)); else if (d < -40) k = Math.max(0, i - 1 - (d < -260 ? 1 : 0));
-    S.sheet = ''; setSheet(order[k]);
-  };
-  for (const n of [grip, p.querySelector('.lh')]) { n.addEventListener('pointerdown', start); n.addEventListener('pointermove', move); n.addEventListener('pointerup', end); n.addEventListener('pointercancel', end); }
-}
-
-/* ---------- Barre des postes ---------- */
-let bar = null;
-function buildBar() {
-  bar = document.createElement('div'); bar.id = 'st3d';
-  bar.innerHTML = `<button class="ar" data-d="-1" type="button" aria-label="Poste précédent"><svg class="i"><use href="#i-next"/></svg></button><div class="nm"><b></b><span>${ST.map(() => '<i></i>').join('')}</span></div><button class="ar" data-d="1" type="button" aria-label="Poste suivant"><svg class="i"><use href="#i-next"/></svg></button>`;
-  document.body.appendChild(bar);
-  bar.querySelectorAll('.ar').forEach((b) => b.addEventListener('click', () => step(+b.dataset.d)));
-  bar.querySelectorAll('.nm i').forEach((d, k) => d.addEventListener('click', () => goStation(k, true)));
-}
-function refreshBar() { bar.querySelector('b').textContent = ST[S.st].n; bar.querySelectorAll('.nm i').forEach((d, k) => d.classList.toggle('on', k === S.st)); }
 
 /* ---------- Navigation ---------- */
 function nearestYaw(i) { return S.yaw + angDiff(S.yaw, i * STEP); }
-// Va au poste i. user : demandé par le joueur (on prévient alors le panneau).
-function goStation(i, user) {
-  i = ((i % NS) + NS) % NS; const ch = i !== S.st; S.st = i; S.yawT = nearestYaw(i); if (user) S.tank = -1;
-  refreshBar(); if (ch && user) { sfx.whoosh(true); vib(10); }
-  if (user) { labGo(ST[i].id); onNav(ST[i].tab); }
-}
 function step(d) {
-  // Dans les cuves avec une fiche ouverte : on passe d'une espèce à l'autre avant de changer de poste.
+  // Fiche ouverte : on passe d'une espèce à l'autre avant de changer de poste.
   if (S.st === 0 && S.tank >= 0) { const k = S.tank + d; if (k >= 0 && k < SPECIES.length) { S.tank = k; sfx.tap(); vib(8); labGo('tank', SPECIES[k][0]); return; } }
-  goStation(S.st + d, true);
+  const i = (((S.st + d) % NS) + NS) % NS; S.st = i; S.tank = -1; S.yawT = nearestYaw(i); sfx.whoosh(true); vib(10);
+  labGo(ST[i].id); onNav(ST[i].tab);
 }
-// Le panneau a changé de vue : la caméra suit.
+// Le labo a changé de vue (fiche ouverte, navigation, mission) : la caméra suit.
 function onView(tab, view, cur) {
   let i = ST.findIndex((s) => s.tab === tab && s.id === tab); let tk = -1;
   if (tab === 'org') { i = view === 'fusion' ? 1 : view === 'souche' ? 2 : 0; if (view === 'fiche') tk = SPECIES.findIndex((s) => s[0] === cur); }
   if (i < 0) return;
-  if (i !== S.st || tk !== S.tank) { S.st = i; S.tank = tk; S.yawT = nearestYaw(i); refreshBar(); }
+  if (i !== S.st || tk !== S.tank) { S.st = i; S.tank = tk; S.yawT = nearestYaw(i); }
 }
 
 /* ---------- Gestes sur la scène ---------- */
 function gestures() {
-  let px = 0, py = 0, sx = 0, sy = 0, t0 = 0, mode = '', vx = 0, lt = 0, yaw0 = 0, h0 = 0;
-  cv.addEventListener('pointerdown', (e) => { if (!active) return; S.drag = { id: e.pointerId }; mode = ''; sx = px = e.clientX; sy = py = e.clientY; t0 = lt = performance.now(); vx = 0; yaw0 = S.yaw; h0 = sheetH(); cv.setPointerCapture(e.pointerId); });
+  let px = 0, sx = 0, sy = 0, t0 = 0, mode = '', vx = 0, lt = 0, yaw0 = 0;
+  cv.addEventListener('pointerdown', (e) => { if (!active) return; S.drag = { id: e.pointerId }; mode = ''; sx = px = e.clientX; sy = e.clientY; t0 = lt = performance.now(); vx = 0; yaw0 = S.yaw; cv.setPointerCapture(e.pointerId); });
   cv.addEventListener('pointermove', (e) => {
     if (!S.drag) return; const now = performance.now(), dx = e.clientX - sx, dy = e.clientY - sy;
-    if (!mode && Math.hypot(dx, dy) > 9) mode = Math.abs(dx) > Math.abs(dy) ? 'rot' : 'sheet';
+    if (!mode && Math.hypot(dx, dy) > 9) mode = Math.abs(dx) > Math.abs(dy) * 0.8 ? (S.st === 0 && S.tank >= 0 ? 'tank' : 'rot') : 'v';
     if (mode === 'rot') { const k = (STEP * 1.15) / Math.max(260, innerWidth); S.yawT = S.yaw = yaw0 - dx * k; vx = (e.clientX - px) / Math.max(1, now - lt); }
-    if (mode === 'sheet') document.documentElement.style.setProperty('--sh', clamp(h0 - dy, 90, innerHeight) + 'px');
-    px = e.clientX; py = e.clientY; lt = now;
+    px = e.clientX; lt = now;
   });
   const end = (e) => {
-    if (!S.drag) return; const dx = e.clientX - sx, dy = e.clientY - sy; S.drag = null;
+    if (!S.drag) return; const dx = e.clientX - sx; S.drag = null;
+    if (mode === 'tank') { if (Math.abs(dx) > 40) step(dx < 0 ? 1 : -1); return; }
     if (mode === 'rot') {
+      swiped();
       // Lancer : la vitesse du doigt emporte vers le poste voisin.
       const proj = S.yaw - vx * STEP * 0.55, i = Math.round(proj / STEP), k = ((i % NS) + NS) % NS;
-      if (S.st === 0 && S.tank >= 0 && k === 0 && Math.abs(dx) > 30) { step(dx < 0 ? 1 : -1); S.yawT = nearestYaw(0); return; }
-      S.yawT = i * STEP; S.yaw = S.yaw; const ch = k !== S.st; S.st = k; S.tank = -1; refreshBar();
+      S.yawT = i * STEP; const ch = k !== S.st; S.st = k; S.tank = -1;
       if (ch) { sfx.whoosh(true); vib(10); } labGo(ST[k].id); onNav(ST[k].tab); return;
     }
-    if (mode === 'sheet') { const order = ['mini', 'mid', 'full'], i = order.indexOf(S.sheet); const k = dy < -40 ? Math.min(2, i + 1) : dy > 40 ? Math.max(0, i - 1) : i; S.sheet = ''; setSheet(order[k]); return; }
-    if (performance.now() - t0 < 500) tap(e.clientX, e.clientY);
+    if (!mode && performance.now() - t0 < 500) tap(e.clientX, e.clientY);
   };
   cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
 }
@@ -486,9 +525,9 @@ function tap(x, y) {
   const nd = new T.Vector2((x / innerWidth) * 2 - 1, -(y / innerHeight) * 2 + 1);
   ray.setFromCamera(nd, cam);
   const hits = ray.intersectObjects(picks.map((p) => p.o), false);
-  if (hits.length) { const p = picks.find((q) => q.o === hits[0].object); if (p) { sfx.tap(); vib(10); p.go(); if (S.sheet === 'mini') setSheet('mid', false); return; } }
-  // Toucher le vide : la feuille se range pour profiter de la vue, ou revient.
-  setSheet(S.sheet === 'mini' ? 'mid' : 'mini');
+  if (hits.length) { const p = picks.find((q) => q.o === hits[0].object); if (p) { sfx.tap(); vib(10); p.go(); return; } }
+  // Toucher le vide dans une fiche : on recule vers les cuves.
+  if (S.st === 0 && S.tank >= 0) { sfx.tap(); labGo('org'); }
 }
 
 /* ---------- Cycle de vie ---------- */
@@ -506,25 +545,25 @@ export function init(opts = {}) {
   const pm = new T.PMREMGenerator(R); env = pm.fromScene(new T.RoomEnvironment(), 0.04).texture; scene.environment = env; pm.dispose();
   glowTex = GLOW(); mats();
   buildRoom(); buildOrg(); buildFusion(); buildSouche(); buildIns(); buildCol(); buildShop();
-  buildBar(); sheetDrag(); gestures();
+  hooks.m3 = true; hooks.view = onView; hooks.close = hide;
+  buildHolo(); gestures();
+  target(); Object.assign(F, FT); layout();
   aim(); cam.position.copy(wantP); cam.lookAt(wantL); try { R.compile(scene, cam); } catch (e) { /* compilation à la volée */ }
-  try { S.sheet = localStorage.getItem('zl-sheet') || 'mid'; } catch (e) { S.sheet = 'mid'; }
-  if (!['mini', 'mid', 'full'].includes(S.sheet)) S.sheet = 'mid';
-  document.body.dataset.sheet = S.sheet;
-  hooks.view = onView; hooks.close = hide;
-  addEventListener('resize', () => { if (!ok) return; R.setSize(innerWidth, innerHeight, false); document.documentElement.style.setProperty('--sh', sheetH() + 'px'); layout(); });
+  addEventListener('resize', () => { if (!ok) return; R.setSize(innerWidth, innerHeight, false); target(); Object.assign(F, FT); layout(); });
   document.body.classList.add('lab3d');
   ok = true;
   const st = labState(); if (st) onView(st.tab, st.view, st.cur);
-  S.yaw = S.yawT; refreshBar();
+  S.yaw = S.yawT;
   return true;
 }
 export const ready = () => ok;
+// Écran d'une étiquette de cuve (pour le tutoriel).
+export const tagEl = (id) => { const t = tags.find((q) => q.id === id); return t && t.b; };
 // Entrée : la caméra plonge depuis le haut du dôme jusqu'au poste.
 export function show() {
-  if (!ok) return; active = true; document.body.classList.add('in3d');
-  document.documentElement.style.setProperty('--sh', sheetH() + 'px'); layout();
+  if (!ok) return; active = true; document.body.classList.add('in3d'); labRefresh();
   const st = labState(); if (st) onView(st.tab, st.view, st.cur); S.yaw = S.yawT;
+  target(); Object.assign(F, FT); layout();
   aim(); S.intro = RM ? 0 : 1; camL.copy(wantL);
   camP.set(wantP.x * 0.3, 7.5, wantP.z * 0.3); if (RM) camP.copy(wantP);
 }
@@ -537,23 +576,23 @@ export function frame(dt) {
   // Rotation : suit le doigt, sinon glisse vers le poste visé.
   if (!S.drag) S.yaw += angDiff(S.yaw, S.yawT) * Math.min(1, dt * (RM ? 20 : 7));
   if (!S.drag && Math.abs(angDiff(S.yaw, S.yawT)) < 1e-4) S.yaw = S.yawT;
+  // Cadrage : le rectangle de la machine glisse vers sa cible (fiche ouverte, poste avec commandes…).
+  target(); let mv = false; const kf = Math.min(1, dt * (RM ? 30 : 8));
+  for (const q of ['l', 't', 'r', 'b']) { const d = FT[q] - F[q]; if (Math.abs(d) > 0.3) { F[q] += d * kf; mv = true; } else F[q] = FT[q]; }
+  if (mv) layout();
   aim();
   const k = 1 - Math.exp(-dt * (S.drag ? 18 : RM ? 30 : S.intro > 0 ? 2.6 : 6));
   camP.lerp(wantP, k); camL.lerp(wantL, k); S.intro = Math.max(0, S.intro - dt);
-  cam.position.copy(camP); cam.lookAt(camL);
+  cam.position.copy(camP); cam.lookAt(camL); cam.updateMatrixWorld();
   crFocus = S.st === 0 && S.tank >= 0 ? org[S.tank] : null;
   for (const f of tickers) f(dt);
   flushCreatures();
-  // Le nom du poste courant est déjà dans la barre : on n'affiche que les voisins.
-  titles.forEach((t, i) => { const o = i === S.st && !S.drag ? 0 : 0.9; t.material.opacity += (o - t.material.opacity) * Math.min(1, dt * 8); });
-  // Qualité adaptative : si les images tardent, on baisse la résolution (et on la remonte si tout va bien).
-  // Plancher à 1,5 : en dessous l'image devient floue. On remonte dès que tout va bien.
+  holo(dt);
+  // Les noms des postes s'effacent derrière une fiche ouverte.
+  titles.forEach((t, i) => { const o = i === 0 && fz > 0.05 ? 0 : 1; t.material.opacity += (o - t.material.opacity) * Math.min(1, dt * 10); });
+  // Qualité adaptative, plancher à 1,5 (en dessous l'image devient floue) ; on remonte dès que tout va bien.
   S.slow = S.slow * 0.95 + (dt > 1 / 50 ? 1 : dt < 1 / 58 ? -1 : 0) * 0.05;
   if (S.slow > 0.6 && S.pr > 1.5) { S.pr = Math.max(1.5, S.pr - 0.25); R.setPixelRatio(S.pr); R.setSize(innerWidth, innerHeight, false); S.slow = 0; }
   else if (S.slow < -0.9 && S.pr < S.prMax) { S.pr = Math.min(S.prMax, S.pr + 0.25); R.setPixelRatio(S.pr); R.setSize(innerWidth, innerHeight, false); S.slow = 0; }
-  // Seule la bande au-dessus de la feuille est dessinée : le reste est caché par le panneau.
-  const band = Math.min(innerHeight, Math.round(vis.bot + 28));
-  R.setScissorTest(false); R.clear(); // effacement complet : quasi gratuit, évite les restes sous la feuille
-  R.setScissorTest(true); R.setScissor(0, innerHeight - band, innerWidth, band);
   R.render(scene, cam);
 }

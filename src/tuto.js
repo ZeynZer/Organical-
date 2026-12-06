@@ -15,6 +15,8 @@ let E = null, api = null, cur = -2, sp = null, dragAt = -1e9, stepT = 0;
 const world = (x, y, r) => { const R = Math.max(42, r * V.sc); return { x: V.offX + x * V.sc - R, y: (y - V.camY) * V.sc - R, w: 2 * R, h: 2 * R, round: 1 }; };
 const dom = (sel, pad = 8) => { const n = $(sel); if (!n || n.hidden) return null; const b = n.getBoundingClientRect(); if (!b.width) return null; return { x: b.left - pad, y: b.top - pad, w: b.width + 2 * pad, h: b.height + 2 * pad, round: 0 }; };
 const worm = () => G.worms[0], snail = () => G.snails[0];
+// Labo 3D : on entre par le bouton Labo et on touche directement la cuve.
+const is3d = () => document.body.classList.contains('nav3d');
 const forgeBusy = () => { const f = G.forge; return f.pend > 0 || f.queue.length > 0 || !!f.cur || f.stock.length > 0 || (f.out || 0) > 0; };
 
 const STEPS = [
@@ -30,10 +32,10 @@ const STEPS = [
     tgt: () => world(FX, surfAt(FX) - 52, 62), wy: () => surfAt(FX) - 40, done: () => G.st.sales > 0 },
   { t: 'Les missions', p: 'Chaque mission accomplie rapporte une prime. Touchez la carte pour la récupérer.',
     tgt: () => dom('#goal'), done: () => { const g = $('#goal'); return G.goal > 0 && (g.hidden || !g.classList.contains('done')); } },
-  { t: 'Le laboratoire', p: 'Touchez Organismes pour entrer dans le labo, où tout s\'améliore.',
-    tgt: () => dom('.nb[data-go=org]', 2), done: () => isOpen() },
-  { t: 'La fiche du ver', p: 'Chaque organisme a sa fiche : touchez la carte du ver de terre pour l\'ouvrir.',
-    tgt: () => (isOpen() ? dom('.card[data-id=worm]', 6) : null), done: () => curView() === 'fiche' || G.wormLvl >= 2 },
+  { t: 'Le laboratoire', p: () => (is3d() ? 'Touchez Labo pour entrer dans le laboratoire, où tout s\'améliore.' : 'Touchez Organismes pour entrer dans le labo, où tout s\'améliore.'),
+    tgt: () => dom(is3d() ? '.nb[data-go=lab]' : '.nb[data-go=org]', 2), done: () => isOpen() },
+  { t: 'La fiche du ver', p: () => (is3d() ? 'Chaque organisme vit dans sa cuve : touchez celle du ver de terre pour l\'ouvrir.' : 'Chaque organisme a sa fiche : touchez la carte du ver de terre pour l\'ouvrir.'),
+    tgt: () => (isOpen() ? dom(document.body.classList.contains('in3d') ? '.htag[data-id=worm]' : '.card[data-id=worm]', 6) : null), done: () => curView() === 'fiche' || G.wormLvl >= 2 },
   { t: 'Caractéristiques', p: () => { const c = traitPrice('worm', 'dig'); return G.money >= c ? 'Améliorez le Creusage : le ver creusera plus vite.' : `Améliorez une caractéristique dès que vous aurez ${fmt(c)}.`; },
     tgt: () => (isOpen() && curView() === 'fiche' ? dom('.trait[data-k=dig] .evo', 6) : null), done: () => G.wormLvl >= 2,
     enter: () => setTimeout(() => { const n = $('.trait[data-k=dig]'); n && n.scrollIntoView({ block: 'center', behavior: 'smooth' }); }, 350) },

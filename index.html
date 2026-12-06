@@ -137,24 +137,50 @@ svg.i{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.6;stro
 #lab3d{position:fixed;inset:0;width:100%;height:100%;z-index:4;opacity:0;pointer-events:none;touch-action:none;display:block}
 .in3d #lab3d{pointer-events:auto}
 .lab3d.in3d .labbg{opacity:0}
-.lab3d .lab{top:auto;height:var(--sh,60%);transition:opacity .3s,height .38s var(--ease)}
-.lab3d .lab.drag{transition:opacity .3s}
-.lab3d .panel{padding-top:0;background:linear-gradient(180deg,#071824,#040c14);box-shadow:0 -12px 40px rgba(0,0,0,.45)}
-.grip{display:none}
-.lab3d .grip{display:flex;justify-content:center;padding:8px 0 6px;cursor:grab;touch-action:none}
-.grip i{width:44px;height:5px;border-radius:3px;background:rgba(190,236,255,.45)}
-.lab3d .lh{touch-action:none;cursor:grab;padding-bottom:8px}
-.lab3d[data-sheet=mini] .lh p{display:none}
-#st3d{position:fixed;left:50%;translate:-50% 0;z-index:6;display:none;align-items:center;gap:6px;padding:4px;border-radius:999px;background:rgba(4,14,24,.6);border:1px solid var(--line);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);opacity:0;transition:opacity .3s}
-.in3d #st3d{display:flex;opacity:1}
-#st3d .ar{width:42px;height:42px;border-radius:50%;border:1px solid rgba(110,225,255,.25);background:rgba(95,227,255,.1);color:var(--ink);display:grid;place-items:center;cursor:pointer}
-#st3d .ar:active{background:rgba(95,227,255,.3)}
-#st3d .ar[data-d="-1"] svg{transform:scaleX(-1)}
-#st3d .nm{display:grid;justify-items:center;gap:5px;min-width:168px;padding:0 4px}
-#st3d b{font-size:12px;letter-spacing:.12em;text-transform:uppercase;white-space:nowrap}
-#st3d .nm span{display:flex;gap:5px;align-items:center}
-#st3d i{width:6px;height:6px;border-radius:3px;background:rgba(190,236,255,.3);cursor:pointer;transition:width .25s,background .25s}
-#st3d i.on{background:var(--cy);box-shadow:0 0 8px var(--cy);width:16px}
+/* Labo 3D : pas de panneau, les commandes sont posées contre chaque machine et la suivent. */
+.lab3d.in3d #lab{opacity:0;pointer-events:none}
+#holo{position:fixed;inset:0;z-index:5;pointer-events:none;display:none}
+.in3d #holo{display:block}
+.hc{position:absolute;left:0;top:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none;padding:10px;border-radius:20px;background:linear-gradient(165deg,rgba(24,84,116,.5),rgba(3,12,20,.78));border:1px solid rgba(110,225,255,.3);box-shadow:inset 0 1px 0 rgba(190,240,255,.12),0 12px 30px rgba(0,0,0,.4),0 0 26px rgba(95,227,255,.12);will-change:transform,opacity;visibility:hidden}
+.hc::-webkit-scrollbar{display:none}
+.hc::before{content:'';position:sticky;display:block;top:-10px;margin:-10px auto 8px;width:56px;height:3px;border-radius:2px;background:var(--cy);box-shadow:0 0 12px var(--cy)}
+.hc.hfi::before{display:none}
+.hc .sec{display:grid;gap:8px}
+.hc .back,.hc .terra,.hc .fus canvas,.hc .kp,.hc .ti,.hc .tt small,.hc .card .tank,.hc .card .lat,.hc .shop .si{display:none}
+.hc .fus{height:auto}.hc .res{position:relative;left:auto;right:auto;bottom:auto}
+.hc .trait{grid-template-columns:minmax(0,1fr) auto;gap:8px;padding:8px 8px 8px 10px;border-radius:14px}
+.hc .tt b{font-size:13.5px;flex-wrap:wrap;gap:2px 6px}.hc .tv{font-size:12px}
+.hc .trait .evo{min-height:42px;padding:0 9px}
+.hc .adn{grid-template-columns:40px minmax(0,1fr);padding:9px 12px;gap:10px;border-radius:16px}.hc .adn .gx{width:40px;height:40px;border-radius:12px}.hc .adn .gx svg{width:22px;height:22px}.hc .adn b{font-size:17px}
+.hc .gh{margin:2px 2px 0;font-size:13px}.hc .gh small{font-size:11px}
+.hc .gen{grid-template-columns:1fr 1fr;gap:6px}
+.hc .hold{min-height:48px;font-size:13.5px}
+.hc .fi{font-size:12px;margin:0 2px}
+.hc .card{grid-template-columns:1fr;padding:0;background:none;border:0;box-shadow:none}
+.hc .card .ch h3{font-size:17px}.hc .card .role{margin:2px 0 8px;font-size:12px}
+.hc .shopL{grid-template-columns:1fr 1fr;gap:8px}
+.hc .shop{grid-template-columns:1fr;padding:10px;gap:4px;border-radius:16px}.hc .shop h3{font-size:14px}.hc .shop p{font-size:11.5px;margin:2px 0 6px}
+.hc .shop .acts button{flex-basis:auto;min-height:42px;padding:0 10px;font-size:13px}
+.hc .fh{padding-right:40px}.hc .fh h3{font-size:17px}
+.hc .auto{display:block;padding:6px 10px;font-size:11.5px;line-height:1.35}
+.hc .bulk button{min-width:44px;min-height:32px}
+.hc .mu{grid-template-columns:auto minmax(0,1fr);gap:6px 8px}.hc .mu .evo{grid-column:1/-1}
+.hc .popA .pop{min-height:44px;font-size:13px}
+.hc .sec[data-tab=fiche]{position:relative}
+.hclose{position:absolute;top:0;right:0;z-index:1;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;border:1px solid rgba(110,225,255,.35);background:rgba(4,16,26,.7);color:var(--ink);cursor:pointer}
+.hclose svg{width:16px;height:16px}
+.htag{position:absolute;left:0;top:0;translate:-50% 0;display:grid;justify-items:center;padding:4px 8px 5px;border-radius:11px;background:rgba(4,16,26,.74);border:1px solid rgba(110,225,255,.38);color:var(--ink);font:inherit;line-height:1.15;cursor:pointer;visibility:hidden;box-shadow:0 0 14px rgba(95,227,255,.14);will-change:transform,opacity}
+.htag b{font-size:12px;white-space:nowrap}.htag span{font-size:10.5px;font-weight:700;color:var(--cy);white-space:nowrap}
+.htag.egg{border-style:dashed;border-color:rgba(190,240,150,.55)}.htag.egg span{color:#bfff9a}
+.htag i{position:absolute;top:-4px;right:-4px;width:10px;height:10px;border-radius:50%;background:var(--gold);box-shadow:0 0 8px var(--gold);animation:pulse 1.6s ease-in-out infinite}
+.htag:active{transform:scale(.95)}
+.hhint{position:absolute;left:50%;top:calc(var(--labT) + 2px);translate:-50% 0;display:flex;align-items:center;gap:10px;padding:7px 14px;border-radius:999px;background:rgba(4,16,26,.78);border:1px solid var(--line);font-size:12.5px;white-space:nowrap;transition:opacity .4s}
+.hhint i{width:26px;height:4px;border-radius:2px;background:var(--cy);box-shadow:0 0 8px var(--cy);animation:hsw 1.6s ease-in-out infinite}
+.hhint.off{opacity:0!important}
+@keyframes hsw{0%,100%{transform:translateX(-7px)}50%{transform:translateX(7px)}}
+/* Navigation : en 3D, on se déplace dans le labo en le touchant ; la barre sert au reste. */
+.n3{display:none}.nav3d .n3{display:grid}.nav3d .n2{display:none}
+.nav3d #bGoals,.nav3d #bSet{display:none}
 .oc.hl{animation:up .9s ease-out}
 .lh{padding:0 6px 10px}
 .lh h2{margin:0;font-size:19px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;display:flex;align-items:center;gap:8px}
@@ -446,11 +472,15 @@ button:focus-visible{outline:2px solid var(--cy);outline-offset:2px}
 <div id="camB"><button id="cSurf" class="cb gl" type="button" aria-label="Remonter à la surface"><svg class="i"><use href="#i-up"/></svg></button><button id="cDeep" class="cb gl" type="button" aria-label="Aller à l'organisme le plus profond"><svg class="i"><use href="#i-up"/></svg><small></small></button></div>
 <nav id="nav" class="gl" aria-label="Navigation">
   <span class="hl"></span>
-  <button class="nb on" type="button" data-go="home"><svg class="i"><use href="#i-flask"/></svg><span>Labo</span></button>
-  <button class="nb" type="button" data-go="org"><svg class="i"><use href="#i-org"/></svg><span>Organismes</span><i></i></button>
-  <button class="nb" type="button" data-go="col"><svg class="i"><use href="#i-cards"/></svg><span>Cartes</span><i class="g"></i></button>
-  <button class="nb" type="button" data-go="ins"><svg class="i"><use href="#i-up"/></svg><span>Améliorations</span><i></i></button>
+  <button class="nb on n2" type="button" data-go="home"><svg class="i"><use href="#i-flask"/></svg><span>Labo</span></button>
+  <button class="nb on n3" type="button" data-go="home"><svg class="i"><use href="#i-depth"/></svg><span>Terrain</span></button>
+  <button class="nb n3" type="button" data-go="lab"><svg class="i"><use href="#i-flask"/></svg><span>Labo</span><i></i></button>
+  <button class="nb n2" type="button" data-go="org"><svg class="i"><use href="#i-org"/></svg><span>Organismes</span><i></i></button>
+  <button class="nb n2" type="button" data-go="col"><svg class="i"><use href="#i-cards"/></svg><span>Cartes</span><i class="g"></i></button>
+  <button class="nb n2" type="button" data-go="ins"><svg class="i"><use href="#i-up"/></svg><span>Améliorations</span><i></i></button>
+  <button class="nb n3" type="button" data-go="goals"><svg class="i"><use href="#i-trophy"/></svg><span>Missions</span><i class="g"></i></button>
   <button class="nb" type="button" data-go="shop"><svg class="i"><use href="#i-shop"/></svg><span>Boutique</span><i></i></button>
+  <button class="nb n3" type="button" data-go="set"><svg class="i"><use href="#i-gear"/></svg><span>Réglages</span></button>
 </nav>
 
 <div id="lab" class="lab" aria-hidden="true">

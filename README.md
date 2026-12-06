@@ -105,7 +105,7 @@ En entrant dans le labo, on arrive dans une vraie salle circulaire en 3D, sous u
 
 | Poste | Contenu | Onglet ouvert |
 |---|---|---|
-| Cuves des organismes | une cuve animée par espèce, toucher une cuve ouvre sa fiche | Organismes |
+| Cuves des organismes | une cuve animée par espèce, toucher une cuve ouvre sa fiche | fiche de l'espèce |
 | Labo génétique | les deux parents de la fusion sélectionnée, noyau et anneaux qui s'emballent pendant la fusion | Organismes · fusion |
 | Séquenceur d'ADN | double hélice et hologramme de l'ADN rare disponible | Organismes · souche |
 | Raffinerie | four à plasma, niveau et mode de vente | Améliorations |
@@ -114,12 +114,14 @@ En entrant dans le labo, on arrive dans une vraie salle circulaire en 3D, sous u
 
 Ergonomie :
 
-- glisser horizontalement pour tourner d'un poste à l'autre (avec élan), ou utiliser les flèches et les points de la barre ;
-- toucher un objet 3D pour aller directement à l'écran correspondant ;
-- la feuille du bas a trois hauteurs (réduite, moyenne, pleine) : on la tire par sa poignée ou on la règle d'un glissement vertical sur la scène, et la caméra recadre toujours le poste dans l'espace laissé libre ;
-- dans une fiche, les flèches passent d'une espèce à l'autre et la caméra s'approche de sa cuve.
+- on glisse le doigt pour tourner d'une machine à l'autre (avec élan) ; toucher une machine voisine y va aussi ;
+- pas de panneau qui recouvre la scène : les commandes de chaque machine sont posées contre elle et la suivent quand la salle tourne (fusion et maintien sous le labo génétique, génome sous le séquenceur, évolution sous la raffinerie, accélérateurs sous leurs fioles) ;
+- au pied de chaque cuve, une étiquette donne le niveau de l'espèce et s'allume quand une amélioration est possible ; la toucher (ou toucher la cuve) rapproche la caméra et ouvre la fiche à côté de la cuve ;
+- dans une fiche, glisser passe d'une espèce à l'autre, toucher le vide ou la croix revient aux cuves.
 
-La 3D se charge après le démarrage, sans retarder le jeu. La résolution baisse d'elle-même si les images tardent, et les mouvements sont réduits si le système le demande. Sans WebGL, ou avec `?no3d` dans l'adresse, on garde le panneau 2D.
+La barre du bas ne sert plus à se déplacer dans le labo : Terrain, Labo, Missions, Boutique (qui mène au comptoir) et Réglages.
+
+La 3D se charge après le démarrage, sans retarder le jeu. La résolution baisse d'elle-même si les images tardent, et les mouvements sont réduits si le système le demande. Sans WebGL, ou avec `?no3d` dans l'adresse, on garde le panneau 2D et l'ancienne barre (Organismes, Cartes, Améliorations).
 
 three.js est embarqué dans `vendor/three.lab.js`, une version allégée qui ne garde que ce qu'utilise le labo. `vendor/README.md` explique comment la régénérer.
 

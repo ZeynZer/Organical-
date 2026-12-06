@@ -81,6 +81,7 @@ function enterLab(tab) {
 }
 function leaveLab() { setNav('home'); Z.dir = -1; Z.k = Math.min(Z.k, 1); sfx.whoosh(false); document.body.classList.remove('inlab'); document.body.classList.add('zooming'); }
 function nav2(t) {
+  if (t === 'lab') t = 'org';
   if (t === 'home') { if (zoomed() && !isOpen()) { zoomOut(); return; } if (isOpen()) closeLab(); else if (Z.dir > 0) leaveLab(); else camT = clampCam(restCam()); return; }
   enterLab(t);
 }
@@ -184,11 +185,15 @@ onReset(() => { try { localStorage.removeItem(KEY); } catch (e) { /* ignore */ }
 // Chargé en différé après le démarrage (moteur 3D compris), puis préparé quand le navigateur est libre.
 // Sans WebGL, ou avec ?no3d, le labo reste le panneau habituel.
 let L3 = null;
-if (!/[?&]no3d\b/.test(location.search)) setTimeout(() => {
+// Le labo 3D est prévu dès le départ si WebGL répond : la navigation prend alors sa forme 3D (Terrain, Labo, Missions, Boutique, Réglages).
+const can3d = !/[?&]no3d\b/.test(location.search) && (() => { try { const c = document.createElement('canvas'), g = c.getContext('webgl2') || c.getContext('webgl'); if (!g) return false; const x = g.getExtension('WEBGL_lose_context'); if (x) x.loseContext(); return true; } catch (e) { return false; } })();
+const no3d = () => { document.body.classList.remove('nav3d'); setNav(isOpen() ? Z.tab : 'home', false); };
+if (can3d) document.body.classList.add('nav3d');
+if (can3d) setTimeout(() => {
   import('./lab3d.js').then((m) => {
-    const go = () => { if (m.init({ onNav: (t) => { Z.tab = t; setNav(t); } })) { L3 = m; if (isOpen()) m.show(); } };
+    const go = () => { if (m.init({ onNav: (t) => { Z.tab = t; setNav(t); } })) { L3 = m; if (isOpen()) m.show(); } else no3d(); };
     (window.requestIdleCallback || ((f) => setTimeout(f, 200)))(go, { timeout: 2500 });
-  }).catch(() => { /* labo 2D */ });
+  }).catch(no3d);
 }, 1800);
 
 /* ---------- Boucle ---------- */
