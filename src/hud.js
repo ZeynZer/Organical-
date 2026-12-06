@@ -230,17 +230,17 @@ function chainBody(c) {
   const tr = G.hill ? 'fourmi' : 'snail', fsA = FORGE(G.forgeLvl).auto, mx = Math.max(1, c.dig.rate, c.tr.rate, c.rf.rate);
   const stg = (id, ic, t, sub, rt, unit, v) => `<div class="stg${c.neck === id ? ' neck' : ''}"><span class="ti"><svg class="i"><use href="#${ic}"/></svg></span><div><b>${t}</b><small>${sub}</small></div><div class="rt">${rt}<small>${unit}</small></div><div class="bar"><i style="transform:scaleX(${clamp(v, 0, 1).toFixed(3)})"></i></div></div>`;
   const lnk = (n, t, full) => `<div class="lnk${full ? ' full' : ''}">${n ? `${nf0.format(n)} ${t}` : 'Rien en attente'}</div>`;
-  const nd = G.worms.length + G.larvae.length + G.moles.length;
+  const nd = G.worms.length + G.larvae.length + G.moles.length + G.snakes.length;
   let h = '<div class="chn">' +
     stg('dig', 'i-depth', 'Extraction', `${nd} creuseur${nd > 1 ? 's' : ''} · record ${fm(G.st.maxDepth)}`, nf0.format(c.dig.rate), 'minerais / min', c.dig.rate / mx) +
     lnk(c.tr.wait, c.tr.blocked ? `bruts sur les tas · ${c.tr.blocked} terrier${c.tr.blocked > 1 ? 's' : ''} plein${c.tr.blocked > 1 ? 's' : ''}` : 'bruts sur les tas', c.neck === 'tr') +
-    stg('tr', 'i-org', 'Transport', `${G.snails.length} escargot${G.snails.length > 1 ? 's' : ''}${G.ants.length ? ` · ${G.ants.length} fourmis` : ''}${G.larvae.length + G.moles.length ? ' · livraisons du labo' : ''}`, nf0.format(c.tr.rate), 'bruts / min', c.tr.rate / mx) +
+    stg('tr', 'i-org', 'Transport', `${G.snails.length} escargot${G.snails.length > 1 ? 's' : ''}${G.ants.length ? ` · ${G.ants.length} fourmis` : ''}${G.larvae.length + G.moles.length + G.snakes.length ? ' · livraisons du labo' : ''}`, nf0.format(c.tr.rate), 'bruts / min', c.tr.rate / mx) +
     lnk(c.rf.wait, 'bruts en file à la raffinerie', c.neck === 'rf') +
     stg('rf', 'i-flask', 'Raffinage', `Niveau ${G.forgeLvl} · capacité ${nf0.format(c.rf.cap)} / min`, nf0.format(c.rf.rate), 'pièces / min', c.rf.rate / Math.max(1, c.rf.cap)) +
     lnk(c.sell.wait, `lingots en attente · ${fmt(c.sell.value)}`, c.neck === 'sell') +
     stg('sell', 'i-coin', 'Vente', fsA ? 'Automatique' : 'À la main : touchez la raffinerie', fmt(c.sell.rate), 'par min', c.sell.rate > 0 ? 1 : 0) + '</div>';
   const M = {
-    dig: ['<b>L\'extraction limite la production.</b> Le reste de la chaîne suit : des creuseurs plus rapides, plus nombreux ou qui vont plus profond rapportent davantage.', [['worm', 'Fiche du ver'], ...(G.larvae.length ? [['larve', 'Fiche de la larve']] : []), ...(G.moles.length ? [['taupe', 'Fiche de la taupe']] : [])]],
+    dig: ['<b>L\'extraction limite la production.</b> Le reste de la chaîne suit : des creuseurs plus rapides, plus nombreux ou qui vont plus profond rapportent davantage.', [['worm', 'Fiche du ver'], ...(G.larvae.length ? [['larve', 'Fiche de la larve']] : []), ...(G.moles.length ? [['taupe', 'Fiche de la taupe']] : []), ...(G.snakes.length ? [['serpent', 'Fiche du serpent']] : [])]],
     tr: [`<b>Le transport ne suit pas.</b> ${c.tr.blocked ? 'Des terriers sont pleins : leurs vers attendent au lieu de creuser.' : 'Le brut s\'entasse devant les terriers.'}`, [[tr, tr === 'fourmi' ? 'Fiche des fourmis' : 'Fiche de l\'escargot'], ...(tr === 'fourmi' ? [['snail', 'Fiche de l\'escargot']] : [])]],
     rf: [`<b>La raffinerie sature :</b> ${nf0.format(c.rf.wait)} bruts attendent d'être traités. Faites-la évoluer pour raffiner plus vite.`, [['ins', 'Améliorer la raffinerie']]],
     sell: [`<b>Des lingots attendent la vente</b> (${fmt(c.sell.value)}). La vente devient automatique quand la raffinerie atteint le niveau 5.`, [['sell', 'Vendre maintenant'], ['ins', 'Améliorer la raffinerie']]],
@@ -265,7 +265,7 @@ function sheet(kind) {
       row('Crédits gagnés au total', fmt(Math.floor(G.st.earned))), row('Revenus (dernière minute)', fmt(Math.round(r)) + ' / min'),
       row('Ventes', nf0.format(G.st.sales)), row('Minerais remontés', nf0.format(G.st.trips)), row('Profondeur record', fm(G.st.maxDepth)),
       row('Minerais découverts', `${G.disc.size} / ${ORES.length}`), row('Stimulations', nf0.format(G.st.boosts)),
-      row('Vers · Escargots · Larves', `${G.worms.length} · ${G.snails.length} · ${G.larvae.length}`), row('Taupes · Fourmis', `${G.moles.length} · ${G.ants.length}`), row('Niveaux ver · escargot · raffinerie', `${G.wormLvl} · ${G.snailLvl} · ${G.forgeLvl}`),
+      row('Vers · Escargots · Larves', `${G.worms.length} · ${G.snails.length} · ${G.larvae.length}`), row('Taupes · Serpents · Fourmis', `${G.moles.length} · ${G.snakes.length} · ${G.ants.length}`), row('Niveaux ver · escargot · raffinerie', `${G.wormLvl} · ${G.snailLvl} · ${G.forgeLvl}`),
       row('Missions accomplies', `${G.goal} / ${GOALS.length}`),
       row('Souches lancées', nf0.format(G.pr.n)), row('ADN rare (disponible · total)', `${nf0.format(G.pr.a)} · ${nf0.format(G.pr.t)}`),
       row('Événements réussis · fossiles', `${nf0.format(G.st.evok || 0)} · ${nf0.format(G.st.fos || 0)}`),
@@ -282,7 +282,7 @@ function sheet(kind) {
     E.shT.textContent = 'Mode admin'; E.shI.setAttribute('href', '#i-key');
     const sp = adm.speed();
     E.shB.innerHTML = `<div class="row"><span>Sauvegarde séparée : votre vraie partie n'est pas modifiée.</span></div>
-      <div class="ag"><button class="big" data-a="all" type="button">Tout acquérir (caractéristiques 12, 10 vers, 6 escargots, 2 larves, 2 taupes, fourmilière, tous les minerais, 1 M €)</button>
+      <div class="ag"><button class="big" data-a="all" type="button">Tout acquérir (caractéristiques 12, 10 vers, 6 escargots, 2 larves, 2 taupes, 3 serpents, fourmilière, tous les minerais, 1 M €)</button>
       <button data-a="g3" type="button">+1 000 €</button><button data-a="g5" type="button">+100 000 €</button>
       <button data-a="g7" type="button">+10 M €</button><button data-a="skip" type="button">Valider la mission</button>
       <button data-a="adn" type="button">+5 ADN rare</button><button data-a="ev" type="button">Événement souterrain</button>

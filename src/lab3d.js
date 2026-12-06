@@ -17,7 +17,7 @@ const RM = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-mot
 // Postes, dans l'ordre du cercle (sens des aiguilles d'une montre vu de dessus).
 const titles = [];
 export const ST = [
-  { id: 'org', n: 'Cuves des organismes', tab: 'org', w: 3.6, h: 1.9, y: 0.95 },
+  { id: 'org', n: 'Cuves des organismes', tab: 'org', w: 4.1, h: 1.9, y: 0.95 },
   { id: 'fusion', n: 'Labo génétique', tab: 'org', w: 3.0, h: 1.9, y: 1.0 },
   { id: 'souche', n: 'Séquenceur d\'ADN', tab: 'org', w: 2.4, h: 2.4, y: 1.2 },
   { id: 'ins', n: 'Raffinerie', tab: 'ins', w: 2.6, h: 2.4, y: 1.15 },
@@ -25,8 +25,8 @@ export const ST = [
   { id: 'shop', n: 'Comptoir', tab: 'shop', w: 2.6, h: 1.9, y: 1.0 },
 ];
 const NS = ST.length, STEP = TAU / NS, RS = 5.2, EYE = 1.5, ROOM = 8.4;
-const SPECIES = [['worm', [110, 230, 255]], ['snail', [130, 200, 255]], ['larve', [190, 240, 150]], ['fourmi', [230, 170, 120]], ['taupe', [255, 180, 190]]];
-const TANK_DX = 0.7;
+const SPECIES = [['worm', [110, 230, 255]], ['snail', [130, 200, 255]], ['larve', [190, 240, 150]], ['fourmi', [230, 170, 120]], ['taupe', [255, 180, 190]], ['serpent', [150, 245, 190]]];
+const TANK_DX = 0.68, TANK_C = (SPECIES.length - 1) / 2; // écart et centre de la rangée de cuves
 
 let R = null, scene, cam, cv, ray, env, ok = false, active = false, alpha = 0, onNav = () => {};
 const S = { yaw: 0, yawT: 0, st: 0, tank: -1, drag: null, intro: 0, pr: 1, slow: 0, sheet: 'mid', t: 0 };
@@ -203,7 +203,7 @@ const faceCam = (m) => { m.getWorldPosition(_p); _q2.setFromAxisAngle(_up, Math.
 function buildOrg() {
   const g = station(0), tanks = [];
   SPECIES.forEach(([id, col], k) => {
-    const x = (k - 2) * TANK_DX, tk = tank(g, x, col);
+    const x = (k - TANK_C) * TANK_DX, tk = tank(g, x, col);
     const cr = creature(tk.t, 0.44, 0.88, 0.28 + tk.h * 0.48, (c, w, h) => specimen(c, id, w, h, S.t, 6, h - 12));
     // Bulles qui montent.
     const n = 12, bp = new Float32Array(n * 3), bs = []; for (let i = 0; i < n; i++) { bs.push(Math.random()); bp[i * 3] = (Math.random() - 0.5) * 0.3; bp[i * 3 + 2] = (Math.random() - 0.5) * 0.3; }
@@ -216,7 +216,7 @@ function buildOrg() {
   tickers.push((dt) => {
     if (!visible(0)) return;
     for (const tn of tanks) {
-      const own = tn.id === 'worm' || tn.id === 'snail' || (tn.id === 'larve' ? G.larvae.length : tn.id === 'taupe' ? G.moles.length : G.hill);
+      const own = tn.id === 'worm' || tn.id === 'snail' || (tn.id === 'larve' ? G.larvae.length : tn.id === 'taupe' ? G.moles.length : tn.id === 'serpent' ? G.snakes.length : G.hill);
       tn.tk.liq.material.opacity = own ? 0.26 + 0.05 * Math.sin(S.t * 2) : 0.07;
       if (S.tank < 0 || SPECIES[S.tank][0] === tn.id) tn.cr.redraw(); faceCam(tn.cr.m);
       const a = tn.bg.attributes.position.array; for (let i = 0; i < tn.n; i++) { tn.bs[i] = (tn.bs[i] + dt * (0.15 + (i % 4) * 0.05)) % 1; a[i * 3 + 1] = 0.32 + tn.bs[i] * tn.tk.h * 0.9; } tn.bg.attributes.position.needsUpdate = true;
@@ -386,7 +386,7 @@ function fitDist(w, h) {
 function aim() {
   const st = ST[S.st], a = S.yaw, dir = new T.Vector3(Math.sin(a), 0, -Math.cos(a)), right = new T.Vector3(Math.cos(a), 0, Math.sin(a));
   let x = 0, y = st.y, w = st.w, h = st.h;
-  if (S.st === 0 && S.tank >= 0 && !S.drag) { x = (S.tank - 2) * TANK_DX; y = 0.85; w = 0.95; h = 1.45; }
+  if (S.st === 0 && S.tank >= 0 && !S.drag) { x = (S.tank - TANK_C) * TANK_DX; y = 0.85; w = 0.95; h = 1.45; }
   const D = clamp(fitDist(w, h), 1.2, RS + 2.2);
   wantL.copy(dir).multiplyScalar(RS).addScaledVector(right, x); wantL.y = y;
   wantP.copy(wantL).addScaledVector(dir, -D); wantP.y = clamp(y + 0.25 + D * 0.06, 0.9, 2.4);
@@ -417,7 +417,7 @@ function layout() {
 let HL = null, hint = null;
 const cons = [], tags = [];
 const _v = new T.Vector3();
-const NAMES = { worm: 'Ver', snail: 'Escargot', larve: 'Larve', fourmi: 'Fourmis', taupe: 'Taupe' };
+const NAMES = { worm: 'Ver', snail: 'Escargot', larve: 'Larve', fourmi: 'Fourmis', taupe: 'Taupe', serpent: 'Serpent' };
 function project(v) { _v.copy(v).project(cam); return [(_v.x + 1) / 2 * innerWidth, (1 - _v.y) / 2 * innerHeight, _v.z]; }
 const stAnchor = (i) => { const a = i * STEP; return new T.Vector3(Math.sin(a) * RS, ST[i].y, -Math.cos(a) * RS); };
 function buildHolo() {

@@ -1,9 +1,9 @@
 // Le laboratoire : organismes (liste, fiches détaillées, labo génétique), installations, collection et boutique.
 // Il s'ouvre entre les compteurs du haut et la navigation ; chaque onglet de la navigation y mène.
-import { G, price, buy, SHOP, shopPrice, buyShop, traitPrice, buyTrait, traitBulk, traitVals, fusionState, doFusion, wormSt, snailSt, larvaSt, taupeSt, antSt, owned, mutables, mutTxt, reseq, adnGain, genePrice, geneLvl, buyGene, rebirth, valMult } from './game.js';
+import { G, price, buy, SHOP, shopPrice, buyShop, traitPrice, buyTrait, traitBulk, traitVals, fusionState, doFusion, wormSt, snailSt, larvaSt, taupeSt, serpentSt, setSkin, antSt, owned, mutables, mutTxt, reseq, adnGain, genePrice, geneLvl, buyGene, rebirth, valMult } from './game.js';
 import { sfx } from './audio.js';
-import { FORGE, AUTO_LVL, HOLES, ORES, TRAITS, FUSIONS, MAX_SNAILS, MAX_LARVAE, MAX_MOLES, RARITY, MUTS, RESEQ, PRESTIGE, GENOME } from './config.js';
-import { drawMole, drawAnt, drawHill } from './fauna.js';
+import { FORGE, AUTO_LVL, HOLES, ORES, TRAITS, FUSIONS, MAX_SNAILS, MAX_LARVAE, MAX_MOLES, MAX_SNAKES, SKINS, PATTERNS, RARITY, MUTS, RESEQ, PRESTIGE, GENOME } from './config.js';
+import { drawMole, drawSnake, drawAnt, drawHill } from './fauna.js';
 import { fmt, fm, TAU, lin, rrect, rgba, hash, clamp, ease, easeBack } from './util.js';
 import { drawWorm, drawLarva, N } from './worm.js';
 import { drawSnail } from './snail.js';
@@ -18,6 +18,7 @@ const ORG = [
   { id: 'larve', tab: 'org', name: 'Larve de hanneton', lat: 'Melolontha melolontha', col: [190, 240, 150], role: 'Creuse profond et ramène plusieurs minerais', fusion: 'larve' },
   { id: 'fourmi', tab: 'org', name: 'Fourmis', lat: 'Lasius niger', col: [230, 170, 120], role: 'Une file d\'ouvrières porte le brut à la raffinerie', fusion: 'fourmi' },
   { id: 'taupe', tab: 'org', name: 'Taupe', lat: 'Talpa europaea', col: [255, 180, 190], role: 'Creuse très profond et récolte des filons entiers', fusion: 'taupe' },
+  { id: 'serpent', tab: 'org', name: 'Serpent', lat: 'Zamenis longissimus', col: [150, 245, 190], role: 'Plonge jusqu\'aux roches volcaniques et engloutit des filons entiers', fusion: 'serpent' },
   { id: 'forge', tab: 'ins', name: 'Raffinerie', lat: 'Chambre à plasma, convoyeur et plateau', col: [90, 210, 255], role: 'Transforme le brut en lingots et gemmes' },
 ];
 const HEAD = {
@@ -34,12 +35,14 @@ const FMT = {
   snail: { spd: (v) => `${n1(v)} cm/s`, cap: (v) => `${v} brut` },
   larve: { dig: (v) => `${Math.round(v)} cm/s`, dep: fm, cap: (v) => `${v} minerais` },
   taupe: { dig: (v) => `${Math.round(v)} cm/s`, dep: fm, vein: (v) => `${Math.round(v)} cm` },
+  serpent: { dig: (v) => `${Math.round(v)} cm/s`, dep: fm, vein: (v) => `${Math.round(v)} cm` },
   fourmi: { spd: (v) => `${n1(v)} cm/s`, cnt: (v) => `${v} ouvrières` },
 };
-const SPECIES = ['worm', 'snail', 'larve', 'taupe', 'fourmi'];
+const SPECIES = ['worm', 'snail', 'larve', 'taupe', 'serpent', 'fourmi'];
 const owns = (id) => id === 'worm' || id === 'snail' || owned(id) > 0;
-const lvlOf = (sp) => ({ worm: G.wormLvl, snail: G.snailLvl, larve: G.larveLvl, taupe: G.taupeLvl, fourmi: G.fourmiLvl }[sp]);
+const lvlOf = (sp) => ({ worm: G.wormLvl, snail: G.snailLvl, larve: G.larveLvl, taupe: G.taupeLvl, serpent: G.serpentLvl, fourmi: G.fourmiLvl }[sp]);
 const FUS = (id) => FUSIONS.find((f) => f.id === id);
+const PN = { worm: 'Ver', snail: 'Escargot', larve: 'Larve', taupe: 'Taupe', fourmi: 'Fourmis', serpent: 'Serpent' };
 // Bouton d'achat : grisé si on ne peut pas payer, avec une jauge de ce qu'on a déjà (cost null : maximum atteint).
 function aff(b, cost, have) {
   const mx = cost == null, ok = !mx && have >= cost; b.disabled = !ok; b.classList.toggle('mx', mx);
@@ -122,6 +125,7 @@ export function initLab(onClose) {
       <div class="fh"><div><h3></h3><p class="lat"></p></div><span class="pc"></span></div>
       <div class="auto"></div>
       <div class="mus"></div>
+      <div class="robe" hidden></div>
       <div class="bulk" role="radiogroup" aria-label="Quantité achetée"><span>Achat</span><button type="button" data-n="1">×1</button><button type="button" data-n="10">×10</button><button type="button" data-n="max">Max</button></div>
       <div class="traits"></div>
       <div class="acts popA"><button class="pop" type="button"></button></div>
@@ -129,7 +133,7 @@ export function initLab(onClose) {
     <section class="sec view" data-tab="fusion">
       <button class="back" type="button"><svg class="i"><use href="#i-next"/></svg>Organismes</button>
       <div class="fus"><canvas></canvas><div class="res" hidden><small>Nouvelle espèce</small><b></b><em class="mu"></em><p></p><button class="cta" type="button">Libérer dans la colonie</button></div></div>
-      <div class="recipes">${FUSIONS.map((f) => `<button type="button" class="rcp" data-id="${f.id}"><span>${f.a === 'worm' ? 'Ver' : f.a === 'larve' ? 'Larve' : 'Escargot'} + ${f.b === 'worm' ? 'Ver' : f.b === 'larve' ? 'Larve' : 'Escargot'}</span><b>${f.n}</b></button>`).join('')}</div>
+      <div class="recipes">${FUSIONS.map((f) => `<button type="button" class="rcp" data-id="${f.id}"><span>${PN[f.a]} + ${PN[f.b]}</span><b>${f.n}</b></button>`).join('')}</div>
       <p class="fi"></p>
       <button class="hold" type="button"><i></i><span>Maintenir pour fusionner</span></button>
     </section>` +
@@ -224,8 +228,8 @@ function refreshFiche() {
   $('.pc', s).textContent = sp === 'worm' ? `${G.worms.length} / ${HOLES.length}` : sp === 'snail' ? `${G.snails.length} / ${MAX_SNAILS}` : sp === 'fourmi' ? `${G.ants.length} ouvrières` : `${owned(sp)} / ${FUS(sp).max}`;
   const au = $('.auto', s);
   if (sp === 'worm') { const k = Math.min(AUTO_LVL - 1, G.wormLvl - 1); au.hidden = false; au.innerHTML = G.wormLvl >= AUTO_LVL ? '<b>Autonome</b> : creuse sans qu\'on le lui demande' : `<div class="dots">${Array.from({ length: AUTO_LVL - 1 }, (_, i) => `<i class="${i < k ? 'on' : ''}"></i>`).join('')}</div><span>Autonome après ${AUTO_LVL - 1} améliorations (${k} / ${AUTO_LVL - 1})</span>`; }
-  else { au.hidden = false; au.innerHTML = { snail: '<b>Autonome</b> : ramasse le brut tout seul', larve: '<b>Autonome</b> : creuse et livre par le labo', taupe: '<b>Autonome</b> : récolte des filons entiers et livre par le labo', fourmi: '<b>Autonome</b> : touchez la fourmilière pour accélérer toute la file' }[sp]; }
-  refreshMus(sp, s);
+  else { au.hidden = false; au.innerHTML = { snail: '<b>Autonome</b> : ramasse le brut tout seul', larve: '<b>Autonome</b> : creuse et livre par le labo', taupe: '<b>Autonome</b> : récolte des filons entiers et livre par le labo', serpent: '<b>Autonome</b> : plonge jusqu\'aux roches volcaniques, ne remonte que la gueule pleine', fourmi: '<b>Autonome</b> : touchez la fourmilière pour accélérer toute la file' }[sp]; }
+  refreshMus(sp, s); refreshRobe(sp, s);
   for (const r of s.querySelectorAll('.traits .trait')) {
     const k = r.dataset.k, f = FMT[sp][k], bu = FI.bulk === 1 ? { n: 1, cost: traitPrice(sp, k), ok: G.money >= traitPrice(sp, k) } : traitBulk(sp, k, FI.bulk);
     const [a, b] = traitVals(sp, k, bu.n);
@@ -242,7 +246,7 @@ function muTag(n, mu) { const R = RARITY[mu.r]; n.style.setProperty('--rc', `rgb
 // Mutations des individus d'une espèce, avec re-séquençage contre de l'ADN rare.
 function refreshMus(sp, s) {
   const box = $('.mus', s), L = mutables(sp); box.hidden = !L.length; if (!L.length) return;
-  const nm = (i) => (sp === 'fourmi' ? 'Fourmilière' : (sp === 'larve' ? 'Larve ' : 'Taupe ') + (i + 1));
+  const nm = (i) => (sp === 'fourmi' ? 'Fourmilière' : ({ larve: 'Larve ', taupe: 'Taupe ', serpent: 'Serpent ' }[sp]) + (i + 1));
   const h = `<div class="mh"><b>Mutations</b><span>ADN rare : ${G.pr.a}</span></div>` + L.map((w, i) => {
     const mu = w.mu, R = mu ? RARITY[mu.r] : null;
     return `<div class="mu" style="--rc:${R ? `rgb(${R.c.join(',')})` : 'rgba(190,236,255,.5)'}"><span class="rb">${R ? R.n : 'Origine'}</span><div><b>${nm(i)}${mu ? ' · ' + MUTS[mu.k].n : ''}</b><small>${mu ? mutTxt(mu) : 'Souche d\'origine, sans mutation'}</small></div><button class="evo" type="button" data-i="${i}"${G.pr.a < RESEQ ? ' disabled' : ''}><span>${mu ? 'Re-séquencer' : 'Séquencer'}</span><b>${RESEQ} ADN</b></button></div>`;
@@ -253,6 +257,27 @@ function refreshMus(sp, s) {
     flash.fiche = performance.now(); vib(mu.r >= 2 ? [20, 40, 60] : 12); box._h = ''; refresh();
     const row = box.querySelectorAll('.mu')[+b.dataset.i]; if (row) { row.classList.remove('up'); void row.offsetWidth; row.classList.add('up'); }
   }));
+}
+
+// Robe des serpents : couleur et motif, gratuits et modifiables à tout moment.
+const skinOf = () => (G.snakes[FI.rk] || G.snakes[0] || { rb: [0, 0] }).rb;
+function refreshRobe(sp, s) {
+  const box = $('.robe', s), on = sp === 'serpent' && G.snakes.length; box.hidden = !on; if (!on) { box._h = ''; return; }
+  if (FI.rk == null || FI.rk >= G.snakes.length) FI.rk = 0;
+  const h = `<div class="mh"><b>Robe</b><span>Personnalisation gratuite</span></div>` + G.snakes.map((w, i) => `<div class="rw${i === FI.rk ? ' on' : ''}" data-i="${i}"><b>Serpent ${i + 1}<small>${SKINS[w.rb[0]].n} · ${PATTERNS[w.rb[1]].n}</small></b>
+    <div class="rsw" role="radiogroup" aria-label="Couleur du serpent ${i + 1}">${SKINS.map((k, j) => `<button type="button" role="radio" aria-checked="${w.rb[0] === j}" aria-label="${k.n}" data-c="${j}" style="--a:rgb(${k.a.join(',')});--p:rgb(${k.p.join(',')});--b:rgb(${k.b.join(',')})"${k.ir ? ' class="ir"' : ''}></button>`).join('')}</div>
+    <div class="rpt" role="radiogroup" aria-label="Motif du serpent ${i + 1}">${PATTERNS.map((m, j) => `<button type="button" role="radio" aria-checked="${w.rb[1] === j}" data-m="${j}">${m.n}</button>`).join('')}</div></div>`).join('');
+  if (box._h === h) return; box._h = h; box.innerHTML = h;
+  box.querySelectorAll('.rw').forEach((r) => {
+    const i = +r.dataset.i, w = G.snakes[i];
+    r.querySelectorAll('[data-c]').forEach((b) => b.addEventListener('click', () => { FI.rk = i; setSkin(i, +b.dataset.c, w.rb[1]); sfx.tap(); vib(8); flash.fiche = performance.now(); refresh(); }));
+    r.querySelectorAll('[data-m]').forEach((b) => b.addEventListener('click', () => { FI.rk = i; setSkin(i, w.rb[0], +b.dataset.m); sfx.tap(); vib(8); flash.fiche = performance.now(); refresh(); }));
+  });
+}
+// Serpent enroulé, tête posée au centre (cuves, capsules, aperçus).
+function snakeCoil(g, cx, cy, s, T, rb, seed = 0) {
+  const Q = []; for (let i = 0; i < 30; i++) { const u = i / 29, a = -1.3 + u * TAU * 1.5 + Math.sin(T * 0.7 + seed) * 0.06, r = (2.6 + u * 11) * s; Q.push([cx + Math.cos(a) * r, cy + Math.sin(a) * r * 0.72]); }
+  drawSnake(g, Q, T, rb, 2.1 * s, 0, 0.12, seed);
 }
 
 /* ---------- Nouvelle souche (prestige) ---------- */
@@ -405,6 +430,7 @@ export function specimenAt(g, id, x, y, s, T, seed) {
   else if (id === 'larve') { const Q = [], br = 1 + Math.sin(T * 2) * 0.04; for (let j = 0; j < 11; j++) { const a = -0.6 + j * 0.44; Q.push([Math.cos(a) * 13 * br, Math.sin(a) * 13 * br]); } drawLarva(g, Q, T * 2, T, 0, 4.6); }
   else if (id === 'snail') drawSnail(g, -2, 10, 1, T * 1.6, T, null, getK(), 0.9);
   else if (id === 'taupe') drawMole(g, 0, 0, Math.sin(T * 1.2) * 0.12, T * 3, T, 1.6);
+  else if (id === 'serpent') snakeCoil(g, 0, 0, 1.25, T, [seed > 1 ? 1 : 0, 0], seed);
   else if (id === 'fourmi') { for (let k = 0; k < 3; k++) drawAnt(g, -14 + k * 14, 12 - k * 9 + Math.sin(T * 2 + k) * 1.2, 1, T * 9 + k * 2, 2.4); }
   else { g.fillStyle = 'rgba(190,236,255,.25)'; g.beginPath(); g.ellipse(0, 0, 16, 10, 0, 0, TAU); g.fill(); }
   g.restore();
@@ -415,7 +441,7 @@ function drawTerra(T) {
   const g = FI.cv.getContext('2d'), w = FI.w, h = FI.h, sp = FI.sp, fl = flash.fiche ? Math.max(0, 1 - (performance.now() - flash.fiche) / 900) : 0;
   g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
   g.save(); rrect(g, 0, 0, w, h, 18); g.clip();
-  const gy = sp === 'snail' || sp === 'fourmi' ? h * 0.72 : sp === 'worm' || sp === 'taupe' ? h * 0.2 : -10;
+  const gy = sp === 'snail' || sp === 'fourmi' ? h * 0.72 : sp === 'worm' || sp === 'taupe' || sp === 'serpent' ? h * 0.2 : -10;
   g.fillStyle = lin(g, 0, 0, 0, gy, [[0, '#0b2a40'], [1, '#2d6b7c']]); g.fillRect(0, 0, w, Math.max(0, gy));
   g.fillStyle = lin(g, 0, gy, 0, h, [[0, '#4a3020'], [0.5, '#2c1c12'], [1, '#170e08']]); g.fillRect(0, gy, w, h - gy);
   for (let i = 0; i < 160; i++) { const x = hash(i, 1) * w, y = gy + 4 + hash(i, 2) * (h - gy), r = 0.6 + hash(i, 3) * 1.8; g.fillStyle = `rgba(${hash(i, 4) < 0.5 ? '210,170,120' : '10,6,3'},${0.15 + hash(i, 5) * 0.25})`; g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill(); }
@@ -441,6 +467,12 @@ function drawTerra(T) {
     const u = T * (0.3 + taupeSt().run / 500), p = cur(u), q = cur(u + 0.05);
     drawMole(g, p[0], p[1], Math.atan2(q[1] - p[1], q[0] - p[0]), T * 6, T, 1.55 * k);
     for (let i = 0; i < 3; i++) { const e = ((T * 2 + i / 3) % 1), b = cur(u - 0.1); g.fillStyle = `rgba(150,110,80,${0.6 * (1 - e)})`; g.beginPath(); g.arc(b[0] + (hash(i, 7) - 0.5) * 16 * e, b[1] - 10 * e * k, 1.4 * k, 0, TAU); g.fill(); }
+  } else if (sp === 'serpent') {
+    // Le serpent ondule dans une galerie étroite en huit, la langue en éclaireur.
+    const cur = (u) => [w / 2 + Math.sin(u) * w * 0.36, gy + (h - gy) * 0.5 + Math.sin(u * 2) * (h - gy) * 0.28];
+    g.strokeStyle = 'rgba(8,4,2,.78)'; g.lineWidth = 8 * k; g.lineCap = 'round'; g.beginPath(); for (let i = 0; i <= 90; i++) { const p = cur((i / 90) * TAU); i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1]); } g.stroke();
+    const u0 = T * (0.25 + serpentSt().run / 900), Q = []; for (let j = 0; j < 30; j++) Q.push(cur(u0 - j * 0.045));
+    drawSnake(g, Q, T, skinOf(), 2.6 * k, 0, 0.8, 0);
   } else if (sp === 'fourmi') {
     // Fourmilière à gauche, file d'ouvrières qui rapportent des minerais.
     g.save(); g.translate(w * 0.16, gy + 1); g.scale(k * 1.6, k * 1.6); drawHill(g, 0, 0, T, 0); g.restore();
@@ -509,10 +541,11 @@ function refresh() {
     else if (has) {
       n.querySelector('.lvl').textContent = 'NIV. ' + lvlOf(id);
       if (id === 'larve') { const s = larvaSt(); chips(n, [['Profondeur', fm(s.dep)], ['Charge', `${s.cap} minerais`]]); n.querySelector('.pn').textContent = `${G.larvae.length} / ${MAX_LARVAE} larves`; }
+      else if (id === 'serpent') { const s = serpentSt(); chips(n, [['Profondeur', fm(s.dep)], ['Gueule', `${s.cap} minerais`]]); n.querySelector('.pn').textContent = `${G.snakes.length} / ${MAX_SNAKES} serpents`; }
       else if (id === 'taupe') { const s = taupeSt(); chips(n, [['Profondeur', fm(s.dep)], ['Filon', `${Math.round(s.vein)} cm · ${s.cap} max`]]); n.querySelector('.pn').textContent = `${G.moles.length} / ${MAX_MOLES} taupes`; }
       else { const s = antSt(); chips(n, [['Vitesse', `${n1(s.spd)} cm/s`], ['Ouvrières', `${s.n}`]]); n.querySelector('.pn').textContent = '1 fourmilière'; }
     } else {
-      const f = FUS(id), nm = (x) => ({ worm: 'Ver', snail: 'Escargot', larve: 'Larve' }[x]);
+      const f = FUS(id), nm = (x) => PN[x];
       n.querySelector('.lvl').textContent = 'À CRÉER'; chips(n, [['Fusion', `${nm(f.a)} + ${nm(f.b)}`], ['Coût', fmt(f.cost[0])]]); n.querySelector('.pn').textContent = 'Obtenue par fusion génétique';
     }
     fb.innerHTML = has ? '<span>Fiche et améliorations</span><svg class="i"><use href="#i-next"/></svg>' : '<span>Labo génétique</span><svg class="i"><use href="#i-dna"/></svg>';
@@ -537,6 +570,8 @@ export function specimen(g, id, w, h, T, y0, th) {
     g.save(); g.translate(w / 2 + 2, y0 + th - 8); g.scale(w / 92, w / 92); drawRefinery(g, 0, 0, T, G.forge); g.restore();
   } else if (id === 'taupe' && G.moles.length) {
     drawMole(g, w / 2, y0 + th * 0.55 + Math.sin(T * 0.8) * 2, -Math.PI / 2 + Math.sin(T * 0.7) * 0.15, T * 2, T, w / 26);
+  } else if (id === 'serpent' && G.snakes.length) {
+    snakeCoil(g, w / 2, y0 + th * 0.55 + Math.sin(T * 0.8) * 2, w / 27, T, G.snakes[(FI && FI.rk) || 0].rb, 0);
   } else if (id === 'fourmi' && G.hill) {
     for (let k = 0; k < 3; k++) { const yy = y0 + th * (0.3 + k * 0.22), p = ((T * 0.3 + k * 0.33) % 1), xx = 12 + p * (w - 24); drawAnt(g, xx, yy, 1, T * 10 + k, w / 26); }
   } else if (id === 'larve' && G.larvae.length) {
@@ -546,6 +581,7 @@ export function specimen(g, id, w, h, T, y0, th) {
     g.save(); g.translate(w / 2, y0 + th * 0.5 + Math.sin(T * 0.8) * 2); g.fillStyle = 'rgba(4,14,16,.82)'; g.strokeStyle = 'rgba(4,14,16,.82)'; g.lineCap = 'round';
     if (id === 'larve') { g.lineWidth = w * 0.17; g.beginPath(); g.arc(0, 0, w * 0.17, 0.5, 5.1); g.stroke(); g.beginPath(); g.arc(w * 0.17 * Math.cos(5.1), w * 0.17 * Math.sin(5.1), w * 0.07, 0, TAU); g.fill(); }
     else if (id === 'fourmi') { for (let k = 0; k < 3; k++) { g.save(); g.translate(0, (k - 1) * h * 0.18); g.rotate(-0.2 + k * 0.2); for (const [x, r] of [[-7, 4.4], [0, 2.6], [6, 3]]) { g.beginPath(); g.ellipse(x, 0, r, r * 0.72, 0, 0, TAU); g.fill(); } g.lineWidth = 0.9; g.beginPath(); for (const s of [-1, 0, 1]) { g.moveTo(s * 2, 0); g.lineTo(s * 4 - 1, 5); g.moveTo(s * 2, 0); g.lineTo(s * 4 - 1, -5); } g.moveTo(8, -1); g.lineTo(12, -5); g.stroke(); g.restore(); } }
+    else if (id === 'serpent') { g.lineWidth = w * 0.075; g.beginPath(); for (let i = 0; i <= 40; i++) { const u = i / 40, x = (u - 0.5) * w * 0.62, y = Math.sin(u * TAU * 1.2) * w * 0.12 * (0.4 + u * 0.6); i ? g.lineTo(x, y) : g.moveTo(x, y); } g.stroke(); g.beginPath(); g.ellipse(w * 0.33, Math.sin(TAU * 1.2) * w * 0.12, w * 0.07, w * 0.05, 0, 0, TAU); g.fill(); }
     else { g.beginPath(); g.ellipse(0, 0, w * 0.26, w * 0.17, 0, 0, TAU); g.fill(); g.beginPath(); g.ellipse(w * 0.26, -2, w * 0.1, w * 0.05, 0.2, 0, TAU); g.fill(); g.beginPath(); g.ellipse(-w * 0.05, w * 0.15, w * 0.08, w * 0.04, 0.4, 0, TAU); g.fill(); g.beginPath(); g.ellipse(w * 0.14, w * 0.14, w * 0.08, w * 0.04, -0.4, 0, TAU); g.fill(); }
     g.restore();
   }

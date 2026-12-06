@@ -1,11 +1,11 @@
 // Rendu de la scène. Le ciel est un shader WebGL derrière ce canvas (zones transparentes) ;
 // ici : paysage en couches, sous-sol, minerais, bâtiments, créatures, lumière du jour et de la nuit, effets.
-import { W, SURF, H, Y0, LAB_X, HOLES, FX, FORGE, AUTO_LVL, ANT_X, BIOMES, biomeAt, EVENTS } from './config.js';
+import { W, SURF, H, Y0, LAB_X, HOLES, FX, FORGE, AUTO_LVL, ANT_X, BIOMES, biomeAt, EVENTS, SKINS } from './config.js';
 import { TAU, clamp, rgba, lite, grad, lin, rrect, fmt, fm, seeded, hash, ease } from './util.js';
 import { surfAt, world, ensureComp, recompose } from './world.js';
 import { blitOre, blitGlow, blitSoft, blitCoin, getK } from './sprites.js';
 import { drawWorm, drawLarva } from './worm.js';
-import { drawMole, drawAnt, drawHill } from './fauna.js';
+import { drawMole, drawSnake, drawAnt, drawHill } from './fauna.js';
 import { drawSnail } from './snail.js';
 import { drawLab, drawLabLights, drawRefinery, drawRefineryLights } from './buildings.js';
 import { G, pat, wormPts, pilePos, stockValue, diggers } from './game.js';
@@ -316,8 +316,16 @@ export function render() {
   for (const w of G.moles) {
     const Q = wormPts(w), hd = Q[0], tl = Q[Q.length - 1], a = Math.atan2(hd[1] - tl[1], hd[0] - tl[0]), mx = (hd[0] + tl[0]) / 2, my = (hd[1] + tl[1]) / 2;
     if (w.boost > 0) { c.globalCompositeOperation = 'lighter'; blitGlow(c, [255, 190, 190], mx, my, 22, 0.5 * Math.min(1, w.boost)); c.globalCompositeOperation = 'source-over'; }
-    drawMole(c, mx, my, a, w.ph * (w.st === 'rest' ? 0.3 : 1), T, 1.6, clamp((my - SURF) / 1500, 0, 1) * 0.3);
+    drawMole(c, mx, my, a, w.ph * (w.st === 'rest' ? 0.3 : 1), T, 1.6, clamp((my - SURF) / 1500, 0, 1) * 0.3, w.st === 'rest' ? 0.2 : 1);
     if (w.bag.length) { const q = pat(w.path, w.s + 3); w.bag.forEach((o, j) => blitOre(c, 'raw', o.o, q[0] + Math.cos(a) * (8 + j * 3), q[1] + Math.sin(a) * (8 + j * 3) - 2, (o.r || 4) * 0.7, o.v)); }
+  }
+  // Serpents : ils dorment enroulés dans leur nid et ondulent en filant dans leurs galeries étroites.
+  for (const w of G.snakes) {
+    const Q = wormPts(w), hd = Q[0];
+    if (w.boost > 0) { c.globalCompositeOperation = 'lighter'; blitGlow(c, lite(SKINS[w.rb[0]].a, 0.4), hd[0], hd[1], 24, 0.5 * Math.min(1, w.boost)); c.globalCompositeOperation = 'source-over'; }
+    // Le butin avalé brille sous les écailles, en arrière de la tête.
+    if (w.bag.length) { c.globalCompositeOperation = 'lighter'; w.bag.forEach((o, j) => { const q = Q[Math.min(Q.length - 1, 4 + j * 2)]; blitGlow(c, o.o.c, q[0], q[1], 9, 0.45); }); c.globalCompositeOperation = 'source-over'; }
+    drawSnake(c, Q, T, w.rb, 2.7, clamp((hd[1] - SURF) / 1500, 0, 1) * 0.3, w.st === 'rest' ? 0.12 : w.st === 'deliver' ? 0.3 : 1, w.k * 1.7);
   }
   for (const w of G.worms) {
     const Q = wormPts(w);
@@ -454,7 +462,7 @@ export function render() {
       c.fillStyle = '#6fe0ff'; c.beginPath(); const ax = x - ww / 2 + 12; if (top) { c.moveTo(ax - 4, y + 2); c.lineTo(ax + 4, y + 2); c.lineTo(ax, y - 4); } else { c.moveTo(ax - 4, y - 2); c.lineTo(ax + 4, y - 2); c.lineTo(ax, y + 4); } c.fill();
       c.fillStyle = '#e8f8ff'; c.textBaseline = 'middle'; c.fillText(t, x + 6, y + 0.5); V.marks.push({ x: x - ww / 2, y: y - 14, w: ww, h: 28, w2 });
     };
-    const name = (w) => (w.ev ? EVENTS[w.k].n : w.sp === 'larve' ? 'Larve ' + (w.k + 1) : w.sp === 'taupe' ? 'Taupe ' + (w.k + 1) : 'Ver ' + (w.i + 1));
+    const name = (w) => (w.ev ? EVENTS[w.k].n : w.sp === 'larve' ? 'Larve ' + (w.k + 1) : w.sp === 'taupe' ? 'Taupe ' + (w.k + 1) : w.sp === 'serpent' ? 'Serpent ' + (w.k + 1) : 'Ver ' + (w.i + 1));
     for (let k = 0; k < 2; k++) {
       const L = side[k], top = k === 0, y = top ? yT : yB; if (!L.length) continue;
       for (const m of L) { m.t = name(m.w) + ' · ' + fm(m.d); m.ww = c.measureText(m.t).width + 30; }

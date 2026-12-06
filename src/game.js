@@ -1,11 +1,12 @@
 // État et logique : vers, tas de brut, escargots, raffinerie, vente, boosts, découvertes, objectifs, sauvegarde.
-import { W, SURF, HOLES, HOPPER_X, FX, ORES, WORM, SNAIL, LARVA, TAUPE, ANT, ANT_X, FORGE, COST, PILE_MAX, BOOST, LAB_UG, LAB_X, TRAITS, FUSIONS, HUMUS, MAX_SNAILS, MAX_LARVAE, MAX_MOLES, AUTO_LVL, BIOMES, biomeAt, tierOf, DEPTH, RARITY, MUTS, RESEQ, PRESTIGE, GENOME, geneCost, EVENTS, FOSSILS } from './config.js';
+import { W, SURF, HOLES, HOPPER_X, FX, ORES, WORM, SNAIL, LARVA, TAUPE, SERPENT, ANT, ANT_X, FORGE, COST, PILE_MAX, BOOST, LAB_UG, LAB_X, TRAITS, FUSIONS, HUMUS, MAX_SNAILS, MAX_LARVAE, MAX_MOLES, MAX_SNAKES, SKINS, PATTERNS, AUTO_LVL, BIOMES, biomeAt, tierOf, DEPTH, RARITY, MUTS, RESEQ, PRESTIGE, GENOME, geneCost, EVENTS, FOSSILS } from './config.js';
 import { surfAt, world, carve, nearOres, layerCol, inLab, addOre, pickOre } from './world.js';
 import { TAU, clamp, rnd, angD, lite, rgba, fmt } from './util.js';
 import { N, SP } from './worm.js';
 export const NL = 11, SPL = 2.7; // larve : segments et espacement
 export const NM = 5, SPM = 3.2;  // taupe : points du corps et espacement
 export const TRM = 9.4;         // taupe : rayon de galerie
+export const NSN = 30, SPS = 2.3, TRS = 5; // serpent : points du corps, espacement, rayon de galerie
 import { GOALS, goalState } from './goals.js';
 
 export const TR = 5.2;      // rayon de galerie
@@ -18,8 +19,8 @@ export const G = {
   forge: { queue: [], cur: null, prog: 0, stock: [], autoT: 0, smoke: 0, pend: 0 },
   parts: [], fly: [], pops: [], coins: [], slime: [], puffs: [], taps: [], rings: [], flash: [],
   buf: { bio: 0, cat: 0 }, shopN: { bio: 0, cat: 0 }, rec: [], cardsSeen: 0, tut: 0,
-  tr: { worm: { dig: 1, dep: 1, len: 1, sense: 1 }, snail: { spd: 1, cap: 1 }, larve: { dig: 1, dep: 1, cap: 1 }, taupe: { dig: 1, dep: 1, vein: 1 }, fourmi: { spd: 1, cnt: 1 } },
-  larvae: [], moles: [], ants: [], hill: 0, fl: { tr: [], rf: [] }, xo: [], regT: 6, larveLvl: 1, taupeLvl: 1, fourmiLvl: 1,
+  tr: { worm: { dig: 1, dep: 1, len: 1, sense: 1 }, snail: { spd: 1, cap: 1 }, larve: { dig: 1, dep: 1, cap: 1 }, taupe: { dig: 1, dep: 1, vein: 1 }, serpent: { dig: 1, dep: 1, vein: 1 }, fourmi: { spd: 1, cnt: 1 } },
+  larvae: [], moles: [], snakes: [], ants: [], hill: 0, fl: { tr: [], rf: [] }, xo: [], regT: 6, larveLvl: 1, taupeLvl: 1, serpentLvl: 1, fourmiLvl: 1,
   pr: { a: 0, t: 0, n: 0, u: { vit: 0, val: 0, mut: 0, cap: 0 } }, hillMu: null, ev: [], evT: 50,
   emit: () => {},
 };
@@ -41,18 +42,23 @@ function larvaPath(k) { const [x, y] = larvaHome(k), p = P(); for (let j = 0; j 
 // La taupe a son terrier sous le complexe ; comme la larve, elle livre par le labo.
 export const moleHome = (k) => [56 + k * 52, SURF + 150 + k * 6];
 function molePath(k) { const [x, y] = moleHome(k), p = P(); for (let j = 0; j <= 14; j++) pp(p, x + 26 - j * 1.86, y + Math.sin((j / 14) * Math.PI) * 1.5); pp(p, x, y); return p; }
-const homePath = (w) => (w.sp === 'larve' ? larvaPath(w.k) : w.sp === 'taupe' ? molePath(w.k) : restPath(w.hx));
-export function wormPts(w) { const L = w.sp === 'larve', M = w.sp === 'taupe', n = L ? NL : M ? NM : N, sp = L ? SPL : M ? SPM : SP, Q = []; for (let i = 0; i < n; i++) Q.push(pat(w.path, w.s - i * sp)); return Q; }
+// Le serpent dort enroulé dans un nid creusé sous le champ des vers : sa tête repose au centre de la spirale.
+export const snakeHome = (k) => [222 + k * 64, SURF + 196 + (k % 2) * 14];
+const SRI = 41; // index du point de départ des galeries dans le chemin du nid
+function snakePath(k) { const [x, y] = snakeHome(k), p = P(); for (let j = 0; j < SRI; j++) { const u = j / (SRI - 1), a = 0.6 + u * TAU * 1.75, r = 14.5 - u * 10.5; pp(p, x + Math.cos(a) * r, y + Math.sin(a) * r * 0.62); } return p; }
+const homePath = (w) => (w.sp === 'larve' ? larvaPath(w.k) : w.sp === 'taupe' ? molePath(w.k) : w.sp === 'serpent' ? snakePath(w.k) : restPath(w.hx));
+export function wormPts(w) { const L = w.sp === 'larve', M = w.sp === 'taupe', S = w.sp === 'serpent', n = L ? NL : M ? NM : S ? NSN : N, sp = L ? SPL : M ? SPM : S ? SPS : SP, Q = []; for (let i = 0; i < n; i++) Q.push(pat(w.path, w.s - i * sp)); return Q; }
 let DG = null, DGk = '';
-export const diggers = () => { const k = G.worms.length + '.' + G.larvae.length + '.' + G.moles.length; if (k !== DGk) { DGk = k; DG = G.worms.concat(G.larvae, G.moles); } return DG; };
+export const diggers = () => { const k = G.worms.length + '.' + G.larvae.length + '.' + G.moles.length + '.' + G.snakes.length; if (k !== DGk) { DGk = k; DG = G.worms.concat(G.larvae, G.moles, G.snakes); } return DG; };
 export function syncLv() {
   const sum = (o) => Object.values(o).reduce((a, v) => a + v - 1, 0);
-  G.wormLvl = 1 + sum(G.tr.worm); G.snailLvl = 1 + sum(G.tr.snail); G.larveLvl = 1 + sum(G.tr.larve); G.taupeLvl = 1 + sum(G.tr.taupe); G.fourmiLvl = 1 + sum(G.tr.fourmi);
+  G.wormLvl = 1 + sum(G.tr.worm); G.snailLvl = 1 + sum(G.tr.snail); G.larveLvl = 1 + sum(G.tr.larve); G.taupeLvl = 1 + sum(G.tr.taupe); G.serpentLvl = 1 + sum(G.tr.serpent); G.fourmiLvl = 1 + sum(G.tr.fourmi);
 }
 export const wormSt = () => WORM(G.tr.worm, G.wormLvl);
 export const snailSt = () => SNAIL(G.tr.snail);
 export const larvaSt = () => LARVA(G.tr.larve);
 export const taupeSt = () => TAUPE(G.tr.taupe);
+export const serpentSt = () => SERPENT(G.tr.serpent);
 export const antSt = () => mutate(ANT(G.tr.fourmi), G.hillMu);
 // Bonus permanents de la souche (prestige).
 export const spdMult = () => 1 + 0.08 * G.pr.u.vit;
@@ -71,8 +77,8 @@ export function mutate(s, mu) {
 }
 // Caractéristiques d'un creuseur, mutation comprise (recalculées seulement quand un niveau change).
 const digSt = (w) => {
-  const k = w.sp === 'larve' ? G.larveLvl : w.sp === 'taupe' ? G.taupeLvl : G.wormLvl;
-  if (w._sk !== k || !w._st) { w._sk = k; w._st = mutate(w.sp === 'larve' ? larvaSt() : w.sp === 'taupe' ? taupeSt() : wormSt(), w.mu); }
+  const k = w.sp === 'larve' ? G.larveLvl : w.sp === 'taupe' ? G.taupeLvl : w.sp === 'serpent' ? G.serpentLvl : G.wormLvl;
+  if (w._sk !== k || !w._st) { w._sk = k; w._st = mutate(w.sp === 'larve' ? larvaSt() : w.sp === 'taupe' ? taupeSt() : w.sp === 'serpent' ? serpentSt() : wormSt(), w.mu); }
   return w._st;
 };
 export function pilePos(h, k) { const col = k % 3, row = Math.floor(k / 3), x = HOLES[h] + 5 + col * 3.7 + (row % 2) * 1.8; return [x, surfAt(x) - 3 - row * 3.4]; }
@@ -98,6 +104,14 @@ export function addMole() {
   const p = w.path; for (let j = 0; j < p.x.length; j++) carve(p.x[j], p.y[j], TRM + 0.6);
   return w;
 }
+export function addSnake() {
+  const k = G.snakes.length, w = { i: 300 + k, k, sp: 'serpent', hx: snakeHome(k)[0], st: 'rest', path: snakePath(k), rl: 0, s: 0, pe: 0, a: 0, wd: 0, dir: 1, carry: null, bag: [], wait: 2, ph: 0, trips: 0, tun: [], lc: null, cr: 0, blk: false, inf: 0, boost: 0, rb: [k % SKINS.length, 0] };
+  w.rl = plen(w.path); w.s = w.rl; G.snakes.push(w);
+  const p = w.path; for (let j = 0; j < p.x.length; j++) carve(p.x[j], p.y[j], 6.4);
+  return w;
+}
+// Robe d'un serpent : couleur et motif, choisis librement dans sa fiche.
+export function setSkin(i, c, m) { const w = G.snakes[i]; if (!w) return false; w.rb = [clamp(c | 0, 0, SKINS.length - 1), clamp(m | 0, 0, PATTERNS.length - 1)]; G.emit('skin', w); save(); return true; }
 export function sendWorm(w) { if (w.st !== 'rest') return false; startTrip(w); G.emit('send', w); return true; }
 export function boostWorm(w) { if (w.st === 'rest') return false; const was = w.boost > 0; w.boost = BOOST.t; if (!was) G.st.boosts++; G.emit('boost', w); return true; }
 export function boostSnail(s) { const was = s.boost > 0; s.boost = BOOST.t; if (!was) G.st.boosts++; G.emit('boost', s); return true; }
@@ -127,7 +141,7 @@ function simplify(xs, ys, eps = 0.7) {
 function goUp(w) {
   const p = w.path;
   if (plen(p) > w.pe + 4) {
-    const [X, Y] = simplify(p.x.slice(RIDX), p.y.slice(RIDX)), t = P();
+    const ri = w.sp === 'serpent' ? SRI - 1 : RIDX, [X, Y] = simplify(p.x.slice(ri), p.y.slice(ri)), t = P();
     for (let k = 0; k < X.length; k++) pp(t, X[k], Y[k]);
     w.tun.push(t); if (w.tun.length > 40) w.tun.shift();
   }
@@ -135,7 +149,7 @@ function goUp(w) {
   w.st = 'up';
 }
 function updWorm(w, dt) {
-  const L = !!w.sp, M = w.sp === 'taupe', st = digSt(w), tr = M ? TRM : TR; w.blk = false;
+  const L = !!w.sp, S = w.sp === 'serpent', M = w.sp === 'taupe' || S, st = digSt(w), tr = S ? TRS : w.sp === 'taupe' ? TRM : TR; w.blk = false;
   const bf = (w.boost > 0 ? BOOST.worm : 1) * (G.buf.bio > 0 ? SHOP.bio.k : 1) * spdMult(); if (w.boost > 0) w.boost -= dt;
   if (w.st === 'rest') { w.ph += dt * 1.1; if (st.auto && (w.wait -= dt) <= 0) startTrip(w); return; }
   if (w.st === 'down') {
@@ -165,7 +179,7 @@ function updWorm(w, dt) {
     if (inLab(nx, ny - sa, 8)) nx = LAB_UG.x1 + 8;
     pp(p, nx, ny); w.s = plen(p); w.ph += stp * 0.32;
     if (ny - sa > G.st.maxDepth) { const b0 = biomeAt(G.st.maxDepth); G.st.maxDepth = ny - sa; const b1 = biomeAt(G.st.maxDepth); if (b1 > b0) G.emit('biome', BIOMES[b1]); }
-    if (!w.lc || Math.hypot(nx - w.lc[0], ny - w.lc[1]) > (M ? 1.4 : 0.8)) { carve(nx, ny, tr); w.lc = [nx, ny]; G.emit('dig'); }
+    if (!w.lc || Math.hypot(nx - w.lc[0], ny - w.lc[1]) > (w.sp === 'taupe' ? 1.4 : 0.8)) { carve(nx, ny, tr); w.lc = [nx, ny]; G.emit('dig'); }
     nearOres(nx, ny, st.sense * 0.9 + 6, (o) => { if (!o.rv && !o.tk) { o.rv = 1; o.rt = G.T; } });
     if ((w.cr -= dt) <= 0) { w.cr = w.boost > 0 ? 0.025 : 0.05; const col = layerCol(d, nx); G.parts.push({ x: nx + (rnd() - 0.5) * 4, y: ny + (rnd() - 0.5) * 4, vx: (rnd() - 0.5) * 14, vy: -rnd() * 6, l: 0.55, ml: 0.55, col: lite(col, 0.15), s: 0.5 + rnd() * 0.8, g: 50 }); if (w.boost > 0) G.parts.push({ x: nx, y: ny, vx: (rnd() - 0.5) * 20, vy: (rnd() - 0.5) * 20, l: 0.5, ml: 0.5, col: [140, 255, 220], s: 0.6, g: 0, sp: 1 }); }
     if (tg && Math.hypot(tg.x - nx, tg.y - ny) < tg.r + 3.5) {
@@ -204,8 +218,8 @@ function updWorm(w, dt) {
 }
 // La larve dépose son butin dans le complexe : il est aspiré par le dôme puis expédié à la raffinerie.
 function deliverLarva(w) {
-  const [hx, hy] = w.sp === 'taupe' ? moleHome(w.k) : larvaHome(w.k), dy = surfAt(LAB_X) - 58;
-  G.rings.push({ x: hx, y: hy, t0: G.T, d: 0.6, r: 14, col: w.sp === 'taupe' ? [255, 190, 190] : [190, 240, 150] });
+  const [hx, hy] = w.sp === 'taupe' ? moleHome(w.k) : w.sp === 'serpent' ? snakeHome(w.k) : larvaHome(w.k), dy = surfAt(LAB_X) - 58;
+  G.rings.push({ x: hx, y: hy, t0: G.T, d: 0.6, r: w.sp === 'serpent' ? 22 : 14, col: w.sp === 'taupe' ? [255, 190, 190] : w.sp === 'serpent' ? lite(SKINS[(w.rb || [0])[0]].a, 0.4) : [190, 240, 150] });
   w.bag.forEach((o, j) => {
     const it = { o: o.o, v: o.v }; G.forge.pend++;
     if (it.o !== HUMUS) { w.trips++; G.st.trips++; G.rec.push(G.T); }
@@ -398,27 +412,27 @@ export function buyTrait(sp, k, want = 1) {
 // Valeur d'une caractéristique au niveau actuel et au suivant, pour l'affichage.
 export function traitVals(sp, k, n = 1) {
   const t = G.tr[sp], nx = { ...t, [k]: t[k] + n };
-  const f = { worm: (o) => WORM(o), snail: SNAIL, larve: LARVA, taupe: TAUPE, fourmi: ANT }[sp], key = sp === 'fourmi' && k === 'cnt' ? 'n' : k;
+  const f = { worm: (o) => WORM(o), snail: SNAIL, larve: LARVA, taupe: TAUPE, serpent: SERPENT, fourmi: ANT }[sp], key = sp === 'fourmi' && k === 'cnt' ? 'n' : k;
   return [f(t)[key], f(nx)[key]];
 }
 
 /* ---------- Fusion génétique ---------- */
-export const owned = (sp) => (sp === 'worm' ? G.worms.length : sp === 'snail' ? G.snails.length : sp === 'larve' ? G.larvae.length : sp === 'taupe' ? G.moles.length : sp === 'fourmi' ? G.hill : 0);
-const PNAME = { worm: 'vers', snail: 'escargots', larve: 'larves', taupe: 'taupes' };
+export const owned = (sp) => (sp === 'worm' ? G.worms.length : sp === 'snail' ? G.snails.length : sp === 'larve' ? G.larvae.length : sp === 'taupe' ? G.moles.length : sp === 'serpent' ? G.snakes.length : sp === 'fourmi' ? G.hill : 0);
+const PNAME = { worm: 'vers', snail: 'escargots', larve: 'larves', taupe: 'taupes' }, P1 = { worm: 'ver', snail: 'escargot', larve: 'larve', taupe: 'taupe' };
 export function fusionState(id) {
   const f = FUSIONS.find((x) => x.id === id); if (!f) return null;
   if (f.soon) return { f, ok: false, why: 'Séquençage en cours' };
   const n = owned(id); if (n >= f.max) return { f, ok: false, max: true, why: 'Maximum atteint' };
   const cost = f.cost[Math.min(n, f.cost.length - 1)];
   const needA = f.a === f.b ? f.need : 1;
-  if (owned(f.a) < needA || owned(f.b) < 1) return { f, ok: false, cost, why: f.a === f.b ? `Il faut ${needA} ${PNAME[f.a]}` : `Il faut ${owned(f.a) < 1 ? 'un parent ' + (f.a === 'larve' ? 'larve' : f.a === 'worm' ? 'ver' : 'escargot') : 'un parent ' + (f.b === 'larve' ? 'larve' : f.b === 'worm' ? 'ver' : 'escargot')}` };
+  if (owned(f.a) < needA || owned(f.b) < 1) return { f, ok: false, cost, why: f.a === f.b ? `Il faut ${needA} ${PNAME[f.a]}` : `Il faut un parent ${P1[owned(f.a) < 1 ? f.a : f.b]}` };
   return { f, ok: G.money >= cost, cost, why: G.money >= cost ? '' : 'Crédits insuffisants' };
 }
 export function doFusion(id) {
   const s = fusionState(id); if (!s || !s.ok) return false;
   G.money -= s.cost;
   const mu = rollMut(id);
-  if (id === 'larve') addLarva().mu = mu; else if (id === 'taupe') addMole().mu = mu; else if (id === 'fourmi') { G.hill = 1; G.hillMu = mu; syncAnts(); }
+  if (id === 'larve') addLarva().mu = mu; else if (id === 'taupe') addMole().mu = mu; else if (id === 'serpent') addSnake().mu = mu; else if (id === 'fourmi') { G.hill = 1; G.hillMu = mu; syncAnts(); }
   G.emit('fusion', { ...s.f, mu }); save(); return mu;
 }
 // Tirage d'une mutation : le Mutagène du génome rend les raretés hautes plus probables.
@@ -430,7 +444,7 @@ export function rollMut(sp) {
 }
 export const mutTxt = (mu) => { if (!mu) return ''; const m = MUTS[mu.k], v = m.b[mu.r]; return m.add ? `+${v} ${m.u}${v > 1 ? 's' : ''}${mu.k === 'glouton' ? ' par sortie' : ''}` : `+${Math.round(v * 100)} % ${m.u}`; };
 // Individus mutables d'une espèce (la fourmilière compte pour un).
-export const mutables = (sp) => (sp === 'larve' ? G.larvae : sp === 'taupe' ? G.moles : sp === 'fourmi' && G.hill ? [{ mu: G.hillMu, hill: 1 }] : []);
+export const mutables = (sp) => (sp === 'larve' ? G.larvae : sp === 'taupe' ? G.moles : sp === 'serpent' ? G.snakes : sp === 'fourmi' && G.hill ? [{ mu: G.hillMu, hill: 1 }] : []);
 // Re-séquençage : nouvelle mutation tirée contre de l'ADN rare (elle peut être moins bonne).
 export function reseq(sp, i) {
   if (G.pr.a < RESEQ) return null; const L = mutables(sp), w = L[i]; if (!w) return null;
@@ -460,7 +474,7 @@ export function rebirth() {
 }
 
 /* ---------- Événements souterrains ---------- */
-const reach = () => Math.max(wormSt().dep, G.larvae.length ? larvaSt().dep : 0, G.moles.length ? taupeSt().dep : 0);
+const reach = () => Math.max(wormSt().dep, G.larvae.length ? larvaSt().dep : 0, G.moles.length ? taupeSt().dep : 0, G.snakes.length ? serpentSt().dep : 0);
 function evNear(x, y, st) {
   // Toute la colonie répond : chaque creuseur capable d'atteindre l'événement s'y dirige.
   let best = null, bd = 1e9;
@@ -534,9 +548,9 @@ function updEvents(dt) {
 // Tant que peu de minerais restent à portée, de nouveaux filons apparaissent lentement : on ne se retrouve jamais sans revenus.
 function regrow(dt) {
   if ((G.regT -= dt) > 0) return; G.regT = 9;
-  const reach = Math.max(wormSt().dep, G.larvae.length ? larvaSt().dep : 0, G.moles.length ? taupeSt().dep : 0) - 6;
+  const reach = Math.max(wormSt().dep, G.larvae.length ? larvaSt().dep : 0, G.moles.length ? taupeSt().dep : 0, G.snakes.length ? serpentSt().dep : 0) - 6;
   let n = 0; for (const o of world.ores) if (!o.tk && o.y - surfAt(o.x) < reach) n++;
-  if (n >= 10 + G.worms.length * 3 + G.larvae.length * 4 + G.moles.length * 6 || G.xo.length > 600) return;
+  if (n >= 10 + G.worms.length * 3 + G.larvae.length * 4 + G.moles.length * 6 + G.snakes.length * 12 || G.xo.length > 600) return;
   for (let tries = 0; tries < 8; tries++) {
     const x = 14 + Math.random() * (W - 28), d = 22 + Math.random() * (reach - 22), y = surfAt(x) + d;
     if (inLab(x, d, 12) || Math.abs(x - FX) < 30 && d < 40) continue;
@@ -554,6 +568,7 @@ export function update(dt) {
   for (const w of G.worms) updWorm(w, dt);
   for (const w of G.larvae) updWorm(w, dt);
   for (const w of G.moles) updWorm(w, dt);
+  for (const w of G.snakes) updWorm(w, dt);
   regrow(dt); updEvents(dt);
   for (const s of G.snails) updSnail(s, dt);
   for (const a of G.ants) updAnt(a, dt);
@@ -574,7 +589,7 @@ export const ADMIN = typeof location !== 'undefined' && /[?&]admin\b/.test(locat
 export const KEY = ADMIN ? 'organical-admin' : 'organical-v2';
 const oi = (it) => [ORES.indexOf(it.o), it.v];
 const io = (a) => ({ o: a[0] === -1 ? HUMUS : ORES[a[0]] || ORES[0], v: a[1] | 0 });
-const tunOut = (w) => ({ ...(w.mu ? { u: [w.mu.k, w.mu.r] } : {}), n: w.trips, t: w.tun.map((p) => { const a = []; for (let k = 0; k < p.x.length; k++) a.push(Math.round(p.x[k] * 10) / 10, Math.round(p.y[k] * 10) / 10); return a; }) });
+const tunOut = (w) => ({ ...(w.mu ? { u: [w.mu.k, w.mu.r] } : {}), ...(w.rb ? { c: w.rb } : {}), n: w.trips, t: w.tun.map((p) => { const a = []; for (let k = 0; k < p.x.length; k++) a.push(Math.round(p.x[k] * 10) / 10, Math.round(p.y[k] * 10) / 10); return a; }) });
 function tunIn(w, sw, r = TR) {
   w.trips = sw.n || 0;
   for (const a of sw.t || []) {
@@ -593,7 +608,7 @@ export function save() {
     const f = G.forge;
     localStorage.setItem(KEY, JSON.stringify({
       at: Date.now(), r: rate(), m: G.money, wl: G.wormLvl, sl: G.snailLvl, fl: G.forgeLvl, ls: G.labSeen, g: G.goal, st: G.st, cs: G.cardsSeen, tu: G.tut, sh: G.shopN, bf: G.buf, d: [...G.disc], sn: G.snails.length,
-      w: G.worms.map(tunOut), lv: G.larvae.map(tunOut), mo: G.moles.map(tunOut), hl: G.hill, hm: G.hillMu && [G.hillMu.k, G.hillMu.r], pr: G.pr, tr: G.tr, xo: G.xo,
+      w: G.worms.map(tunOut), lv: G.larvae.map(tunOut), mo: G.moles.map(tunOut), se: G.snakes.map(tunOut), hl: G.hill, hm: G.hillMu && [G.hillMu.k, G.hillMu.r], pr: G.pr, tr: G.tr, xo: G.xo,
       pl: G.piles.map((p) => p.map(oi)), fq: [...(f.cur ? [f.cur] : []), ...f.queue].map(oi), fs: f.stock.map(oi),
       sload: G.snails.map((s) => s.load.map(oi)), aload: G.ants.filter((a) => a.it).map((a) => oi(a.it)),
       tk: world.ores.reduce((a, o, i) => (o.tk && a.push(i), a), []), rv: world.ores.reduce((a, o, i) => (o.rv && !o.tk && a.push(i), a), []),
@@ -621,6 +636,7 @@ export function load() {
   const muIn = (a) => (a && MUTS[a[0]] ? { k: a[0], r: clamp(a[1] | 0, 0, RARITY.length - 1) } : null);
   (d.lv || []).forEach((sw) => { const w = addLarva(); w.mu = muIn(sw.u); tunIn(w, sw); });
   (d.mo || []).forEach((sw) => { const w = addMole(); w.mu = muIn(sw.u); tunIn(w, sw, TRM); });
+  (d.se || []).slice(0, MAX_SNAKES).forEach((sw) => { const w = addSnake(); w.mu = muIn(sw.u); if (Array.isArray(sw.c)) w.rb = [clamp(sw.c[0] | 0, 0, SKINS.length - 1), clamp(sw.c[1] | 0, 0, PATTERNS.length - 1)]; tunIn(w, sw, TRS); });
   G.hill = d.hl ? 1 : 0; G.hillMu = muIn(d.hm); syncAnts(); G.forge.queue.push(...(d.aload || []).map(io));
   for (let i = 0; i < Math.min(MAX_SNAILS, Math.max(1, d.sn || 1)); i++) addSnail();
   (d.pl || []).forEach((p, i) => { if (G.piles[i]) G.piles[i] = p.map(io); });
@@ -640,6 +656,7 @@ export function adminAll() {
   while (G.snails.length < MAX_SNAILS) addSnail();
   while (G.larvae.length < MAX_LARVAE) addLarva().mu = rollMut('larve');
   while (G.moles.length < MAX_MOLES) addMole().mu = rollMut('taupe');
+  while (G.snakes.length < MAX_SNAKES) addSnake().mu = rollMut('serpent');
   if (!G.hill) G.hillMu = rollMut('fourmi'); G.hill = 1; syncAnts();
   for (const o of ORES) G.disc.add(o.k);
   G.money = Math.max(G.money, 1e6); G.labSeen = true; G.emit('evolve', 'all'); save();

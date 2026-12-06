@@ -1,7 +1,7 @@
 // Objectifs en chaîne : ils guident les premières heures et récompensent chaque cap.
 // Chaque objectif renvoie [valeur actuelle, cible].
 const has = (G, k) => (G.disc.has(k) ? 1 : 0);
-const bestMut = (G) => Math.max(-1, ...G.larvae.concat(G.moles).map((w) => (w.mu ? w.mu.r : -1)), G.hillMu ? G.hillMu.r : -1);
+const bestMut = (G) => Math.max(-1, ...G.larvae.concat(G.moles, G.snakes).map((w) => (w.mu ? w.mu.r : -1)), G.hillMu ? G.hillMu.r : -1);
 export const GOALS = [
   { t: 'Faire creuser un ver', d: 'Touchez un ver au repos pour l\'envoyer sous terre.', v: (G) => [G.st.trips, 1], r: 5 },
   { t: 'Vendre un premier lot', d: 'Touchez la raffinerie quand des lingots attendent sur le plateau.', v: (G) => [G.st.sales, 1], r: 10 },
@@ -31,6 +31,7 @@ export const GOALS = [
   { t: 'Lancer une nouvelle souche', d: 'Labo : repartez de zéro contre de l\'ADN rare et des bonus permanents.', v: (G) => [G.pr.n, 1], r: 5000 },
   { t: 'Réussir dix événements souterrains', d: 'Les blocs rares cèdent plus vite à plusieurs.', v: (G) => [G.st.evok || 0, 10], r: 80000 },
   { t: 'Améliorer trois fois le génome', d: 'L\'ADN rare se dépense dans l\'écran Nouvelle souche.', v: (G) => [Object.values(G.pr.u).reduce((a, b) => a + b, 0), 3], r: 30000 },
+  { t: 'Créer un serpent', d: 'Labo génétique : fusionnez une taupe et une larve. Il plonge jusqu\'aux roches volcaniques.', v: (G) => [G.snakes.length, 1], r: 150000 },
 ];
 export function goalState(G) {
   const g = GOALS[G.goal]; if (!g) return null;

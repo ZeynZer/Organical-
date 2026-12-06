@@ -4,7 +4,7 @@ export const LAB_X = 60;                 // centre du dôme
 export const LAB_UG = { x0: 2, x1: 154, d: 124 }; // complexe souterrain (x monde, profondeur)
 // Terriers des vers (jusqu'à 10). Les trois premiers gardent leur place historique (sauvegardes).
 export const HOLES = [180, 262, 344, 221, 303, 201, 241, 283, 323, 160];
-export const MAX_SNAILS = 6, MAX_LARVAE = 2, MAX_MOLES = 2;
+export const MAX_SNAILS = 6, MAX_LARVAE = 2, MAX_MOLES = 2, MAX_SNAKES = 3;
 export const ANT_X = 136;                // fourmilière, entre le dôme et le premier terrier
 export const FX = 406;                   // centre de la raffinerie
 export const HOPPER_X = 380;             // entrée du convoyeur
@@ -39,6 +39,9 @@ export const SNAIL = (t) => ({ spd: 10 * (1 + 0.2 * (t.spd - 1)), cap: 2 + (t.ca
 export const LARVA = (t) => ({ dig: 13 * (1 + 0.15 * (t.dig - 1)), run: 42 * (1 + 0.12 * (t.dig - 1)), dep: 300 + 70 * (t.dep - 1), len: 440 + 90 * (t.dig - 1), sense: 42, cap: 2 + (t.cap - 1), auto: true });
 // Taupe : creuse vite, très profond, et récolte tout le filon autour du minerai trouvé.
 export const TAUPE = (t) => ({ dig: 30 * (1 + 0.15 * (t.dig - 1)), run: 80 * (1 + 0.12 * (t.dig - 1)), dep: 460 + 80 * (t.dep - 1), len: 560 + 100 * (t.dig - 1), sense: 64, vein: 14 + 4 * (t.vein - 1), cap: 3 + (t.vein - 1), auto: true });
+// Serpent : le creuseur ultime. Galeries étroites, il file très vite, descend jusqu'aux roches volcaniques,
+// ne remonte que la gueule pleine et engloutit tout le filon autour de chaque minerai.
+export const SERPENT = (t) => ({ dig: 44 * (1 + 0.15 * (t.dig - 1)), run: 130 * (1 + 0.12 * (t.dig - 1)), dep: Math.min(DEPTH - 24, 920 + 110 * (t.dep - 1)), len: 1200 + 160 * (t.dig - 1), sense: 96, vein: 22 + 5 * (t.vein - 1), cap: 6 + 2 * (t.vein - 1), auto: true });
 // Fourmis : une file d'ouvrières, chacune porte un minerai brut des terriers à la raffinerie.
 export const ANT = (t) => ({ spd: 15 * (1 + 0.18 * (t.spd - 1)), n: Math.min(40, 4 + 2 * (t.cnt - 1)) });
 // Fiches : caractéristiques améliorables, prix de base et croissance.
@@ -63,6 +66,11 @@ export const TRAITS = {
     { k: 'dep', n: 'Profondeur', d: 'Profondeur maximale atteinte', ic: 'i-depth', b: 3000, g: 1.6 },
     { k: 'vein', n: 'Flair des filons', d: 'Rayon de récolte autour d\'un minerai et charge par sortie', ic: 'i-gem', b: 4000, g: 1.75 },
   ],
+  serpent: [
+    { k: 'dig', n: 'Écailles', d: 'Vitesse de glisse, de creusage et longueur de galerie', ic: 'i-bolt', b: 180000, g: 1.6 },
+    { k: 'dep', n: 'Profondeur', d: 'Profondeur maximale atteinte', ic: 'i-depth', b: 220000, g: 1.65 },
+    { k: 'vein', n: 'Mâchoires', d: 'Rayon du filon englouti et minerais par sortie', ic: 'i-gem', b: 300000, g: 1.75 },
+  ],
   fourmi: [
     { k: 'spd', n: 'Pattes', d: 'Vitesse des ouvrières', ic: 'i-bolt', b: 1200, g: 1.55 },
     { k: 'cnt', n: 'Ouvrières', d: 'Deux fourmis de plus dans la file', ic: 'i-org', b: 1500, g: 1.6 },
@@ -73,6 +81,21 @@ export const FUSIONS = [
   { id: 'larve', a: 'worm', b: 'worm', n: 'Larve de hanneton', lat: 'Melolontha melolontha', cost: [400, 6000], need: 2, max: 2, d: 'Creuse plus lentement mais bien plus profond, et ramène plusieurs minerais par sortie. Toujours autonome.' },
   { id: 'fourmi', a: 'larve', b: 'snail', n: 'Fourmis', lat: 'Lasius niger', cost: [8000], max: 1, d: 'Une fourmilière : une file d\'ouvrières porte le brut des terriers à la raffinerie, un minerai chacune.' },
   { id: 'taupe', a: 'worm', b: 'larve', n: 'Taupe', lat: 'Talpa europaea', cost: [30000, 250000], max: 2, d: 'Creuse vite et très profond, et récolte tout le filon autour de chaque minerai trouvé. Livre par le labo.' },
+  { id: 'serpent', a: 'taupe', b: 'larve', n: 'Serpent', lat: 'Zamenis longissimus', cost: [500000, 3500000, 18000000], max: 3, d: 'Le creuseur ultime : il glisse jusqu\'aux roches volcaniques, ne remonte que la gueule pleine et engloutit des filons entiers. Robe personnalisable.' },
+];
+// Robes du serpent : teinte du dos (a), du ventre (b), des motifs (p) ; ir : reflets irisés.
+export const SKINS = [
+  { k: 'emeraude', n: 'Émeraude', a: [36, 158, 96], b: [214, 236, 150], p: [10, 58, 40] },
+  { k: 'corail', n: 'Corail', a: [214, 58, 46], b: [252, 222, 140], p: [24, 18, 22] },
+  { k: 'azur', n: 'Azur', a: [44, 120, 226], b: [196, 232, 255], p: [12, 32, 86] },
+  { k: 'or', n: 'Or blanc', a: [238, 204, 112], b: [255, 246, 214], p: [196, 116, 44] },
+  { k: 'amethyste', n: 'Améthyste', a: [136, 74, 206], b: [232, 206, 255], p: [52, 22, 96] },
+  { k: 'jade', n: 'Jade', a: [96, 196, 176], b: [228, 250, 238], p: [22, 92, 92] },
+  { k: 'sable', n: 'Sable', a: [190, 146, 96], b: [244, 226, 196], p: [92, 58, 34] },
+  { k: 'obsidienne', n: 'Obsidienne', a: [34, 32, 44], b: [96, 94, 116], p: [8, 8, 12], ir: 1 },
+];
+export const PATTERNS = [
+  { k: 'losanges', n: 'Losanges' }, { k: 'anneaux', n: 'Anneaux' }, { k: 'taches', n: 'Taches' }, { k: 'uni', n: 'Uni' },
 ];
 // Motte d'humus : ce que ramène un ver qui n'a trouvé aucun minerai (le jeu ne se bloque jamais).
 export const HUMUS = { k: 'humus', n: 'Humus', v: 1, d: 0, w: 0, c: [118, 84, 58], m: 1 };
@@ -96,11 +119,11 @@ export const RARITY = [
   { n: 'Légendaire', p: 0.02, c: [255, 204, 84] },
 ];
 export const MUTS = {
-  vif: { n: 'Métabolisme vif', u: 'de vitesse', b: [0.1, 0.2, 0.35, 0.6], sp: ['larve', 'taupe', 'fourmi'] },
-  abyssal: { n: 'Abyssal', u: 'de profondeur', b: [0.1, 0.2, 0.35, 0.6], sp: ['larve', 'taupe'] },
-  flair: { n: 'Flair aiguisé', u: 'de détection', b: [0.15, 0.3, 0.5, 0.8], sp: ['larve', 'taupe'] },
-  endurant: { n: 'Endurant', u: 'de galerie', b: [0.15, 0.3, 0.5, 0.8], sp: ['larve', 'taupe'] },
-  glouton: { n: 'Glouton', u: 'minerai', add: 1, b: [1, 1, 2, 3], sp: ['larve', 'taupe'] },
+  vif: { n: 'Métabolisme vif', u: 'de vitesse', b: [0.1, 0.2, 0.35, 0.6], sp: ['larve', 'taupe', 'serpent', 'fourmi'] },
+  abyssal: { n: 'Abyssal', u: 'de profondeur', b: [0.1, 0.2, 0.35, 0.6], sp: ['larve', 'taupe', 'serpent'] },
+  flair: { n: 'Flair aiguisé', u: 'de détection', b: [0.15, 0.3, 0.5, 0.8], sp: ['larve', 'taupe', 'serpent'] },
+  endurant: { n: 'Endurant', u: 'de galerie', b: [0.15, 0.3, 0.5, 0.8], sp: ['larve', 'taupe', 'serpent'] },
+  glouton: { n: 'Glouton', u: 'minerai', add: 1, b: [1, 1, 2, 3], sp: ['larve', 'taupe', 'serpent'] },
   colonie: { n: 'Colonie prolifique', u: 'ouvrière', add: 1, b: [2, 4, 6, 10], sp: ['fourmi'] },
 };
 export const RESEQ = 1; // coût d'un re-séquençage, en ADN rare

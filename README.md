@@ -12,7 +12,8 @@ Tycoon minier mobile : des organismes creusent, transportent et font prospérer 
 6. **Labo génétique** : maintenez le bouton pour fusionner l'ADN de deux organismes :
    - **Larve de hanneton** (ver + ver, 2 maximum) : creuse plus profond, ramène plusieurs minerais par sortie et les livre elle-même au labo.
    - **Fourmis** (larve + escargot) : une fourmilière près du dôme ; une file d'ouvrières porte le brut des terriers à la raffinerie, un minerai chacune. Touchez la fourmilière pour accélérer toute la file.
-   - **Taupe** (ver + larve, 2 maximum) : terrier sous le complexe, creuse vite et très profond, et récolte tout le filon autour de chaque minerai trouvé.
+   - **Taupe** (ver + larve, 2 maximum) : terrier sous le complexe, creuse vite et très profond, et récolte tout le filon autour de chaque minerai trouvé. Dessin détaillé : velours à reflets, groin rose qui renifle, pattes-pelles à cinq griffes qui creusent en brasse, mottes de terre repoussées.
+   - **Serpent** (taupe + larve, 3 maximum, 500 k€ puis 3,5 M€ et 18 M€) : le creuseur ultime. Il dort enroulé dans un nid sous le champ des vers, file à 130 cm/s dans des galeries étroites, descend jusqu'aux roches volcaniques (9,20 m au départ, jusqu'à 16 m), ne remonte que la gueule pleine (6 minerais, +2 par niveau de Mâchoires) et engloutit tout le filon autour de chaque minerai. Le butin avalé brille sous ses écailles. Robe personnalisable gratuitement dans sa fiche : 8 couleurs (dont Obsidienne irisée) et 4 motifs (losanges, anneaux, taches, uni), sauvegardés par serpent.
 
 ## Interface
 
@@ -57,15 +58,15 @@ La première découverte d'un minerai est mise en scène selon sa rareté. Il y 
 
 ## Mutations
 
-Chaque fusion tire une mutation pour le nouvel individu (larve, taupe) ou pour la fourmilière. Il y a quatre raretés : commune (60 %), rare (28 %), épique (10 %) et légendaire (2 %).
+Chaque fusion tire une mutation pour le nouvel individu (larve, taupe, serpent) ou pour la fourmilière. Il y a quatre raretés : commune (60 %), rare (28 %), épique (10 %) et légendaire (2 %).
 
 | Mutation | Espèces | Effet (commune → légendaire) |
 | --- | --- | --- |
-| Métabolisme vif | larve, taupe, fourmis | +10 à +60 % de vitesse |
-| Abyssal | larve, taupe | +10 à +60 % de profondeur |
-| Flair aiguisé | larve, taupe | +15 à +80 % de détection (et de rayon de filon) |
-| Endurant | larve, taupe | +15 à +80 % de longueur de galerie |
-| Glouton | larve, taupe | +1 à +3 minerais par sortie |
+| Métabolisme vif | larve, taupe, serpent, fourmis | +10 à +60 % de vitesse |
+| Abyssal | larve, taupe, serpent | +10 à +60 % de profondeur |
+| Flair aiguisé | larve, taupe, serpent | +15 à +80 % de détection (et de rayon de filon) |
+| Endurant | larve, taupe, serpent | +15 à +80 % de longueur de galerie |
+| Glouton | larve, taupe, serpent | +1 à +3 minerais par sortie |
 | Colonie prolifique | fourmis | +2 à +10 ouvrières |
 
 La fiche de l'espèce affiche la mutation de chaque individu. **Re-séquencer** coûte 1 ADN rare et tire une nouvelle mutation, qui peut être moins bonne.
@@ -147,7 +148,7 @@ En ligne (GitHub Pages) : https://zeynzer.github.io/Organical-/
 
 Ajoutez `?admin` à l'adresse (par exemple https://zeynzer.github.io/Organical-/?admin). Un badge ADMIN et un bouton clé apparaissent en haut. Le mode admin joue sur une **sauvegarde séparée** : la vraie partie n'est jamais modifiée. Il permet de :
 
-- tout acquérir d'un coup (caractéristiques au niveau 12, donc vers et vente autonomes ; 10 vers ; 6 escargots ; 2 larves ; 2 taupes ; la fourmilière ; tous les minerais ; 1 M €) ;
+- tout acquérir d'un coup (caractéristiques au niveau 12, donc vers et vente autonomes ; 10 vers ; 6 escargots ; 2 larves ; 2 taupes ; 3 serpents ; la fourmilière ; tous les minerais ; 1 M €) ;
 - ajouter des crédits ou 5 ADN rare, valider la mission en cours ;
 - déclencher un événement souterrain (la caméra s'y place) ;
 - accélérer le temps (×1, ×2, ×5, ×10) ;
@@ -164,7 +165,7 @@ Ajoutez `?admin` à l'adresse (par exemple https://zeynzer.github.io/Organical-/
 | `src/sky.js` | Ciel en shader WebGL (soleil, nuages, étoiles, lune) |
 | `src/audio.js` | Sons synthétisés (Web Audio) |
 | `src/render.js` | Rendu de la scène (paysage, sous-sol, lumières du jour et de la nuit) |
-| `src/worm.js`, `src/snail.js`, `src/fauna.js` | Rendu procédural des organismes (ver, larve, escargot, taupe, fourmis, fourmilière) |
+| `src/worm.js`, `src/snail.js`, `src/fauna.js` | Rendu procédural des organismes (ver, larve, escargot, taupe, serpent, fourmis, fourmilière) |
 | `src/buildings.js` | Labo (dôme et complexe souterrain) et raffinerie |
 | `src/sprites.js` | Sprites mis en cache (minerais, halos, fumée, nuages, pièces) |
 | `src/lab.js` | Intérieur du labo : organismes, fiches animées, labo génétique (fusion), améliorations, cartes, boutique |
