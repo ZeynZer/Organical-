@@ -75,17 +75,26 @@ function tag(c, x, y, t, T) {
   if ('letterSpacing' in c) c.letterSpacing = '0px';
 }
 // Traînées bioluminescentes le long des galeries : points fixes, impulsions qui remontent vers la surface.
+// Les points proches (galeries qui se croisent ou se superposent) fusionnent en un seul point plus gros :
+// leur nombre reste borné par la surface creusée, pas par le nombre de sorties.
 const TB = []; let tKey = '';
+const TR_M = 7, TR_C = 8; // distance de fusion, taille d'une case de la grille
 function buildTrails() {
-  TB.length = 0; const seen = new Set();
-  for (const w of diggers()) for (const t of w.tun) {
-    let next = 0;
-    for (let k = 0; k < t.x.length; k++) {
-      if (t.s[k] < next) continue; next = t.s[k] + 8;
-      const key = ((t.x[k] / 6) | 0) + ':' + ((t.y[k] / 6) | 0); if (seen.has(key)) continue; seen.add(key);
-      const b = Math.floor((t.y[k] - SURF) / 40); (TB[b] = TB[b] || []).push(t.x[k], t.y[k], t.s[k]);
+  TB.length = 0; const grid = new Map(), cl = [];
+  const add = (x, y, s) => {
+    const gx = Math.floor(x / TR_C), gy = Math.floor(y / TR_C);
+    let best = null, bd = TR_M * TR_M;
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
+      const L = grid.get((gx + i) * 4096 + gy + j); if (!L) continue;
+      for (const q of L) { const dx = q.x - x, dy = q.y - y, d = dx * dx + dy * dy; if (d < bd) { bd = d; best = q; } }
     }
+    if (best) { const n = best.n + 1; best.x += (x - best.x) / n; best.y += (y - best.y) / n; best.n = n; return; }
+    const q = { x, y, s, n: 1 }; cl.push(q); const k = gx * 4096 + gy; const L = grid.get(k); if (L) L.push(q); else grid.set(k, [q]);
+  };
+  for (const w of diggers()) for (const t of w.tun) {
+    const n = t.s.length ? t.s[t.s.length - 1] : 0; for (let d = 0; d <= n; d += 8) { const q = pat(t, d); add(q[0], q[1], d); }
   }
+  for (const q of cl) { const b = Math.floor((q.y - SURF) / 40); (TB[b] = TB[b] || []).push(q.x, q.y, q.s, Math.min(2.2, 1 + 0.4 * (Math.sqrt(q.n) - 1))); }
 }
 function trails(c, T, camY, viewH) {
   const key = diggers().map((w) => w.tun.length + '.' + (w.tun.length ? w.tun[w.tun.length - 1].x.length : 0)).join();
@@ -94,10 +103,10 @@ function trails(c, T, camY, viewH) {
   const b0 = Math.max(0, Math.floor((camY - SURF) / 40)), b1 = Math.floor((camY + viewH - SURF) / 40);
   for (let b = b0; b <= b1; b++) {
     const L = TB[b]; if (!L) continue;
-    for (let i = 0; i < L.length; i += 3) {
-      const x = L[i], y = L[i + 1], ph = L[i + 2] * 0.045 + T * 2.4, p = Math.pow(Math.max(0, Math.cos(ph % (Math.PI * 2))), 12), a = 0.16 + p * 0.7;
-      blitGlow(c, [70, 210, 255], x, y, 5 + p * 4, a * 0.55);
-      c.fillStyle = `rgba(190,245,255,${0.35 + p * 0.6})`; c.fillRect(x - 0.45, y - 0.45, 0.9, 0.9);
+    for (let i = 0; i < L.length; i += 4) {
+      const x = L[i], y = L[i + 1], m = L[i + 3], ph = L[i + 2] * 0.045 + T * 2.4, p = Math.pow(Math.max(0, Math.cos(ph % (Math.PI * 2))), 12), a = Math.min(1, (0.16 + p * 0.7) * (0.85 + 0.15 * m)), r = 0.45 * m;
+      blitGlow(c, [70, 210, 255], x, y, (5 + p * 4) * m, a * 0.55);
+      c.fillStyle = `rgba(190,245,255,${0.35 + p * 0.6})`; c.fillRect(x - r, y - r, 2 * r, 2 * r);
     }
   }
   // Galerie en cours de creusage.

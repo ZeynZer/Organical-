@@ -74,11 +74,25 @@ function startTrip(w) {
   }
   w.path = p; w.pe = plen(p); w.s = w.rl; w.a = a; w.st = 'down'; w.wd = 0; w.dir = rnd() < 0.35 ? -1 : 1; w.lc = null;
 }
+// Simplifie un tracé : retire les points presque alignés (écart < eps) et fusionne ceux trop proches (Douglas-Peucker).
+function simplify(xs, ys, eps = 0.7) {
+  const n = xs.length; if (n < 3) return [xs, ys];
+  const keep = new Uint8Array(n); keep[0] = keep[n - 1] = 1; const st = [0, n - 1];
+  while (st.length) {
+    const b = st.pop(), a = st.pop(); let md = 0, mi = -1;
+    const dx = xs[b] - xs[a], dy = ys[b] - ys[a], L = Math.hypot(dx, dy) || 1e-6;
+    for (let k = a + 1; k < b; k++) { const d = Math.abs((xs[k] - xs[a]) * dy - (ys[k] - ys[a]) * dx) / L; if (d > md) { md = d; mi = k; } }
+    // Garde aussi un point au moins tous les 24 cm pour que les impulsions lumineuses restent régulières.
+    if (mi >= 0 && (md > eps || L > 24)) { keep[mi] = 1; st.push(a, mi, mi, b); }
+  }
+  const X = [], Y = []; for (let k = 0; k < n; k++) if (keep[k]) { X.push(xs[k]); Y.push(ys[k]); }
+  return [X, Y];
+}
 function goUp(w) {
   const p = w.path;
   if (plen(p) > w.pe + 4) {
-    const t = P(); let lx = -99, ly = -99;
-    for (let k = RIDX; k < p.x.length; k++) if (k === p.x.length - 1 || Math.hypot(p.x[k] - lx, p.y[k] - ly) >= 3) { pp(t, p.x[k], p.y[k]); lx = p.x[k]; ly = p.y[k]; }
+    const [X, Y] = simplify(p.x.slice(RIDX), p.y.slice(RIDX)), t = P();
+    for (let k = 0; k < X.length; k++) pp(t, X[k], Y[k]);
     w.tun.push(t); if (w.tun.length > 40) w.tun.shift();
   }
   for (const o of world.ores) if (o.cl === w.i && !o.tk) o.cl = -1;
@@ -338,7 +352,8 @@ function tunIn(w, sw) {
       pp(p, a[k], a[k + 1]);
       if (k) { const x0 = a[k - 2], y0 = a[k - 1], L = Math.hypot(a[k] - x0, a[k + 1] - y0), n = Math.ceil(L / 1.5); for (let j = 1; j <= n; j++) carve(x0 + ((a[k] - x0) * j) / n, y0 + ((a[k + 1] - y0) * j) / n, TR); }
     }
-    w.tun.push(p);
+    const [X, Y] = simplify(p.x, p.y), q = P(); for (let k = 0; k < X.length; k++) pp(q, X[k], Y[k]);
+    w.tun.push(q);
   }
 }
 export function save() {
