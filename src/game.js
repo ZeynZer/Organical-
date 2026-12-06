@@ -19,7 +19,7 @@ export const G = {
   parts: [], fly: [], pops: [], coins: [], slime: [], puffs: [], taps: [], rings: [],
   buf: { bio: 0, cat: 0 }, shopN: { bio: 0, cat: 0 }, rec: [], cardsSeen: 0, tut: 0,
   tr: { worm: { dig: 1, dep: 1, len: 1, sense: 1 }, snail: { spd: 1, cap: 1 }, larve: { dig: 1, dep: 1, cap: 1 }, taupe: { dig: 1, dep: 1, vein: 1 }, fourmi: { spd: 1, cnt: 1 } },
-  larvae: [], moles: [], ants: [], hill: 0, xo: [], regT: 6, larveLvl: 1, taupeLvl: 1, fourmiLvl: 1,
+  larvae: [], moles: [], ants: [], hill: 0, fl: { tr: [], rf: [] }, xo: [], regT: 6, larveLvl: 1, taupeLvl: 1, fourmiLvl: 1,
   emit: () => {},
 };
 
@@ -183,7 +183,7 @@ function deliverLarva(w) {
   w.bag.forEach((o, j) => {
     const it = { o: o.o, v: o.v }; G.forge.pend++;
     if (it.o !== HUMUS) { w.trips++; G.st.trips++; G.rec.push(G.T); }
-    G.fly.push({ x0: LAB_X + 4, y0: dy, x1: FX - 27 + rnd() * 8, y1: surfAt(FX) - 36, t0: G.T + 0.35 + j * 0.25, d: 0.9, it, kind: 'raw', r: 3.2, h: 46, cb: () => { G.forge.pend--; G.forge.queue.push(it); G.rings.push({ x: FX - 24, y: surfAt(FX) - 36, t0: G.T, d: 0.4, r: 8, col: [190, 240, 150] }); G.emit('drop'); } });
+    G.fly.push({ x0: LAB_X + 4, y0: dy, x1: FX - 27 + rnd() * 8, y1: surfAt(FX) - 36, t0: G.T + 0.35 + j * 0.25, d: 0.9, it, kind: 'raw', r: 3.2, h: 46, cb: () => { G.forge.pend--; G.forge.queue.push(it); G.fl.tr.push(G.T); G.rings.push({ x: FX - 24, y: surfAt(FX) - 36, t0: G.T, d: 0.4, r: 8, col: [190, 240, 150] }); G.emit('drop'); } });
   });
   w.bag = []; w.carry = null; w.st = 'rest'; w.wait = 1.4;
 }
@@ -221,7 +221,7 @@ function updSnail(s, dt) {
   else if (s.st === 'unload') {
     s.ph += dt * 0.6;
     if ((s.t -= dt) <= 0) {
-      if (s.load.length) { const it = s.load.pop(); G.forge.pend++; G.fly.push({ x0: s.x - 3, y0: surfAt(s.x) - 24, x1: FX - 27 + rnd() * 8, y1: surfAt(FX) - 36, t0: G.T, d: 0.42, it, kind: 'raw', r: 3, h: 14, cb: () => { G.forge.pend--; G.forge.queue.push(it); } }); s.t = 0.32 / bf; }
+      if (s.load.length) { const it = s.load.pop(); G.forge.pend++; G.fly.push({ x0: s.x - 3, y0: surfAt(s.x) - 24, x1: FX - 27 + rnd() * 8, y1: surfAt(FX) - 36, t0: G.T, d: 0.42, it, kind: 'raw', r: 3, h: 14, cb: () => { G.forge.pend--; G.forge.queue.push(it); G.fl.tr.push(G.T); } }); s.t = 0.32 / bf; }
       else s.st = 'idle';
     }
   }
@@ -252,7 +252,7 @@ function updAnt(a, dt) {
   } else if (a.st === 'back') { if (move(HOPPER_X - 22 + a.off * 0.5)) { a.st = 'drop'; } }
   else if (a.st === 'drop') {
     const it = a.it; a.it = null; G.forge.pend++;
-    G.fly.push({ x0: a.x, y0: surfAt(a.x) - 4, x1: FX - 27 + rnd() * 8, y1: surfAt(FX) - 36, t0: G.T, d: 0.4, it, kind: 'raw', r: 2.4, h: 12, cb: () => { G.forge.pend--; G.forge.queue.push(it); } });
+    G.fly.push({ x0: a.x, y0: surfAt(a.x) - 4, x1: FX - 27 + rnd() * 8, y1: surfAt(FX) - 36, t0: G.T, d: 0.4, it, kind: 'raw', r: 2.4, h: 12, cb: () => { G.forge.pend--; G.forge.queue.push(it); G.fl.tr.push(G.T); } });
     a.st = 'idle'; a.t = 0.15;
   }
 }
@@ -264,6 +264,7 @@ function updForge(dt) {
   if (f.cur) {
     f.prog += (dt / fs.t) * (G.buf.cat > 0 ? SHOP.cat.k : 1);
     if (f.prog >= 1) {
+      G.fl.rf.push(G.T);
       const it = f.cur, k = f.stock.length + (f.out || 0); f.cur = null; f.out = (f.out || 0) + 1;
       G.fly.push({ x0: FX + 4, y0: surfAt(FX) - 50, x1: FX + 21 + (k % 5) * 4.2, y1: surfAt(FX) - 18.4 - Math.floor(k / 5) * 3, t0: G.T, d: 0.4, it, kind: 'ref', r: 2.2, h: 8, cb: () => { f.out--; f.stock.push(it); } });
       for (let i = 0; i < 14; i++) { const a = rnd() * TAU, v = 14 + rnd() * 26; G.parts.push({ x: FX + 4, y: surfAt(FX) - 50, vx: Math.cos(a) * v, vy: Math.sin(a) * v, l: 0.6, ml: 0.6, col: lite(it.o.c, 0.4), s: 0.5 + rnd() * 0.6, g: 20, sp: 1 }); }
@@ -286,6 +287,23 @@ export function sell() {
 export function rate() { const t0 = G.T - 60; while (G.log.length && G.log[0].t < t0 - 60) G.log.shift(); let s = 0; for (const e of G.log) if (e.t >= t0) s += e.v; return s; }
 // Minerais remontés à la surface sur la dernière minute.
 export function recRate() { while (G.rec.length && G.rec[0] < G.T - 60) G.rec.shift(); return G.rec.length; }
+const perMin = (a) => { while (a.length && a[0] < G.T - 60) a.shift(); return a.length; };
+// Chaîne de production : débit de chaque étape sur la dernière minute, ce qui attend entre les étapes, et l'étape qui bloque.
+// Le goulet est l'étape devant laquelle la marchandise s'accumule.
+export function chain() {
+  const f = G.forge, fs = FORGE(G.forgeLvl), piles = G.piles.reduce((a, p) => a + p.length, 0), blocked = G.worms.filter((w) => w.blk).length;
+  const S = {
+    dig: { rate: recRate(), wait: 0 },
+    tr: { rate: perMin(G.fl.tr), wait: piles, blocked },
+    rf: { rate: perMin(G.fl.rf), wait: f.queue.length + (f.cur ? 1 : 0), cap: Math.round(60 / (fs.t / (G.buf.cat > 0 ? SHOP.cat.k : 1))) },
+    sell: { rate: Math.round(rate()), wait: f.stock.length, value: stockValue(), auto: fs.auto },
+  };
+  let neck = 'dig';
+  if (blocked > 0 || piles > Math.max(6, G.worms.length * 2)) neck = 'tr';
+  else if (S.rf.wait > 6) neck = 'rf';
+  else if (!fs.auto && f.stock.length >= 8) neck = 'sell';
+  S.neck = neck; return S;
+}
 
 /* ---------- Boutique : effets temporaires payés en euros ---------- */
 export const SHOP = {
@@ -327,13 +345,23 @@ export function buy(kind) {
 
 /* ---------- Fiches : caractéristiques ---------- */
 export const traitPrice = (sp, k) => COST.trait(sp, k, G.tr[sp][k]);
-export function buyTrait(sp, k) {
+// Achat en lot : n niveaux (Infinity = autant que possible). Renvoie { n, cost } pour n niveaux abordables (au moins 1 pour l'affichage).
+// Achat en lot : ×10 = exactement dix niveaux ; Max (Infinity) = autant que les crédits le permettent.
+export function traitBulk(sp, k, want) {
+  const L = G.tr[sp][k]; let n = 0, cost = 0;
+  if (want !== Infinity) { for (; n < want; n++) cost += COST.trait(sp, k, L + n); return { n, cost, ok: G.money >= cost }; }
+  for (;;) { const c = COST.trait(sp, k, L + n); if (cost + c > G.money || n >= 500) break; cost += c; n++; }
+  if (!n) return { n: 1, cost: COST.trait(sp, k, L), ok: false };
+  return { n, cost, ok: true };
+}
+export function buyTrait(sp, k, want = 1) {
+  if (want !== 1) { const b = traitBulk(sp, k, want); if (!b.ok) return false; G.money -= b.cost; G.tr[sp][k] += b.n; syncLv(); if (sp === 'fourmi') syncAnts(); G.emit('evolve', sp); save(); return b.n; }
   const p = traitPrice(sp, k); if (G.money < p) return false;
   G.money -= p; G.tr[sp][k]++; syncLv(); if (sp === 'fourmi') syncAnts(); G.emit('evolve', sp); save(); return true;
 }
 // Valeur d'une caractéristique au niveau actuel et au suivant, pour l'affichage.
-export function traitVals(sp, k) {
-  const t = G.tr[sp], nx = { ...t, [k]: t[k] + 1 };
+export function traitVals(sp, k, n = 1) {
+  const t = G.tr[sp], nx = { ...t, [k]: t[k] + n };
   const f = { worm: (o) => WORM(o), snail: SNAIL, larve: LARVA, taupe: TAUPE, fourmi: ANT }[sp], key = sp === 'fourmi' && k === 'cnt' ? 'n' : k;
   return [f(t)[key], f(nx)[key]];
 }

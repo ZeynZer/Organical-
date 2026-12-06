@@ -1,11 +1,11 @@
 // HUD : compteurs du haut, mission, effets actifs, navigation, feuilles (statistiques, missions, réglages), notifications.
 // Toutes les valeurs affichées viennent de l'état réel du jeu.
-import { ORES } from './config.js';
+import { ORES, FORGE } from './config.js';
 import { fmt, fm, clamp } from './util.js';
-import { G, rate, recRate, claimGoal, SHOP } from './game.js';
+import { G, rate, recRate, claimGoal, SHOP, chain, sell } from './game.js';
 import { GOALS, goalState } from './goals.js';
 import { sfx, setMuted, isMuted, initAudio } from './audio.js';
-import { badges } from './lab.js';
+import { badges, queueFiche } from './lab.js';
 
 const $ = (s) => document.querySelector(s);
 const nf1 = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1, minimumFractionDigits: 1 });
@@ -23,6 +23,15 @@ export function initHud(o) {
   E.nbs.forEach((b) => b.addEventListener('click', () => { initAudio(); sfx.tap(); onNav(b.dataset.go); }));
   E.goal.addEventListener('click', (e) => { const dg = +E.goal.dataset.drag || 0; delete E.goal.dataset.drag; if (Date.now() - dg < 600) return; claim(e); });
   $('#bStats').addEventListener('click', () => sheet('stats'));
+  E.recC = $('#recC'); E.recC.addEventListener('click', () => sheet('chain')); E.recC.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') sheet('chain'); });
+  // Actions du panneau de production (délégation : le contenu est redessiné en continu).
+  E.shB.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-go]'); if (!b || shKind !== 'chain') return; buzz(8);
+    const g = b.dataset.go;
+    if (g === 'sell') { if (!sell()) sfx.nope(); return; }
+    closeSheet(); sfx.tap();
+    if (g === 'ins') onNav('ins'); else { queueFiche(g); onNav('org'); }
+  });
   $('#bGoals').addEventListener('click', () => sheet('goals'));
   $('#bSet').addEventListener('click', () => sheet('set'));
   if (adm) $('#bAdm').addEventListener('click', () => sheet('admin'));
@@ -44,7 +53,7 @@ export function setNav(t, anim = true) {
 }
 
 /* ---------- Compteurs ---------- */
-let disp = 0, shown = '', slow = 0, gKey = '';
+let disp = 0, shown = '', slow = 0, gKey = '', warnT = 0;
 export function hudFrame(dt) {
   disp += (G.money - disp) * Math.min(1, dt * 7); if (Math.abs(G.money - disp) < 0.5) disp = G.money;
   const t = fmt(Math.floor(disp)); if (t !== shown) { shown = t; E.mv.textContent = t; }
@@ -57,6 +66,9 @@ export function hudFrame(dt) {
   E.depS.textContent = `${G.disc.size}/${ORES.length} minerais`;
   goal();
   buffs();
+  // Goulet hors creusage depuis quelques secondes : pastille sur le compteur de récupération.
+  const ch = chain(); warnT = ch.neck === 'dig' ? 0 : warnT + 0.25; E.recC.classList.toggle('warn', warnT > 4);
+  if (shOpen && shKind === 'chain') chainBody(ch);
   const bd = badges();
   for (const b of E.nbs) { const i = b.querySelector('i'); if (!i) continue; const n = bd[b.dataset.go] || 0; i.textContent = n; i.classList.toggle('show', n > 0); }
 }
@@ -104,13 +116,42 @@ export function toast(html) {
   while (E.toasts.children.length > 2) E.toasts.firstChild.remove();
 }
 
+/* ---------- Chaîne de production ---------- */
+// Quatre étapes, leur débit réel sur la dernière minute, ce qui attend entre elles, et l'étape qui bloque.
+let chKey = '';
+function chainBody(c) {
+  const tr = G.hill ? 'fourmi' : 'snail', fsA = FORGE(G.forgeLvl).auto, mx = Math.max(1, c.dig.rate, c.tr.rate, c.rf.rate);
+  const stg = (id, ic, t, sub, rt, unit, v) => `<div class="stg${c.neck === id ? ' neck' : ''}"><span class="ti"><svg class="i"><use href="#${ic}"/></svg></span><div><b>${t}</b><small>${sub}</small></div><div class="rt">${rt}<small>${unit}</small></div><div class="bar"><i style="transform:scaleX(${clamp(v, 0, 1).toFixed(3)})"></i></div></div>`;
+  const lnk = (n, t, full) => `<div class="lnk${full ? ' full' : ''}">${n ? `${nf0.format(n)} ${t}` : 'Rien en attente'}</div>`;
+  const nd = G.worms.length + G.larvae.length + G.moles.length;
+  let h = '<div class="chn">' +
+    stg('dig', 'i-depth', 'Extraction', `${nd} creuseur${nd > 1 ? 's' : ''} · record ${fm(G.st.maxDepth)}`, nf0.format(c.dig.rate), 'minerais / min', c.dig.rate / mx) +
+    lnk(c.tr.wait, c.tr.blocked ? `bruts sur les tas · ${c.tr.blocked} terrier${c.tr.blocked > 1 ? 's' : ''} plein${c.tr.blocked > 1 ? 's' : ''}` : 'bruts sur les tas', c.neck === 'tr') +
+    stg('tr', 'i-org', 'Transport', `${G.snails.length} escargot${G.snails.length > 1 ? 's' : ''}${G.ants.length ? ` · ${G.ants.length} fourmis` : ''}${G.larvae.length + G.moles.length ? ' · livraisons du labo' : ''}`, nf0.format(c.tr.rate), 'bruts / min', c.tr.rate / mx) +
+    lnk(c.rf.wait, 'bruts en file à la raffinerie', c.neck === 'rf') +
+    stg('rf', 'i-flask', 'Raffinage', `Niveau ${G.forgeLvl} · capacité ${nf0.format(c.rf.cap)} / min`, nf0.format(c.rf.rate), 'pièces / min', c.rf.rate / Math.max(1, c.rf.cap)) +
+    lnk(c.sell.wait, `lingots en attente · ${fmt(c.sell.value)}`, c.neck === 'sell') +
+    stg('sell', 'i-coin', 'Vente', fsA ? 'Automatique' : 'À la main : touchez la raffinerie', fmt(c.sell.rate), 'par min', c.sell.rate > 0 ? 1 : 0) + '</div>';
+  const M = {
+    dig: ['<b>L\'extraction limite la production.</b> Le reste de la chaîne suit : des creuseurs plus rapides, plus nombreux ou qui vont plus profond rapportent davantage.', [['worm', 'Fiche du ver'], ...(G.larvae.length ? [['larve', 'Fiche de la larve']] : []), ...(G.moles.length ? [['taupe', 'Fiche de la taupe']] : [])]],
+    tr: [`<b>Le transport ne suit pas.</b> ${c.tr.blocked ? 'Des terriers sont pleins : leurs vers attendent au lieu de creuser.' : 'Le brut s\'entasse devant les terriers.'}`, [[tr, tr === 'fourmi' ? 'Fiche des fourmis' : 'Fiche de l\'escargot'], ...(tr === 'fourmi' ? [['snail', 'Fiche de l\'escargot']] : [])]],
+    rf: [`<b>La raffinerie sature :</b> ${nf0.format(c.rf.wait)} bruts attendent d'être traités. Faites-la évoluer pour raffiner plus vite.`, [['ins', 'Améliorer la raffinerie']]],
+    sell: [`<b>Des lingots attendent la vente</b> (${fmt(c.sell.value)}). La vente devient automatique quand la raffinerie atteint le niveau 5.`, [['sell', 'Vendre maintenant'], ['ins', 'Améliorer la raffinerie']]],
+  }[c.neck];
+  // Le conseil (goulet et action) en tête, la chaîne détaillée dessous.
+  h = `<div class="nk${c.neck === 'dig' ? ' ok' : ''}"><p>${M[0]}</p><div class="acts">${M[1].map(([g, t], i) => `<button class="${i ? 'evo' : 'cta'}" data-go="${g}" type="button">${t}</button>`).join('')}</div></div>` + h;
+  if (h !== chKey) { chKey = h; E.shB.innerHTML = h; }
+}
+
 /* ---------- Feuilles ---------- */
-let shOpen = false;
+let shOpen = false, shKind = '';
 function closeSheet() { if (!shOpen) return; shOpen = false; E.sheet.classList.remove('open'); E.sheet.setAttribute('aria-hidden', 'true'); }
 function sheet(kind) {
   initAudio(); sfx.tap();
   const row = (a, b) => `<div class="row"><span>${a}</span><b>${b}</b></div>`;
-  if (kind === 'stats') {
+  shKind = kind;
+  if (kind === 'chain') { E.shT.textContent = 'Chaîne de production'; E.shI.setAttribute('href', '#i-flow'); E.shB.innerHTML = ''; chainBody(chain()); }
+  else if (kind === 'stats') {
     E.shT.textContent = 'Statistiques'; E.shI.setAttribute('href', '#i-stats');
     const r = rate();
     E.shB.innerHTML = [

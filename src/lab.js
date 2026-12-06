@@ -1,6 +1,6 @@
 // Le laboratoire : organismes (liste, fiches détaillées, labo génétique), installations, collection et boutique.
 // Il s'ouvre entre les compteurs du haut et la navigation ; chaque onglet de la navigation y mène.
-import { G, price, buy, SHOP, shopPrice, buyShop, traitPrice, buyTrait, traitVals, fusionState, doFusion, wormSt, snailSt, larvaSt, taupeSt, antSt, owned } from './game.js';
+import { G, price, buy, SHOP, shopPrice, buyShop, traitPrice, buyTrait, traitBulk, traitVals, fusionState, doFusion, wormSt, snailSt, larvaSt, taupeSt, antSt, owned } from './game.js';
 import { sfx } from './audio.js';
 import { FORGE, AUTO_LVL, HOLES, ORES, TRAITS, FUSIONS, MAX_SNAILS, MAX_LARVAE, MAX_MOLES } from './config.js';
 import { drawMole, drawAnt, drawHill } from './fauna.js';
@@ -80,6 +80,7 @@ export function initLab(onClose) {
       <div class="terra"><canvas></canvas><span class="tlv"></span></div>
       <div class="fh"><div><h3></h3><p class="lat"></p></div><span class="pc"></span></div>
       <div class="auto"></div>
+      <div class="bulk" role="radiogroup" aria-label="Quantité achetée"><span>Achat</span><button type="button" data-n="1">×1</button><button type="button" data-n="10">×10</button><button type="button" data-n="max">Max</button></div>
       <div class="traits"></div>
       <div class="acts popA"><button class="pop" type="button"></button></div>
     </section>
@@ -137,9 +138,14 @@ function sizeCanvases() {
   if (view === 'fiche') fit(FI.cv, FI);
   if (view === 'fusion') fit(FU.cv, FU);
 }
+// Ouvre directement la fiche d'un organisme (depuis la chaîne de production) ; en attente si le labo n'est pas encore ouvert.
+let pendFiche = null;
+export function queueFiche(sp) { if (open) { setTab('org'); if (owns(sp)) openFiche(sp); } else pendFiche = sp; }
 export function openLab(t) {
   open = true; G.labSeen = true; el.classList.add('open'); el.setAttribute('aria-hidden', 'false');
-  setTab(t || tab, false); sizeCanvases(); refresh();
+  setTab(t || tab, false);
+  if (pendFiche && tab === 'org' && owns(pendFiche)) openFiche(pendFiche); pendFiche = null;
+  sizeCanvases(); refresh();
 }
 export function closeLab() { if (!open) return; open = false; view = 'list'; sfx.glass(); el.classList.remove('open'); el.setAttribute('aria-hidden', 'true'); el._onClose && el._onClose(); }
 
@@ -147,6 +153,10 @@ export function closeLab() { if (!open) return; open = false; view = 'list'; sfx
 function initFiche() {
   const s = sec.fiche;
   FI = { s, cv: $('.terra canvas', s), w: 340, h: 190, sp: 'worm' };
+  let bk = '1'; try { bk = localStorage.getItem('zl-bulk') || '1'; } catch (e) { /* stockage indisponible */ }
+  const setBulk = (v) => { FI.bulk = v === 'max' ? Infinity : +v; s.querySelectorAll('.bulk button').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.n === v))); try { localStorage.setItem('zl-bulk', v); } catch (e) { /* ignore */ } refresh(); };
+  s.querySelectorAll('.bulk button').forEach((b) => { b.setAttribute('role', 'radio'); b.addEventListener('click', () => { sfx.tap(); setBulk(b.dataset.n); }); });
+  FI.bulk = 1; setTimeout(() => setBulk(bk), 0);
   $('.pop', s).addEventListener('click', () => {
     if (FUS(FI.sp)) { sfx.tap(); openFusion(FI.sp); return; }
     if (buy(FI.sp === 'worm' ? 'wormPop' : 'snailPop')) { flash.fiche = performance.now(); refresh(); } else sfx.nope();
@@ -157,7 +167,7 @@ function openFiche(sp) {
   $('.fh h3', s).textContent = o.name; $('.fh .lat', s).textContent = o.lat;
   $('.traits', s).innerHTML = TRAITS[sp].map((t) => `<div class="trait" data-k="${t.k}"><span class="ti"><svg class="i"><use href="#${t.ic}"/></svg></span><div class="tt"><b>${t.n}<em></em></b><small>${t.d}</small><span class="tv"></span></div><button class="evo" type="button"></button></div>`).join('');
   s.querySelectorAll('.trait').forEach((r) => $('.evo', r).addEventListener('click', () => {
-    if (!buyTrait(sp, r.dataset.k)) { sfx.nope(); return; }
+    if (!buyTrait(sp, r.dataset.k, FI.bulk)) { sfx.nope(); return; }
     flash.fiche = performance.now(); vib(10); r.classList.remove('up'); void r.offsetWidth; r.classList.add('up'); refresh();
   }));
   showView('fiche');
@@ -170,9 +180,10 @@ function refreshFiche() {
   if (sp === 'worm') { const k = Math.min(AUTO_LVL - 1, G.wormLvl - 1); au.hidden = false; au.innerHTML = G.wormLvl >= AUTO_LVL ? '<b>Autonome</b> : creuse sans qu\'on le lui demande' : `<div class="dots">${Array.from({ length: AUTO_LVL - 1 }, (_, i) => `<i class="${i < k ? 'on' : ''}"></i>`).join('')}</div><span>Autonome après ${AUTO_LVL - 1} améliorations (${k} / ${AUTO_LVL - 1})</span>`; }
   else { au.hidden = false; au.innerHTML = { snail: '<b>Autonome</b> : ramasse le brut tout seul', larve: '<b>Autonome</b> : creuse et livre par le labo', taupe: '<b>Autonome</b> : récolte des filons entiers et livre par le labo', fourmi: '<b>Autonome</b> : touchez la fourmilière pour accélérer toute la file' }[sp]; }
   for (const r of s.querySelectorAll('.trait')) {
-    const k = r.dataset.k, [a, b] = traitVals(sp, k), p = traitPrice(sp, k), f = FMT[sp][k];
+    const k = r.dataset.k, f = FMT[sp][k], bu = FI.bulk === 1 ? { n: 1, cost: traitPrice(sp, k), ok: G.money >= traitPrice(sp, k) } : traitBulk(sp, k, FI.bulk);
+    const [a, b] = traitVals(sp, k, bu.n);
     $('em', r).textContent = 'Niv. ' + G.tr[sp][k]; $('.tv', r).innerHTML = `${f(a)} <i>→ ${f(b)}</i>`;
-    const bt = $('.evo', r); bt.innerHTML = `<span>Améliorer</span><b>${fmt(p)}</b>`; bt.disabled = G.money < p;
+    const bt = $('.evo', r), h = `<span>${bu.n > 1 ? 'Améliorer ×' + bu.n : 'Améliorer'}</span><b>${fmt(bu.cost)}</b>`; if (bt._h !== h) { bt._h = h; bt.innerHTML = h; } bt.disabled = !bu.ok;
   }
   const pb = $('.pop', s);
   if (FUS(sp)) { const fs = fusionState(sp); pb.innerHTML = fs.max ? `<span>Maximum atteint</span><b>${FUS(sp).max} / ${FUS(sp).max}</b>` : `<span>Nouvelle fusion</span><b>${fmt(fs.cost)}</b>`; pb.disabled = !!fs.max; }

@@ -33,6 +33,20 @@ Tycoon minier mobile : des organismes creusent, transportent et font prospérer 
 
 Les galeries creusées restent : les vers les réutilisent pour aller plus vite avant de creuser une nouvelle branche.
 
+## Chaîne de production
+
+Touchez le compteur **Récupération** : le panneau montre le débit réel de chaque étape sur la dernière minute (extraction, transport, raffinage, vente), ce qui attend entre elles, et l'étape qui bloque, en rouge, avec un bouton vers la bonne amélioration. Une pastille orange apparaît sur le compteur quand le goulet n'est plus l'extraction.
+
+Dans les fiches, le sélecteur **×1 / ×10 / Max** achète plusieurs niveaux d'un coup (le choix est mémorisé).
+
+## Feuille de route
+
+- **Labo en 3D** : entrer dans un vrai laboratoire en 3D (caméra qui traverse le dôme, salles explorables : cuves des organismes, labo génétique, centre de contrôle) à la place du panneau actuel.
+- **Biomes par profondeur** : couches au décor et à l'ambiance propres (racines, argile et fossiles, grottes de cristaux, nappe souterraine, roche volcanique), découverte d'un minerai plus spectaculaire.
+- **Mutations à la fusion** (traits tirés au hasard, raretés), puis **prestige** (nouvelle souche contre de l'ADN rare aux bonus permanents).
+- **Événements souterrains** : cavités de cristaux, poches d'eau, blocs rares à attaquer à plusieurs, fossiles.
+- **Ergonomie** : raccourcis de caméra (surface, organisme le plus profond), notifications regroupées.
+
 ## Lancer le jeu
 
 Le jeu est en JavaScript sans dépendance ni étape de build. Les modules ES demandent un serveur local :
