@@ -1,6 +1,6 @@
 // Démarrage, caméra verticale, zoom d'entrée dans le labo, ciel, sons, boucle à 60 images par seconde.
 import { W, SURF, H, LAB_X, FX, LAB_UG, ORES, ANT_X } from './config.js';
-import { clamp, fmt } from './util.js';
+import { clamp, fmt, fm } from './util.js';
 import { surfAt, genWorld } from './world.js';
 import { setK } from './sprites.js';
 import { bakeBuildings } from './buildings.js';
@@ -156,7 +156,9 @@ G.emit = (ev, a) => {
     case 'boost': sfx.boost(); break;
     case 'dig': sfx.dig(); break;
     case 'find': sfx.find(); break;
-    case 'discover': sfx.discover(); buzz([10, 40, 10]); toast(`${swatch(a)}<div><b>Nouveau minerai : ${a.n}</b><span>${fmt(a.v)} l'unité une fois raffiné · carte ajoutée</span></div>`); break;
+    case 'discover': sfx.discover(); buzz([10, 40, 10]); toast((L) => (L.length === 1
+      ? `${swatch(L[0])}<div><b>Nouveau minerai : ${L[0].n}</b><span>${fmt(L[0].v)} l'unité une fois raffiné · carte ajoutée</span></div>`
+      : `${swatch(L[L.length - 1])}<div><b>${L.length} nouveaux minerais</b><span>${L.map((o) => o.n).join(', ')} · cartes ajoutées</span></div>`), 'disc', a); break;
     case 'drop': sfx.drop(); break;
     case 'load': sfx.load(); break;
     case 'forge': sfx.forge(); break;
@@ -212,11 +214,35 @@ function frame(now) {
     const t = hudY ? `translateY(${(-hudY).toFixed(1)}px)` : ''; if (top.style.transform !== t) top.style.transform = t;
     V.insT = Math.max(0, (V.insT0 || 0) - hudY); toastsEl.style.top = Math.round(Math.max(V.insT, 0) + 8) + 'px';
   }
+  camButtons(dt);
   t0 = performance.now(); hudFrame(dt); PROF.h += performance.now() - t0; PROF.n++;
   if ((layT -= dt) <= 0) { layT = 0.5; layout(); }
   if (bootEl) { bootEl.classList.add('gone'); const b = bootEl; bootEl = null; setTimeout(() => b.remove(), 600); }
   if (fpsEl && !fpsEl.hidden) { fpsN++; fpsT += dt; if (fpsT >= 0.5) { fpsEl.textContent = Math.round(fpsN / fpsT) + ' fps'; fpsN = 0; fpsT = 0; } }
   requestAnimationFrame(frame);
+}
+
+/* ---------- Raccourcis de caméra ---------- */
+// « Surface » quand on est sous terre ; « Plus profond » vers l'organisme actif le plus bas, s'il est hors de l'écran.
+const camB = $('#camB'), cSurf = $('#cSurf'), cDeep = $('#cDeep'), cDeepL = cDeep.querySelector('small');
+let deepW = null, camBT = 0, cbKey = '';
+const go = (wy) => { camT = clampCam(wy); camV = 0; sfx.whoosh(wy > V.camY); buzz(8); };
+cSurf.addEventListener('click', () => go(restCam()));
+cDeep.addEventListener('click', () => { if (deepW) go(pat(deepW.path, deepW.s)[1] - ((V.insT || 0) + (V.cssH - (V.insT || 0) - (V.insB || 0)) * 0.5) / V.sc); });
+function camButtons(dt) {
+  if ((camBT -= dt) > 0) return; camBT = 0.2;
+  const free = !isOpen() && !Z.dir && Z.k === 0 && HZ.k < 0.02;
+  let dy = -1; deepW = null;
+  for (const w of diggers()) { if (w.st === 'rest') continue; const y = pat(w.path, w.s)[1]; if (y > dy) { dy = y; deepW = w; } }
+  // Bande réellement visible : entre le HUD du haut et la navigation.
+  const vt = V.camY + (V.insT || 0) / V.sc, vb = V.camY + (V.cssH - (V.insB || 0)) / V.sc, vis = deepW && (dy < vt + 10 || dy > vb - 20);
+  const surf = free && SURF < vt - 30, deep = free && !!vis;
+  const k = `${surf}${deep}${deep && dy < vt + 10}${deep ? fm(dy - surfAt(pat(deepW.path, deepW.s)[0])) : ''}${Math.round(V.insB)}`;
+  if (k === cbKey) return; cbKey = k;
+  cSurf.classList.toggle('on', surf); cDeep.classList.toggle('on', deep);
+  cDeep.classList.toggle('above', !!(deep && dy < vt + 10));
+  if (deep) cDeepL.textContent = fm(Math.max(0, dy - surfAt(pat(deepW.path, deepW.s)[0])));
+  camB.style.bottom = Math.round((V.insB || 90) + 14) + 'px';
 }
 
 /* ---------- Démarrage ---------- */

@@ -109,12 +109,21 @@ function buffs() {
 }
 
 /* ---------- Notifications ---------- */
-export function toast(html) {
-  const t = document.createElement('div'); t.className = 'toast gl'; t.innerHTML = html; E.toasts.appendChild(t);
+// html : texte, ou fonction (liste des éléments regroupés) -> texte. Une notification de même clé encore
+// affichée est complétée au lieu d'en empiler une nouvelle (« 3 nouveaux minerais »).
+export function toast(html, key, item) {
+  if (key) {
+    const ex = [...E.toasts.children].find((t) => t.dataset.key === key && !t.classList.contains('out'));
+    if (ex) { ex._items.push(item); ex.innerHTML = ex._fn(ex._items); ex.classList.remove('bump'); void ex.offsetWidth; ex.classList.add('bump'); arm(ex); return; }
+  }
+  const t = document.createElement('div'); t.className = 'toast gl';
+  if (key) { t.dataset.key = key; t._items = [item]; t._fn = html; t.innerHTML = html(t._items); } else t.innerHTML = html;
+  E.toasts.appendChild(t);
   requestAnimationFrame(() => t.classList.add('in'));
-  setTimeout(() => { t.classList.remove('in'); t.classList.add('out'); setTimeout(() => t.remove(), 500); }, 3400);
+  arm(t);
   while (E.toasts.children.length > 2) E.toasts.firstChild.remove();
 }
+function arm(t) { clearTimeout(t._tm); t._tm = setTimeout(() => { t.classList.remove('in'); t.classList.add('out'); setTimeout(() => t.remove(), 500); }, 3400); }
 
 /* ---------- Chaîne de production ---------- */
 // Quatre étapes, leur débit réel sur la dernière minute, ce qui attend entre elles, et l'étape qui bloque.
