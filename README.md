@@ -103,14 +103,14 @@ Une fois le tutoriel terminé et 10 minerais remontés, un événement apparaît
 
 En entrant dans le labo, on arrive dans une vraie salle circulaire en 3D, sous un dôme géodésique dont le ciel suit l'heure du jeu. Six postes sont disposés en cercle :
 
-| Poste | Contenu | Onglet ouvert |
+| Poste | Contenu | Commandes à côté |
 |---|---|---|
-| Cuves des organismes | une cuve animée par espèce, toucher une cuve ouvre sa fiche | fiche de l'espèce |
-| Labo génétique | les deux parents de la fusion sélectionnée, noyau et anneaux qui s'emballent pendant la fusion | Organismes · fusion |
-| Séquenceur d'ADN | double hélice et hologramme de l'ADN rare disponible | Organismes · souche |
-| Raffinerie | four à plasma, niveau et mode de vente | Améliorations |
-| Vitrine des minerais | chaque minerai sur son socle (silhouette tant qu'il n'est pas découvert) | Cartes |
-| Comptoir | une fiole par accélérateur, remplie selon le temps restant | Boutique |
+| Cuves des organismes | une cuve animée par espèce | étiquettes de niveau, fiche ouverte à côté de la cuve touchée |
+| Labo génétique | les deux parents de la fusion sélectionnée, noyau et anneaux qui s'emballent pendant la fusion | recettes, maintien pour fusionner |
+| Séquenceur d'ADN | double hélice et hologramme de l'ADN rare disponible | ADN rare, maintien pour lancer la souche, génome |
+| Raffinerie | four à plasma, niveau et mode de vente | niveau, vitesse, évolution |
+| Vitrine des minerais | chaque minerai sur son socle (silhouette tant qu'il n'est pas découvert) | nom et prix sous chaque minerai |
+| Comptoir | une fiole par accélérateur, remplie selon le temps restant | activer ou prolonger chaque accélérateur |
 
 Ergonomie :
 
