@@ -3,7 +3,7 @@ import { TAU, grad, lin, hash, makeCanvas } from './util.js';
 import { blitOre } from './sprites.js';
 
 const SR = 10; // rayon de la coquille
-let shell = null, shellK = 0;
+const SHELLS = new Map(); let shell = null;
 function bakeShell(K) {
   const S = SR * 2 + 2, cv = makeCanvas(S * K, S * K), g = cv.getContext('2d');
   g.setTransform(K, 0, 0, K, S * K / 2, S * K / 2);
@@ -22,7 +22,7 @@ function bakeShell(K) {
   g.fillStyle = 'rgba(255,250,235,.75)'; g.beginPath(); g.ellipse(-SR * 0.38, -SR * 0.46, SR * 0.32, SR * 0.14, -0.7, 0, TAU); g.fill();
   g.fillStyle = 'rgba(255,250,235,.4)'; g.beginPath(); g.arc(SR * 0.5, -SR * 0.2, SR * 0.06, 0, TAU); g.fill();
   g.strokeStyle = 'rgba(50,24,8,.6)'; g.lineWidth = 0.6; g.beginPath(); g.arc(0, 0, SR - 0.3, 0, TAU); g.stroke();
-  shell = { cv, S }; shellK = K;
+  shell = { cv, S, K }; if (SHELLS.size > 6) SHELLS.clear(); SHELLS.set(K, shell);
 }
 
 function stalk(c, o, a, T, ph) {
@@ -37,7 +37,7 @@ function stalk(c, o, a, T, ph) {
 
 // x, y : point au sol ; dir : 1 vers la droite, -1 vers la gauche.
 export function drawSnail(c, x, y, dir, ph, T, load, K, scale = 1) {
-  if (!shell || shellK !== K) bakeShell(K);
+  K = Math.round(K * 4) / 4; if (!shell || shell.K !== K) { shell = SHELLS.get(K); if (!shell) bakeShell(K); }
   c.save(); c.translate(x, y); c.scale(dir * scale, scale);
   const sx = 1 + Math.sin(ph) * 0.05;
   c.fillStyle = 'rgba(0,0,0,.25)'; c.beginPath(); c.ellipse(0, 0.8, 17, 2, 0, 0, TAU); c.fill();

@@ -2,7 +2,7 @@
 // ici : paysage en couches, sous-sol, minerais, bâtiments, créatures, lumière du jour et de la nuit, effets.
 import { W, SURF, H, Y0, LAB_X, HOLES, FX, FORGE, AUTO_LVL } from './config.js';
 import { TAU, clamp, rgba, lite, grad, lin, rrect, fmt, fm, seeded, hash, ease } from './util.js';
-import { surfAt, world, ensureComp } from './world.js';
+import { surfAt, world, ensureComp, recompose } from './world.js';
 import { blitOre, blitGlow, blitSoft, blitCoin, getK } from './sprites.js';
 import { drawWorm, drawLarva } from './worm.js';
 import { drawSnail } from './snail.js';
@@ -74,10 +74,10 @@ function tag(c, x, y, t, T) {
   c.fillStyle = '#dff8ff'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(t, x + 0.3, y + 0.3);
   if ('letterSpacing' in c) c.letterSpacing = '0px';
 }
-// Traînées bioluminescentes le long des galeries : points fixes, impulsions qui remontent vers la surface.
-// Les points proches (galeries qui se croisent ou se superposent) fusionnent en un seul point plus gros :
-// leur nombre reste borné par la surface creusée, pas par le nombre de sorties.
-const TB = []; let tKey = '';
+// Traînées bioluminescentes le long des galeries. Les points proches (galeries qui se croisent ou se superposent)
+// fusionnent en un seul point plus gros. Leur lueur de fond est cuite dans l'image du sous-sol (world.overlay) :
+// à chaque image, seules les impulsions qui remontent vers la surface sont dessinées.
+const TB = [], TBH = 40, TCOL = [70, 210, 255]; let tKey = '', tSig = [];
 const TR_M = 7, TR_C = 8; // distance de fusion, taille d'une case de la grille
 function buildTrails() {
   TB.length = 0; const grid = new Map(), cl = [];
@@ -94,26 +94,50 @@ function buildTrails() {
   for (const w of diggers()) for (const t of w.tun) {
     const n = t.s.length ? t.s[t.s.length - 1] : 0; for (let d = 0; d <= n; d += 8) { const q = pat(t, d); add(q[0], q[1], d); }
   }
-  for (const q of cl) { const b = Math.floor((q.y - SURF) / 40); (TB[b] = TB[b] || []).push(q.x, q.y, q.s, Math.min(2.2, 1 + 0.4 * (Math.sqrt(q.n) - 1))); }
+  for (const q of cl) { const b = Math.floor((q.y - SURF) / TBH); (TB[b] = TB[b] || []).push(q.x, q.y, q.s, Math.min(2.2, 1 + 0.4 * (Math.sqrt(q.n) - 1))); }
+  // Recuit seulement des bandes qui ont changé.
+  const sig = []; for (let b = 0; b < TB.length; b++) { const L = TB[b]; let h = 0; if (L) for (let i = 0; i < L.length; i++) h = (h * 31 + Math.round(L[i] * 8)) | 0; sig[b] = L ? L.length + ':' + h : ''; }
+  for (let b = 0; b < Math.max(sig.length, tSig.length); b++) if ((sig[b] || '') !== (tSig[b] || '')) recompose(0, SURF + b * TBH - 12, W, TBH + 24);
+  tSig = sig;
 }
+// Lueur fixe des points (dessinée dans l'image du sous-sol, zone x0..x0+w, y0..y0+h).
+world.overlay = (g, x0, y0, w, h) => {
+  g.globalCompositeOperation = 'lighter';
+  const b0 = Math.max(0, Math.floor((y0 - 12 - SURF) / TBH)), b1 = Math.floor((y0 + h + 12 - SURF) / TBH);
+  for (let b = b0; b <= b1; b++) {
+    const L = TB[b]; if (!L) continue;
+    for (let i = 0; i < L.length; i += 4) {
+      const x = L[i], y = L[i + 1], m = L[i + 3], r = 5 * m; if (x + r < x0 || x - r > x0 + w || y + r < y0 || y - r > y0 + h) continue;
+      blitGlow(g, TCOL, x, y, r, 0.088 * (0.85 + 0.15 * m)); const cr = 0.45 * m; g.fillStyle = 'rgba(190,245,255,.35)'; g.fillRect(x - cr, y - cr, 2 * cr, 2 * cr);
+    }
+  }
+  g.globalCompositeOperation = 'source-over';
+};
 function trails(c, T, camY, viewH) {
   const key = diggers().map((w) => w.tun.length + '.' + (w.tun.length ? w.tun[w.tun.length - 1].x.length : 0)).join();
   if (key !== tKey) { tKey = key; buildTrails(); }
   c.globalCompositeOperation = 'lighter';
-  const b0 = Math.max(0, Math.floor((camY - SURF) / 40)), b1 = Math.floor((camY + viewH - SURF) / 40);
+  const b0 = Math.max(0, Math.floor((camY - SURF) / TBH)), b1 = Math.floor((camY + viewH - SURF) / TBH), ph0 = T * 2.4;
   for (let b = b0; b <= b1; b++) {
     const L = TB[b]; if (!L) continue;
     for (let i = 0; i < L.length; i += 4) {
-      const x = L[i], y = L[i + 1], m = L[i + 3], ph = L[i + 2] * 0.045 + T * 2.4, p = Math.pow(Math.max(0, Math.cos(ph % (Math.PI * 2))), 12), a = Math.min(1, (0.16 + p * 0.7) * (0.85 + 0.15 * m)), r = 0.45 * m;
-      blitGlow(c, [70, 210, 255], x, y, (5 + p * 4) * m, a * 0.55);
-      c.fillStyle = `rgba(190,245,255,${0.35 + p * 0.6})`; c.fillRect(x - r, y - r, 2 * r, 2 * r);
+      // Impulsion : cos^12 de la phase, nulle les trois quarts du temps.
+      let p = Math.cos(L[i + 2] * 0.045 + ph0); if (p < 0.78) continue; p *= p; p *= p * p; p *= p; // ^12
+      const x = L[i], y = L[i + 1], m = L[i + 3], f = 0.85 + 0.15 * m;
+      blitGlow(c, TCOL, x, y, (5 + p * 4) * m, Math.min(1, p * 0.385 * f));
+      const r = 0.45 * m; c.fillStyle = `rgba(190,245,255,${(p * 0.6).toFixed(2)})`; c.fillRect(x - r, y - r, 2 * r, 2 * r);
     }
   }
-  // Galerie en cours de creusage.
+  // Galerie en cours de creusage : lueur près de la tête, simples points derrière.
   for (const w of diggers()) {
     if (w.st !== 'down' && w.st !== 'up') continue;
-    const p = w.path, n = p.x.length;
-    for (let k = 15, next = 0; k < n; k++) { if (p.s[k] < next) continue; next = p.s[k] + 8; const y = p.y[k]; if (y < camY - 10 || y > camY + viewH + 10 || p.s[k] > w.s) continue; const a = 0.3 + 0.4 * Math.max(0, Math.sin(p.s[k] * 0.05 - T * 4)); blitGlow(c, [70, 210, 255], p.x[k], y, 6, a * 0.5); c.fillStyle = `rgba(200,248,255,${a})`; c.fillRect(p.x[k] - 0.45, y - 0.45, 0.9, 0.9); }
+    const p = w.path, n = p.x.length, hs = w.s;
+    for (let k = 15, next = Math.max(0, w.pe - 2); k < n; k++) {
+      if (p.s[k] < next) continue; next = p.s[k] + 8; const y = p.y[k]; if (p.s[k] > hs) break; if (y < camY - 10 || y > camY + viewH + 10) continue;
+      const a = 0.3 + 0.4 * Math.max(0, Math.sin(p.s[k] * 0.05 - T * 4));
+      if (hs - p.s[k] < 70) blitGlow(c, TCOL, p.x[k], y, 6, a * 0.5);
+      c.fillStyle = `rgba(200,248,255,${a.toFixed(2)})`; c.fillRect(p.x[k] - 0.45, y - 0.45, 0.9, 0.9);
+    }
   }
   c.globalCompositeOperation = 'source-over';
 }
@@ -173,7 +197,12 @@ export function render() {
     c.drawImage(world.comp, 0, sy0, world.comp.width, sh, 0, y0, W, y1 - y0);
     // Écran plus large que le terrain (paysage, tablette) : sol prolongé en miroir, assombri.
     if (xl < 0 || xr > W) {
-      for (const sd of [-1, 1]) { if (sd < 0 ? xl >= 0 : xr <= W) continue; c.save(); c.translate(sd < 0 ? 0 : 2 * W, 0); c.scale(-1, 1); c.drawImage(world.comp, 0, sy0, world.comp.width, sh, 0, y0, W, y1 - y0); c.restore(); }
+      // Seule la bande visible au-delà du bord est dessinée (le reste tomberait hors de l'écran).
+      for (const sd of [-1, 1]) {
+        const ws = Math.min(W, sd < 0 ? -xl : xr - W); if (ws <= 0.5) continue;
+        c.save(); c.translate(sd < 0 ? 0 : 2 * W, 0); c.scale(-1, 1);
+        c.drawImage(world.comp, sd < 0 ? 0 : (W - ws) * R, sy0, ws * R, sh, sd < 0 ? 0 : W - ws, y0, ws, y1 - y0); c.restore();
+      }
       c.fillStyle = 'rgba(4,8,14,.4)'; if (xl < 0) c.fillRect(xl, y0, -xl, y1 - y0); if (xr > W) c.fillRect(W, y0, xr - W, y1 - y0);
     }
   }
@@ -301,15 +330,34 @@ export function render() {
     c.stroke();
     for (let d = 150; d <= 1650; d += 50) { const y = (SURF + d - camY) * sc; if (y < 0 || y > cssH) continue; const t = String(d / 100).replace('.', ',') + ' m'; c.lineWidth = 2.4; c.strokeStyle = 'rgba(0,0,0,.35)'; c.strokeText(t, offX + 13, y); c.fillStyle = 'rgba(190,236,255,.72)'; c.fillText(t, offX + 13, y); }
     V.marks = []; c.font = '600 12px "Exo 2",ui-sans-serif,sans-serif'; c.textAlign = 'center';
+    // Organismes hors de l'écran : une pastille par organisme, rangées sans chevauchement ;
+    // trop nombreuses pour la largeur, elles se regroupent en une seule (le toucher mène au plus proche).
+    const yT = (V.insT || 120) + 22, yB = cssH - (V.insB || 0) - 24, side = [[], []];
     for (const w of diggers()) {
       if (w.st === 'rest') continue;
-      const hd = pat(w.path, w.s), ys = (hd[1] - camY) * sc; let top;
-      const yT = (V.insT || 120) + 22, yB = cssH - (V.insB || 0) - 24;
-      if (ys < yT && hd[1] > SURF + 2) top = true; else if (ys > yB) top = false; else continue;
-      const t = (w.sp === 'larve' ? 'Larve ' + (w.k + 1) : 'Ver ' + (w.i + 1)) + ' · ' + fm(Math.max(0, hd[1] - surfAt(hd[0]))), ww = c.measureText(t).width + 30, x = clamp(offX + hd[0] * sc, ww / 2 + 6, cssW - ww / 2 - 6), y = top ? yT : yB;
+      const hd = pat(w.path, w.s), ys = (hd[1] - camY) * sc, d = Math.max(0, hd[1] - surfAt(hd[0]));
+      if (ys < yT && hd[1] > SURF + 2) side[0].push({ w, x: offX + hd[0] * sc, d, gap: yT - ys }); else if (ys > yB) side[1].push({ w, x: offX + hd[0] * sc, d, gap: ys - yB });
+    }
+    const pill = (t, x, y, top, w2) => {
+      const ww = c.measureText(t).width + 30; x = clamp(x, ww / 2 + 6, cssW - ww / 2 - 6);
       rrect(c, x - ww / 2, y - 14, ww, 28, 14); c.fillStyle = 'rgba(6,18,30,.82)'; c.fill(); c.strokeStyle = 'rgba(100,225,255,.5)'; c.lineWidth = 1; c.stroke();
       c.fillStyle = '#6fe0ff'; c.beginPath(); const ax = x - ww / 2 + 12; if (top) { c.moveTo(ax - 4, y + 2); c.lineTo(ax + 4, y + 2); c.lineTo(ax, y - 4); } else { c.moveTo(ax - 4, y - 2); c.lineTo(ax + 4, y - 2); c.lineTo(ax, y + 4); } c.fill();
-      c.fillStyle = '#e8f8ff'; c.textBaseline = 'middle'; c.fillText(t, x + 6, y + 0.5); V.marks.push({ x: x - ww / 2, y: y - 14, w: ww, h: 28, w2: w });
+      c.fillStyle = '#e8f8ff'; c.textBaseline = 'middle'; c.fillText(t, x + 6, y + 0.5); V.marks.push({ x: x - ww / 2, y: y - 14, w: ww, h: 28, w2 });
+    };
+    const name = (w) => (w.sp === 'larve' ? 'Larve ' + (w.k + 1) : 'Ver ' + (w.i + 1));
+    for (let k = 0; k < 2; k++) {
+      const L = side[k], top = k === 0, y = top ? yT : yB; if (!L.length) continue;
+      for (const m of L) { m.t = name(m.w) + ' · ' + fm(m.d); m.ww = c.measureText(m.t).width + 30; }
+      L.sort((a, b) => a.x - b.x);
+      let fit = L.reduce((s, m) => s + m.ww + 6, 6) <= cssW;
+      if (fit) {
+        // Rangement de gauche à droite, puis recalage depuis la droite si la dernière déborde.
+        let r = 6; for (const m of L) { m.px = Math.max(m.x, r + m.ww / 2); r = m.px + m.ww / 2 + 6; }
+        let l = cssW - 6; for (let i = L.length - 1; i >= 0; i--) { const m = L[i]; m.px = Math.min(m.px, l - m.ww / 2); l = m.px - m.ww / 2 - 6; }
+        fit = l >= 0;
+        if (fit) for (const m of L) pill(m.t, m.px, y, top, m.w);
+      }
+      if (!fit) { const n = L.reduce((a, b) => (b.gap < a.gap ? b : a)); pill(`${L.length} organismes · ${fm(Math.max(...L.map((m) => m.d)))}`, cssW / 2, y, top, n.w); }
     }
   }
   for (const t of G.taps) { const e = (T - t.t0) / 0.5; c.strokeStyle = `rgba(140,235,255,${0.7 * (1 - e)})`; c.lineWidth = 1.5; c.beginPath(); c.arc(t.x, t.y, 8 + e * 22, 0, TAU); c.stroke(); }

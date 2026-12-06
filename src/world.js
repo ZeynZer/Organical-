@@ -17,13 +17,14 @@ export function layerCol(d, x) {
   return a;
 }
 
-export const world = { soil: null, cav: null, comp: null, sx: null, cx: null, R: 1, ores: [], bands: [], deco: [] };
+export const world = { soil: null, cav: null, comp: null, sx: null, cx: null, R: 1, ores: [], bands: [], deco: [], overlay: null };
 let darkG = null;
 // Image finale du sous-sol = cavité + terre + assombrissement de profondeur, recomposée seulement là où l'on creuse.
 const BAND = 96; let bandOk = [];
 // Les bandes du sous-sol ne sont composées qu'au moment où elles deviennent visibles : démarrage immédiat.
 export function ensureComp(y0, y1) {
   if (!world.comp) return;
+  flushDirty(y0, y1);
   const b0 = Math.max(0, Math.floor((y0 - Y0) / BAND)), b1 = Math.min(bandOk.length - 1, Math.floor((y1 - Y0) / BAND));
   for (let b = b0; b <= b1; b++) if (!bandOk[b]) { bandOk[b] = true; compose(0, Y0 + b * BAND, W, BAND, true); }
 }
@@ -34,7 +35,11 @@ function compose(x0, y0, w, h, force) {
   g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(sx0, sy0, sw, sh);
   g.drawImage(world.cav, sx0, sy0, sw, sh, sx0, sy0, sw, sh); g.drawImage(world.soil, sx0, sy0, sw, sh, sx0, sy0, sw, sh);
   g.setTransform(R, 0, 0, R, 0, -Y0 * R); g.fillStyle = darkG; g.fillRect(sx0 / R, sy0 / R + Y0, sw / R, sh / R);
+  // Couche fixe ajoutée par le rendu (lueurs des galeries), cuite dans l'image pour ne pas la redessiner à chaque image.
+  if (world.overlay) { g.save(); g.beginPath(); g.rect(sx0 / R, sy0 / R + Y0, sw / R, sh / R); g.clip(); world.overlay(g, sx0 / R, sy0 / R + Y0, sw / R, sh / R); g.restore(); }
 }
+// Recompose une zone déjà affichée (les bandes jamais vues le seront à leur première apparition).
+export const recompose = (x0, y0, w, h) => compose(x0, y0, w, h, false);
 const R0 = seeded(7), R1 = seeded(19); // R1 : décor seul, pour ne pas déplacer les minerais des sauvegardes
 
 export function pickOre(d, r) {
@@ -175,5 +180,21 @@ export function carve(x, y, r) {
   sx.globalCompositeOperation = 'destination-out'; sx.beginPath(); sx.arc(x, y, r, 0, TAU); sx.fill();
   sx.globalCompositeOperation = 'source-atop'; sx.strokeStyle = 'rgba(16,8,4,.045)'; sx.lineWidth = 1.4; sx.beginPath(); sx.arc(x, y, r + 0.7, 0, TAU); sx.stroke();
   sx.globalCompositeOperation = 'source-over';
-  compose(x - r - 3, y - r - 3, r * 2 + 6, r * 2 + 6);
+  markDirty(x - r - 3, y - r - 3, r * 2 + 6, r * 2 + 6);
+}
+// Zones creusées en attente : regroupées, puis recomposées une seule fois par image (au moment du rendu).
+// Une zone hors de l'écran invalide simplement sa bande, recomposée quand elle redeviendra visible.
+const DIRTY = [];
+function markDirty(x, y, w, h) {
+  for (const d of DIRTY) if (x < d[2] + 10 && x + w > d[0] - 10 && y < d[3] + 10 && y + h > d[1] - 10) {
+    d[0] = Math.min(d[0], x); d[1] = Math.min(d[1], y); d[2] = Math.max(d[2], x + w); d[3] = Math.max(d[3], y + h); return;
+  }
+  DIRTY.push([x, y, x + w, y + h]);
+}
+function flushDirty(y0, y1) {
+  for (const d of DIRTY) {
+    if (d[3] < y0 - 4 || d[1] > y1 + 4) { const b0 = Math.max(0, Math.floor((d[1] - Y0) / BAND)), b1 = Math.min(bandOk.length - 1, Math.floor((d[3] - Y0) / BAND)); for (let b = b0; b <= b1; b++) bandOk[b] = false; }
+    else compose(d[0], d[1], d[2] - d[0], d[3] - d[1]);
+  }
+  DIRTY.length = 0;
 }

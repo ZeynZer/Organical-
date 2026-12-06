@@ -171,13 +171,14 @@ onClaimCoins((x, y) => { for (let i = 0; i < 12; i++) G.coins.push({ x: (x - V.o
 onReset(() => { try { localStorage.removeItem(KEY); } catch (e) { /* ignore */ } location.hash = 'reset'; location.reload(); });
 
 /* ---------- Boucle ---------- */
+const PROF = { u: 0, s: 0, r: 0, h: 0, n: 0 }; // temps par partie (mesures, #fps)
 let bootEl = document.getElementById('boot'), last = performance.now(), fpsN = 0, fpsT = 0, layT = 0;
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
   if (camT !== null) { V.camY += (camT - V.camY) * Math.min(1, dt * 7); if (Math.abs(camT - V.camY) < 0.5) camT = null; }
   else if (!dragging) { V.camY += camV * dt; camV *= Math.exp(-3.2 * dt); if (Math.abs(camV) < 1) camV = 0; }
   const cc = clampCam(V.camY); if (cc !== V.camY) { V.camY = cc; camV = 0; }
-  for (let i = 0; i < speed; i++) update(dt);
+  let t0 = performance.now(); for (let i = 0; i < speed; i++) update(dt); PROF.u += performance.now() - t0;
   if (HZ.dir) { HZ.k = clamp(HZ.k + HZ.dir * dt / (HZ.dir > 0 ? 0.32 : 0.26), 0, 1); if (HZ.dir < 0 && HZ.k <= 0) HZ.dir = 0; }
   V.ui = Z.k === 0 && !Z.dir && HZ.k < 0.02; if (!V.ui) V.marks = [];
   const S = sunState(G.T);
@@ -195,9 +196,9 @@ function frame(now) {
     const sp = (p) => { const e = -Math.cos(p * Math.PI * 2) * 0.85 + 0.28, u = (p - 0.196) / 0.608; return [V.cssW * (0.06 + 0.88 * u), horY - e * Math.max(120, horY) * 0.78, e]; };
     const sun = sp(S.p), moon = sp((S.p + 0.5) % 1);
     V.sun = { ...S, sx: sun[0], sy: sun[1] };
-    if (sky) { if (surfY > 0) { skyCv.style.visibility = ''; sky.draw(G.T, S.e, horY, sun, moon, V.camY * 0.004); } else skyCv.style.visibility = 'hidden'; }
+    t0 = performance.now(); if (sky) { if (surfY > 0) { skyCv.style.visibility = ''; sky.draw(G.T, S.e, horY, sun, moon, V.camY * 0.004); } else skyCv.style.visibility = 'hidden'; }
     V.labHot = !G.labSeen && G.st.sales > 0 && !Z.dir;
-    render();
+    PROF.s += performance.now() - t0; t0 = performance.now(); render(); PROF.r += performance.now() - t0;
     if (zv) fx.style.opacity = (zv.e * 0.95).toFixed(3); else if (fx.style.opacity !== '0') fx.style.opacity = '0';
     // Le tutoriel vise les objets dans la vue affichée (loupe comprise).
     tickTuto(dt, Z.dir !== 0 || Z.k > 0 || HZ.dir < 0);
@@ -210,7 +211,7 @@ function frame(now) {
     const t = hudY ? `translateY(${(-hudY).toFixed(1)}px)` : ''; if (top.style.transform !== t) top.style.transform = t;
     V.insT = Math.max(0, (V.insT0 || 0) - hudY); toastsEl.style.top = Math.round(Math.max(V.insT, 0) + 8) + 'px';
   }
-  hudFrame(dt);
+  t0 = performance.now(); hudFrame(dt); PROF.h += performance.now() - t0; PROF.n++;
   if ((layT -= dt) <= 0) { layT = 0.5; layout(); }
   if (bootEl) { bootEl.classList.add('gone'); const b = bootEl; bootEl = null; setTimeout(() => b.remove(), 600); }
   if (fpsEl && !fpsEl.hidden) { fpsN++; fpsT += dt; if (fpsT >= 0.5) { fpsEl.textContent = Math.round(fpsN / fpsT) + ' fps'; fpsN = 0; fpsT = 0; } }
@@ -246,5 +247,5 @@ if (off > 0) {
 }
 setInterval(save, 5000); addEventListener('visibilitychange', () => { if (document.hidden) save(); }); addEventListener('pagehide', save);
 document.fonts && document.fonts.ready.then(() => { bakeBuildings(V.sc * V.dpr); layout(); setNav('home', false); });
-window.__organical = { G, V, Z, HZ, ORES };
+window.__organical = { G, V, Z, HZ, ORES, PROF };
 requestAnimationFrame(frame);
