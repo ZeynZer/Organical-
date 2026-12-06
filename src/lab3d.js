@@ -478,7 +478,7 @@ function holo(dt) {
     _p.set(0, 0.06, 0.36); tankObjs[t.k].localToWorld(_p); const [x, y] = project(_p);
     css(t, x, y, 0, 0, ot);
   }
-  if (hint) hint.style.opacity = (near(S.st) * (S.drag ? 0.3 : 1)).toFixed(2);
+  if (hint) hint.style.opacity = (near(S.st) * (1 - fz) * (S.drag ? 0.3 : 1)).toFixed(2);
 }
 
 /* ---------- Navigation ---------- */

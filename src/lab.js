@@ -40,6 +40,11 @@ const SPECIES = ['worm', 'snail', 'larve', 'taupe', 'fourmi'];
 const owns = (id) => id === 'worm' || id === 'snail' || owned(id) > 0;
 const lvlOf = (sp) => ({ worm: G.wormLvl, snail: G.snailLvl, larve: G.larveLvl, taupe: G.taupeLvl, fourmi: G.fourmiLvl }[sp]);
 const FUS = (id) => FUSIONS.find((f) => f.id === id);
+// Bouton d'achat : grisé si on ne peut pas payer, avec une jauge de ce qu'on a déjà (cost null : maximum atteint).
+function aff(b, cost, have) {
+  const mx = cost == null, ok = !mx && have >= cost; b.disabled = !ok; b.classList.toggle('mx', mx);
+  const p = mx || ok ? '0%' : Math.max(3, Math.min(99, (have / cost) * 100)).toFixed(1) + '%'; if (b._p !== p) { b._p = p; b.style.setProperty('--p', p); }
+}
 
 // Nombre d'achats possibles par onglet, pour les pastilles de la navigation.
 export function badges() {
@@ -225,11 +230,11 @@ function refreshFiche() {
     const k = r.dataset.k, f = FMT[sp][k], bu = FI.bulk === 1 ? { n: 1, cost: traitPrice(sp, k), ok: G.money >= traitPrice(sp, k) } : traitBulk(sp, k, FI.bulk);
     const [a, b] = traitVals(sp, k, bu.n);
     $('em', r).textContent = 'Niv. ' + G.tr[sp][k]; $('.tv', r).innerHTML = `${f(a)} <i>→ ${f(b)}</i>`;
-    const bt = $('.evo', r), h = `<span>${bu.n > 1 ? 'Améliorer ×' + bu.n : 'Améliorer'}</span><b>${fmt(bu.cost)}</b>`; if (bt._h !== h) { bt._h = h; bt.innerHTML = h; } bt.disabled = !bu.ok;
+    const bt = $('.evo', r), h = `<span>${bu.n > 1 ? 'Améliorer ×' + bu.n : 'Améliorer'}</span><b>${fmt(bu.cost)}</b>`; if (bt._h !== h) { bt._h = h; bt.innerHTML = h; } aff(bt, bu.cost, G.money); if (!bu.ok) bt.disabled = true;
   }
   const pb = $('.pop', s);
   if (FUS(sp)) { const fs = fusionState(sp); pb.innerHTML = fs.max ? `<span>Maximum atteint</span><b>${FUS(sp).max} / ${FUS(sp).max}</b>` : `<span>Nouvelle fusion</span><b>${fmt(fs.cost)}</b>`; pb.disabled = !!fs.max; }
-  else { const pp = price(sp === 'worm' ? 'wormPop' : 'snailPop'); pb.innerHTML = pp == null ? '<span>Population complète</span><b>MAX</b>' : `<span>+1 individu</span><b>${fmt(pp)}</b>`; pb.disabled = pp == null || G.money < pp; }
+  else { const pp = price(sp === 'worm' ? 'wormPop' : 'snailPop'); pb.innerHTML = pp == null ? '<span>Population complète</span><b>MAX</b>' : `<span>+1 individu</span><b>${fmt(pp)}</b>`; aff(pb, pp, G.money); }
 }
 
 // Étiquette de mutation : rareté en couleur, nom et effet.
@@ -273,7 +278,7 @@ function refreshSouche() {
   for (const r of s.querySelectorAll('.gen .trait')) {
     const G0 = GENOME.find((x) => x.k === r.dataset.k), L = geneLvl(G0.k), p = genePrice(G0.k);
     $('em', r).textContent = 'Niv. ' + L; $('.tv', r).innerHTML = `${L ? G0.f(L) : 'Aucun'} <i>→ ${p == null ? 'maximum' : G0.f(L + 1)}</i>`;
-    const bt = $('.evo', r), h = p == null ? '<span>Maximum</span><b>—</b>' : `<span>Améliorer</span><b>${p} ADN</b>`; if (bt._h !== h) { bt._h = h; bt.innerHTML = h; } bt.disabled = p == null || G.pr.a < p;
+    const bt = $('.evo', r), h = p == null ? '<span>Maximum</span><b>—</b>' : `<span>Améliorer</span><b>${p} ADN</b>`; if (bt._h !== h) { bt._h = h; bt.innerHTML = h; } aff(bt, p, G.pr.a);
   }
 }
 function tickSouche(dt) {
@@ -494,7 +499,7 @@ function refresh() {
       n.querySelector('.chips').innerHTML = [['Raffinage', `${n1(a.t)} s / pièce`, `${n1(b.t)} s`], ['Vente', a.auto ? 'Automatique' : 'À la main', b.auto ? 'Automatique' : 'À la main']].map((r) => `<div class="chip"><span>${r[0]}</span><b>${r[1]}</b><em>${r[2] === r[1] ? '' : '→ ' + r[2]}</em></div>`).join('');
       n.querySelectorAll('.dots i').forEach((dot, i) => dot.classList.toggle('on', i < L));
       n.querySelector('.ms span').textContent = a.auto ? 'Vend toute seule dès qu\'un lot est prêt' : `Vente automatique au niveau ${AUTO_LVL}`;
-      const pe = price('forge'), eb = n.querySelector('.evo'); eb.innerHTML = `<span>Évoluer</span><b>${fmt(pe)}</b>`; eb.disabled = G.money < pe;
+      const pe = price('forge'), eb = n.querySelector('.evo'); eb.innerHTML = `<span>Évoluer</span><b>${fmt(pe)}</b>`; aff(eb, pe, G.money);
       continue;
     }
     const id = c.o.id, has = owns(id), fb = n.querySelector('.fiche');
@@ -515,7 +520,7 @@ function refresh() {
   for (const s of shops) {
     if (!s.n.offsetParent) continue;
     const p = shopPrice(s.id), b = s.n.querySelector('.evo'), t = G.buf[s.id];
-    b.innerHTML = `<span>${t > 0 ? 'Prolonger' : 'Activer'}</span><b>${fmt(p)}</b>`; b.disabled = G.money < p || t >= SHOP[s.id].t * 3 - 1;
+    b.innerHTML = `<span>${t > 0 ? 'Prolonger' : 'Activer'}</span><b>${fmt(p)}</b>`; aff(b, t >= SHOP[s.id].t * 3 - 1 ? null : p, G.money);
     s.n.querySelector('.tm').textContent = t > 0 ? 'Actif · ' + mmss(t) + ' restantes' : '';
   }
 }

@@ -20,7 +20,9 @@ export function initHud(o) {
   for (const k of ['mv', 'rv', 'recV', 'recS', 'depV', 'depS', 'goal', 'buffs', 'toasts', 'nav', 'sheet', 'shT', 'shB', 'shI']) E[k] = document.getElementById(k);
   E.cr = $('.sc.cr'); E.gt = $('#goal .gt'); E.gd = $('#goal .gd'); E.gbar = $('#goal .gb i'); E.gbl = $('#goal .gb span'); E.gr = $('#goal .gr b'); E.hl = $('#nav .hl');
   E.nbs = [...document.querySelectorAll('.nb')];
-  E.nbs.forEach((b) => b.addEventListener('click', () => { initAudio(); sfx.tap(); const g = b.dataset.go; if (g === 'goals' || g === 'set') { sheet(g); return; } onNav(g); }));
+  // Clavier : activation classique. Doigt et souris : gérés par la loupe (appui, glisser, relâcher).
+  E.nbs.forEach((b) => b.addEventListener('click', (e) => { if (e.detail === 0) activate(b); }));
+  navGlass();
   E.goal.addEventListener('click', (e) => { const dg = +E.goal.dataset.drag || 0; delete E.goal.dataset.drag; if (Date.now() - dg < 600) return; claim(e); });
   $('#bStats').addEventListener('click', () => sheet('stats'));
   E.recC = $('#recC'); E.recC.addEventListener('click', () => sheet('chain')); E.recC.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') sheet('chain'); });
@@ -47,6 +49,7 @@ export function setNav(t, anim = true) {
   // Labo 3D : organismes, cartes et améliorations sont des machines du labo, le bouton Labo s'allume.
   if (document.body.classList.contains('nav3d') && (t === 'org' || t === 'col' || t === 'ins')) t = 'lab';
   cur = t;
+  if (NV.on) { const bb = E.nbs.find((q) => q.dataset.go === t && q.offsetWidth > 0) || E.nbs.find((q) => q.offsetWidth > 0); E.nbs.forEach((n) => n.classList.toggle('on', n === bb)); if (bb) { NV.tx = bb.offsetLeft; if (!anim) { NV.x = NV.tx; NV.vx = 0; } } return; }
   const vis = (b) => b.offsetWidth > 0, j = E.nbs.findIndex((b) => b.dataset.go === t && vis(b)), i = Math.max(0, j >= 0 ? j : E.nbs.findIndex(vis)), b = E.nbs[i];
   E.nbs.forEach((n, k) => n.classList.toggle('on', k === i));
   if (!anim) E.hl.style.transition = 'none';
@@ -54,9 +57,102 @@ export function setNav(t, anim = true) {
   if (!anim) { void E.hl.offsetWidth; E.hl.style.transition = ''; }
 }
 
+/* ---------- Barre en verre liquide ---------- */
+// La sélection est une loupe de verre : on appuie, elle grossit sous le doigt, on la fait glisser
+// d'un onglet à l'autre (elle s'étire avec la vitesse), on relâche et elle se pose sur l'onglet choisi.
+// Chrome : vraie réfraction (carte de déplacement SVG dans backdrop-filter). Safari et Firefox : flou et saturation.
+const NV = { on: false, x: 0, tx: 0, vx: 0, w: 0, lift: 0, lt: 0, drag: null, k: '' };
+function activate(b) {
+  initAudio(); sfx.tap(); buzz(8);
+  const g = b.dataset.go; if (g === 'goals' || g === 'set') { sheet(g); return; } onNav(g);
+}
+const visBtns = () => E.nbs.filter((b) => b.offsetWidth > 0);
+// Carte de réfraction d'une capsule w×h : biseau en quart de cercle, rayon réfracté (Snell), décalage encodé en R/G.
+function lgMap(w, h, bezel, depth, ior) {
+  w = Math.max(8, Math.round(w)); h = Math.max(8, Math.round(h)); const r = h / 2;
+  const sd = (x, y) => { const qx = Math.abs(x - w / 2) - (w / 2 - r), qy = Math.abs(y - h / 2) - (h / 2 - r); return Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - r; };
+  const off = new Float32Array(w * h * 2), eta = 1 / ior; let mx = 0.5;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const px = x + 0.5, py = y + 0.5, d = sd(px, py), t = Math.min(1, Math.max(0, -d / bezel));
+    if (d > 0 || t >= 1) continue;
+    const e = 1 - t, sl = Math.min(40, e / Math.sqrt(Math.max(1e-4, 1 - e * e))), hg = bezel * Math.sqrt(1 - e * e);
+    let gx = sd(px + 1, py) - sd(px - 1, py), gy = sd(px, py + 1) - sd(px, py - 1); const gl = Math.hypot(gx, gy) || 1; gx /= gl; gy /= gl;
+    let nx = gx * sl, ny = gy * sl, nz = 1; const nl = Math.hypot(nx, ny, nz); nx /= nl; ny /= nl; nz /= nl;
+    const ci = nz, k = 1 - eta * eta * (1 - ci * ci); if (k < 0) continue;
+    const f = eta * ci - Math.sqrt(k), rx = f * nx, ry = f * ny, rz = -eta + f * nz, dist = hg + depth;
+    let ox = (rx / -rz) * dist, oy = (ry / -rz) * dist; const L = Math.hypot(ox, oy), cap = 3 * dist; if (L > cap) { ox *= cap / L; oy *= cap / L; }
+    off[(y * w + x) * 2] = ox; off[(y * w + x) * 2 + 1] = oy; mx = Math.max(mx, Math.abs(ox), Math.abs(oy));
+  }
+  const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'), im = g.createImageData(w, h);
+  for (let i = 0; i < w * h; i++) { im.data[i * 4] = 128 + (off[i * 2] / mx) * 127; im.data[i * 4 + 1] = 128 + (off[i * 2 + 1] / mx) * 127; im.data[i * 4 + 2] = 128; im.data[i * 4 + 3] = 255; }
+  g.putImageData(im, 0, 0);
+  return { url: c.toDataURL(), w, h, scale: 2 * mx };
+}
+const SVGNS = 'http://www.w3.org/2000/svg';
+function lgFilter(id, m) {
+  let f = document.getElementById(id);
+  if (!f) {
+    let sv = document.getElementById('lgDefs'); if (!sv) { sv = document.createElementNS(SVGNS, 'svg'); sv.id = 'lgDefs'; sv.setAttribute('width', '0'); sv.setAttribute('height', '0'); sv.setAttribute('aria-hidden', 'true'); sv.style.position = 'absolute'; document.body.appendChild(sv); }
+    f = document.createElementNS(SVGNS, 'filter'); f.id = id; f.setAttribute('filterUnits', 'userSpaceOnUse'); f.setAttribute('color-interpolation-filters', 'sRGB');
+    f.innerHTML = '<feImage result="m" x="0" y="0" preserveAspectRatio="none"/><feDisplacementMap in="SourceGraphic" in2="m" xChannelSelector="R" yChannelSelector="G"/>'; sv.appendChild(f);
+  }
+  for (const [k, v] of [['x', 0], ['y', 0], ['width', m.w], ['height', m.h]]) f.setAttribute(k, v);
+  const im = f.querySelector('feImage'); im.setAttribute('href', m.url); im.setAttribute('width', m.w); im.setAttribute('height', m.h);
+  f.querySelector('feDisplacementMap').setAttribute('scale', m.scale.toFixed(1));
+}
+const REFRACT = /[?&]lgx\b/.test(location.search) || !!window.chrome && !/iPhone|iPad|iPod|Firefox/i.test(navigator.userAgent);
+let lgKey = '';
+function lgBuild() {
+  if (!REFRACT) return;
+  const nr = E.nav.getBoundingClientRect(), b = visBtns()[0]; if (!b || !nr.width) return;
+  const k = `${nr.width | 0}x${nr.height | 0}`; if (k === lgKey) return; lgKey = k;
+  lgFilter('lgNav', lgMap(nr.width, nr.height, 18, 14, 1.5));
+  document.body.classList.add('lgx');
+}
+function navGlass() {
+  NV.on = true; document.body.classList.add('lgnav');
+  const nav = E.nav, local = (e) => e.clientX - nav.getBoundingClientRect().left;
+  const nearest = (x) => { let bb = null, bd = 1e9; for (const b of visBtns()) { const d = Math.abs(b.offsetLeft + b.offsetWidth / 2 - x); if (d < bd) { bd = d; bb = b; } } return bb; };
+  const follow = (x) => { const bs = visBtns(), w = bs[0] ? bs[0].offsetWidth : 60, lo = bs[0] ? bs[0].offsetLeft : 0, hi = bs.length ? bs[bs.length - 1].offsetLeft : 0; NV.tx = Math.min(hi, Math.max(lo, x - w / 2)); };
+  nav.addEventListener('pointerdown', (e) => { if (e.button) return; initAudio(); NV.drag = { id: e.pointerId, x0: e.clientX, moved: false, last: null }; NV.lt = 1; follow(local(e)); try { nav.setPointerCapture(e.pointerId); } catch (er) { /* ignore */ } });
+  nav.addEventListener('pointermove', (e) => {
+    const d = NV.drag; if (!d || d.id !== e.pointerId) return;
+    if (!d.moved && Math.abs(e.clientX - d.x0) > 6) d.moved = true;
+    if (d.moved) { follow(local(e)); const n = nearest(local(e)); if (n !== d.last) { d.last = n; buzz(4); } }
+  });
+  const up = (e, cancel) => {
+    const d = NV.drag; if (!d || d.id !== e.pointerId) return; NV.drag = null; NV.lt = 0;
+    const b = cancel ? null : nearest(local(e));
+    if (b) activate(b);
+    setNav(cur);
+  };
+  nav.addEventListener('pointerup', (e) => up(e, false)); nav.addEventListener('pointercancel', (e) => up(e, true));
+  addEventListener('resize', () => { lgKey = ''; setTimeout(lgBuild, 50); });
+  setTimeout(lgBuild, 0);
+}
+function navFrame(dt) {
+  if (!NV.on) return;
+  dt = Math.min(dt, 1 / 30);
+  // Ressort : souple au repos (léger rebond), ferme sous le doigt.
+  const K = NV.drag && NV.drag.moved ? 900 : 420, C = NV.drag && NV.drag.moved ? 55 : 26;
+  NV.vx += (K * (NV.tx - NV.x) - C * NV.vx) * dt; NV.x += NV.vx * dt;
+  if (Math.abs(NV.tx - NV.x) < 0.2 && Math.abs(NV.vx) < 2) { NV.x = NV.tx; NV.vx = 0; }
+  NV.lift += (NV.lt - NV.lift) * Math.min(1, dt * 16);
+  const st = Math.min(0.28, Math.abs(NV.vx) / 2400), L = NV.lift;
+  const sx = (1 + 0.1 * L) * (1 + st), sy = (1 + 0.24 * L) * (1 - st * 0.45);
+  const k = `${NV.x.toFixed(1)}|${sx.toFixed(3)}|${sy.toFixed(3)}`; if (k === NV.k) return; NV.k = k;
+  E.hl.style.transform = `translate3d(${NV.x.toFixed(1)}px,0,0) scale(${sx.toFixed(3)},${sy.toFixed(3)})`;
+  E.hl.classList.toggle('up', L > 0.5);
+  // Les icônes sous la loupe grossissent (effet de lentille), surtout quand on la tient.
+  const bs = visBtns(), w = bs[0] ? bs[0].offsetWidth : 60, cx = NV.x + w / 2;
+  for (const b of bs) { const d = Math.abs(b.offsetLeft + w / 2 - cx) / w, m = 1 + (0.08 + 0.16 * L) * Math.max(0, 1 - d * 1.3); const v = m.toFixed(3); if (b._m !== v) { b._m = v; b.style.setProperty('--m', v); } }
+  if (!NV.w || NV.w !== w) { NV.w = w; E.hl.style.width = w + 'px'; lgBuild(); }
+}
+
 /* ---------- Compteurs ---------- */
 let disp = 0, shown = '', slow = 0, gKey = '', warnT = 0;
 export function hudFrame(dt) {
+  navFrame(dt);
   disp += (G.money - disp) * Math.min(1, dt * 7); if (Math.abs(G.money - disp) < 0.5) disp = G.money;
   const t = fmt(Math.floor(disp)); if (t !== shown) { shown = t; E.mv.textContent = t; }
   if ((slow -= dt) > 0) return; slow = 0.25;

@@ -115,6 +115,16 @@ svg.i{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.6;stro
 .nb i.show{transform:scale(1)}
 .nb i.g{background:var(--gold);box-shadow:0 0 10px rgba(255,209,102,.6)}
 @media(max-width:360px){.nb span{letter-spacing:0}}
+/* Barre en verre liquide : capsule translucide, reflets sur les bords, loupe de verre qu'on fait glisser. */
+.lgnav #nav{border-radius:32px;padding:6px;touch-action:none;-webkit-user-select:none;user-select:none;background:linear-gradient(180deg,rgba(60,120,150,.2),rgba(6,18,30,.38));border:1px solid rgba(200,240,255,.2);box-shadow:inset 0 1px 0 rgba(255,255,255,.32),inset 0 -1px 0 rgba(255,255,255,.07),inset 0 0 22px rgba(120,220,255,.06),0 14px 34px rgba(0,8,16,.45);-webkit-backdrop-filter:blur(14px) saturate(1.9) brightness(1.06);backdrop-filter:blur(14px) saturate(1.9) brightness(1.06)}
+.lgnav #nav::before{left:0;right:0;top:0;bottom:0;height:auto;border-radius:inherit;padding:1px;background:linear-gradient(115deg,rgba(255,255,255,.6),rgba(255,255,255,0) 28%,rgba(255,255,255,0) 72%,rgba(170,235,255,.4));-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude}
+.lgx #nav{-webkit-backdrop-filter:url(#lgNav) blur(10px) saturate(1.9) brightness(1.06);backdrop-filter:url(#lgNav) blur(10px) saturate(1.9) brightness(1.06)}
+.lgnav #nav .hl{z-index:2;top:6px;bottom:6px;width:60px;border-radius:999px;transition:background .25s,border-color .25s,box-shadow .25s;transform-origin:50% 50%;will-change:transform;background:linear-gradient(180deg,rgba(255,255,255,.14),rgba(150,230,255,.05) 60%,rgba(95,227,255,.1));border:1px solid rgba(225,250,255,.34);box-shadow:inset 0 1px 1px rgba(255,255,255,.55),inset 0 -3px 8px rgba(95,227,255,.16),0 4px 14px rgba(0,10,20,.28),0 0 18px rgba(95,227,255,.18);-webkit-backdrop-filter:saturate(1.7) brightness(1.14);backdrop-filter:saturate(1.7) brightness(1.14)}
+.lgnav #nav .hl.up{background:linear-gradient(180deg,rgba(255,255,255,.08),rgba(255,255,255,.02));border-color:rgba(235,252,255,.55);box-shadow:inset 0 1px 2px rgba(255,255,255,.7),inset 0 -4px 10px rgba(95,227,255,.2),0 10px 26px rgba(0,10,20,.35),0 0 24px rgba(95,227,255,.28)}
+.lgnav .nb{z-index:1}.lgnav .nb svg.i{transform:scale(var(--m,1));transition:filter .3s,color .3s}.lgnav .nb.on svg.i{transform:translateY(-1px) scale(var(--m,1))}
+.lgnav .nb span{transform:scale(calc(1 + (var(--m,1) - 1) * .5));transition:color .3s}
+.lgnav .nb:active svg.i{transform:scale(var(--m,1))}
+.lgnav .nb i{z-index:3}
 #snd{display:none}
 @media(max-width:380px){.top{padding-left:8px;padding-right:8px}.stats{gap:5px}.sc{padding:6px 7px 7px;column-gap:4px}.sc:not(.cr) .ic{display:none}.sc:not(.cr) b{grid-column:1 / -1}
   .lb{font-size:8.5px;letter-spacing:.02em}.sc em{font-size:10px}.gr .lb{display:none}}
@@ -219,7 +229,13 @@ svg.i{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.6;stro
 .evo:hover{box-shadow:inset 0 1px 0 rgba(255,255,255,.6),0 6px 24px rgba(30,180,230,.55)}
 .pop{border:1px solid rgba(110,225,255,.3);color:var(--ink);background:rgba(95,227,255,.06)}
 .popA .pop{border-color:rgba(110,225,255,.6);background:linear-gradient(90deg,rgba(95,227,255,.16),rgba(95,227,255,.05));box-shadow:0 0 16px rgba(95,227,255,.12)}
-.acts button:disabled{filter:grayscale(.85) brightness(.6);box-shadow:none;cursor:default}
+.acts button:disabled:not(.evo):not(.pop){filter:grayscale(.85) brightness(.6);box-shadow:none;cursor:default}
+/* Achat impossible : bouton gris, prix en rouge, et une jauge de ce qu'on a déjà réuni. */
+.evo:disabled,.pop:disabled{color:rgba(205,224,232,.6);background:linear-gradient(90deg,rgba(95,227,255,.2) var(--p,0%),rgba(255,255,255,0) var(--p,0%)),linear-gradient(180deg,rgba(78,94,104,.6),rgba(36,46,54,.6));border-color:rgba(160,185,198,.22);box-shadow:inset 0 1px 0 rgba(255,255,255,.06);filter:none;cursor:not-allowed;transition:background .4s}
+.evo:disabled b,.pop:disabled b{color:#ff9f8f}
+.evo.mx:disabled,.pop.mx:disabled{background:rgba(255,255,255,.04)}.evo.mx:disabled b,.pop.mx:disabled b{color:inherit}
+.evo:disabled:active,.pop:disabled:active,.acts button:disabled:active{transform:none}
+.mu .evo:disabled{color:rgba(205,224,232,.6)}
 button:focus-visible{outline:2px solid var(--cy);outline-offset:2px}
 .locked .tank{opacity:.7}
 .shopL{display:grid;gap:10px}

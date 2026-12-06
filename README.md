@@ -121,6 +121,10 @@ Ergonomie :
 
 La barre du bas ne sert plus à se déplacer dans le labo : Terrain, Labo, Missions, Boutique (qui mène au comptoir) et Réglages.
 
+La barre est en verre liquide : capsule translucide qui floute et sature le jeu derrière elle (sous Chrome, ses bords réfractent vraiment le décor). La sélection est une loupe de verre : on appuie, elle grossit sous le doigt ; on la fait glisser d'un onglet à l'autre (elle s'étire avec la vitesse et grossit les icônes qu'elle survole) ; on relâche et elle se pose avec un léger rebond sur l'onglet choisi.
+
+Tout bouton d'achat qu'on ne peut pas payer est grisé, avec son prix en rouge et une jauge qui montre la part déjà réunie.
+
 La 3D se charge après le démarrage, sans retarder le jeu. La résolution baisse d'elle-même si les images tardent, et les mouvements sont réduits si le système le demande. Sans WebGL, ou avec `?no3d` dans l'adresse, on garde le panneau 2D et l'ancienne barre (Organismes, Cartes, Améliorations).
 
 three.js est embarqué dans `vendor/three.lab.js`, une version allégée qui ne garde que ce qu'utilise le labo. `vendor/README.md` explique comment la régénérer.
