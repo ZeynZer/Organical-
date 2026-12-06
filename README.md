@@ -55,12 +55,53 @@ Le décor est dessiné une seule fois dans la texture du sol ; seules les lueurs
 
 La première découverte d'un minerai est mise en scène selon sa rareté. Il y a trois paliers : commun (fer, cuivre, argent), rare (quartz, or) et précieux (améthyste, opale). Chaque découverte déclenche un éclair, des rayons, une double onde, une gerbe d'étincelles, une étiquette avec la valeur, et un accord plus ample selon la rareté. Les minerais rares déjà connus affichent aussi leur nom quand on les trouve.
 
+## Mutations
+
+Chaque fusion tire une mutation pour le nouvel individu (larve, taupe) ou pour la fourmilière. Il y a quatre raretés : commune (60 %), rare (28 %), épique (10 %) et légendaire (2 %).
+
+| Mutation | Espèces | Effet (commune → légendaire) |
+| --- | --- | --- |
+| Métabolisme vif | larve, taupe, fourmis | +10 à +60 % de vitesse |
+| Abyssal | larve, taupe | +10 à +60 % de profondeur |
+| Flair aiguisé | larve, taupe | +15 à +80 % de détection (et de rayon de filon) |
+| Endurant | larve, taupe | +15 à +80 % de longueur de galerie |
+| Glouton | larve, taupe | +1 à +3 minerais par sortie |
+| Colonie prolifique | fourmis | +2 à +10 ouvrières |
+
+La fiche de l'espèce affiche la mutation de chaque individu. **Re-séquencer** coûte 1 ADN rare et tire une nouvelle mutation, qui peut être moins bonne.
+
+## Nouvelle souche (prestige)
+
+Dans Organismes, l'écran **Nouvelle souche** remet la colonie à zéro contre de l'ADN rare :
+
+- **Gain** : partie entière de √(crédits gagnés dans la souche / 25 000), donc 1 fragment dès 25 000 €.
+- **Bonus permanent** : chaque fragment gagné ajoute +3 % sur toutes les ventes, même une fois dépensé.
+- **Conservé** : ADN rare et génome, cartes de minerais, missions, records.
+- **Remis à zéro** : crédits, organismes, caractéristiques, raffinerie, sous-sol.
+
+L'ADN se dépense dans le **génome** :
+
+| Gène | Effet par niveau |
+| --- | --- |
+| Métabolisme | +8 % de vitesse pour tous les organismes |
+| Raffinage d'élite | +10 % sur la valeur des ventes |
+| Mutagène | chances de mutations rare, épique et légendaire ×(1 + 0,25 par niveau), 8 niveaux |
+| Capital de départ | 1 000 × niveau² € offerts à chaque nouvelle souche |
+
+## Événements souterrains
+
+Une fois le tutoriel terminé et 10 minerais remontés, un événement apparaît de temps en temps, à une profondeur que la colonie peut atteindre. Tous les creuseurs capables de l'atteindre s'y dirigent ; il passe avant les minerais, sauf un tout proche. Une pastille le signale quand il est hors de l'écran, et un anneau montre le temps restant.
+
+| Événement | Durée | Résolution |
+| --- | --- | --- |
+| Cavité de cristaux | 150 s | 5 à 7 gemmes riches pour la profondeur, déjà révélées |
+| Poche d'eau | 120 s | percée par un creuseur : vitesse ×2 pour tous pendant 30 s |
+| Bloc rare | 160 s | il s'use sous les creuseurs et sous vos doigts, puis libère 5 minerais précieux |
+| Fossile | 150 s | dégagé par un creuseur : environ 2,5 minutes de revenus |
+
 ## Feuille de route
 
 - **Labo en 3D** : entrer dans un vrai laboratoire en 3D (caméra qui traverse le dôme, salles explorables : cuves des organismes, labo génétique, centre de contrôle) à la place du panneau actuel.
-- **Mutations à la fusion** (traits tirés au hasard, raretés), puis **prestige** (nouvelle souche contre de l'ADN rare aux bonus permanents).
-- **Événements souterrains** : cavités de cristaux, poches d'eau, blocs rares à attaquer à plusieurs, fossiles.
-- **Ergonomie** : raccourcis de caméra (surface, organisme le plus profond), notifications regroupées.
 
 ## Lancer le jeu
 
@@ -81,7 +122,8 @@ En ligne (GitHub Pages) : https://zeynzer.github.io/Organical-/
 Ajoutez `?admin` à l'adresse (par exemple https://zeynzer.github.io/Organical-/?admin). Un badge ADMIN et un bouton clé apparaissent en haut. Le mode admin joue sur une **sauvegarde séparée** : la vraie partie n'est jamais modifiée. Il permet de :
 
 - tout acquérir d'un coup (caractéristiques au niveau 12, donc vers et vente autonomes ; 10 vers ; 6 escargots ; 2 larves ; 2 taupes ; la fourmilière ; tous les minerais ; 1 M €) ;
-- ajouter des crédits, valider la mission en cours ;
+- ajouter des crédits ou 5 ADN rare, valider la mission en cours ;
+- déclencher un événement souterrain (la caméra s'y place) ;
 - accélérer le temps (×1, ×2, ×5, ×10) ;
 - rejouer le tutoriel ou repartir de zéro.
 

@@ -46,6 +46,9 @@ export const sfx = {
   biome() { tone(130, 0, 1.4, 'sine', 0.1, 196, 0.25); [392, 523, 659].forEach((f, i) => tone(f, 0.15 + i * 0.12, 1, 'triangle', 0.04)); noise(0, 1.2, 0.025, 400, 0.6, 1800); },
   boost() { tone(380, 0, 0.25, 'sawtooth', 0.025, 900); tone(760, 0.05, 0.2, 'sine', 0.05, 1500); },
   claim() { [659, 831, 988, 1319].forEach((f, i) => tone(f, i * 0.06, 0.35, 'triangle', 0.07)); },
+  event() { tone(220, 0, 0.6, 'triangle', 0.05, 330); [660, 880].forEach((f, i) => tone(f, 0.12 + i * 0.1, 0.35, 'sine', 0.045)); noise(0, 0.5, 0.025, 1200, 1.2, 3000); },
+  hit() { noise(0, 0.08, 0.12, 1800 + Math.random() * 800, 2); tone(160 + Math.random() * 40, 0, 0.08, 'triangle', 0.06, 110); },
+  rebirth() { tone(65, 0, 2.2, 'sine', 0.14, 130, 0.4); [262, 330, 392, 523, 659, 784, 1047].forEach((f, i) => tone(f, 0.2 + i * 0.12, 1.4, 'triangle', 0.045)); noise(0, 2, 0.04, 200, 0.6, 5000); },
   nope() { tone(220, 0, 0.12, 'triangle', 0.05, 180); },
 };
 // Ambiance : oiseaux le jour, grillons la nuit.

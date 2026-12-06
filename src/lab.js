@@ -1,8 +1,8 @@
 // Le laboratoire : organismes (liste, fiches détaillées, labo génétique), installations, collection et boutique.
 // Il s'ouvre entre les compteurs du haut et la navigation ; chaque onglet de la navigation y mène.
-import { G, price, buy, SHOP, shopPrice, buyShop, traitPrice, buyTrait, traitBulk, traitVals, fusionState, doFusion, wormSt, snailSt, larvaSt, taupeSt, antSt, owned } from './game.js';
+import { G, price, buy, SHOP, shopPrice, buyShop, traitPrice, buyTrait, traitBulk, traitVals, fusionState, doFusion, wormSt, snailSt, larvaSt, taupeSt, antSt, owned, mutables, mutTxt, reseq, adnGain, genePrice, geneLvl, buyGene, rebirth, valMult } from './game.js';
 import { sfx } from './audio.js';
-import { FORGE, AUTO_LVL, HOLES, ORES, TRAITS, FUSIONS, MAX_SNAILS, MAX_LARVAE, MAX_MOLES } from './config.js';
+import { FORGE, AUTO_LVL, HOLES, ORES, TRAITS, FUSIONS, MAX_SNAILS, MAX_LARVAE, MAX_MOLES, RARITY, MUTS, RESEQ, PRESTIGE, GENOME } from './config.js';
 import { drawMole, drawAnt, drawHill } from './fauna.js';
 import { fmt, fm, TAU, lin, rrect, rgba, hash, clamp, ease, easeBack } from './util.js';
 import { drawWorm, drawLarva, N } from './worm.js';
@@ -47,6 +47,7 @@ export function badges() {
   let org = can(price('wormPop')) + can(price('snailPop'));
   for (const sp of SPECIES) if (owns(sp)) for (const t of TRAITS[sp]) org += can(traitPrice(sp, t.k));
   for (const f of FUSIONS) { const fs = fusionState(f.id); if (fs && fs.ok) org++; }
+  for (const g of GENOME) { const p = genePrice(g.k); if (p != null && G.pr.a >= p) org++; }
   return { org, ins: can(price('forge')), col: Math.max(0, G.disc.size - G.cardsSeen), shop: 0 };
 }
 
@@ -55,7 +56,7 @@ export const isOpen = () => open;
 export const curTab = () => tab;
 export const curView = () => view;
 const sec = {};
-let FI = null, FU = null; // fiche, fusion
+let FI = null, FU = null, SO = null; // fiche, fusion, nouvelle souche
 
 export function initLab(onClose) {
   el = $('#lab'); list = $('#labList');
@@ -73,20 +74,31 @@ export function initLab(onClose) {
   list.innerHTML =
     `<section class="sec orgL" data-tab="org">
       <button class="gene" type="button"><span class="gx"><svg class="i"><use href="#i-dna"/></svg></span><span><b>Labo génétique</b><small>Fusionnez l'ADN de deux organismes pour créer une nouvelle espèce.</small></span><svg class="i nx"><use href="#i-next"/></svg></button>
+      <button class="gene sou" type="button"><span class="gx"><svg class="i"><use href="#i-hex"/></svg></span><span><b>Nouvelle souche</b><small></small></span><svg class="i nx"><use href="#i-next"/></svg></button>
       ${ORG.filter((o) => o.tab === 'org').map(card).join('')}
+    </section>
+    <section class="sec view" data-tab="souche">
+      <button class="back" type="button"><svg class="i"><use href="#i-next"/></svg>Organismes</button>
+      <div class="adn"><span class="gx"><svg class="i"><use href="#i-dna"/></svg></span><div><small>ADN rare</small><b></b><p></p></div></div>
+      <p class="fi so1"></p>
+      <div class="kp"><div><b>Conservé</b><span>ADN rare et génome, cartes de minerais, missions, records</span></div><div><b>Remis à zéro</b><span>Crédits, organismes, caractéristiques, raffinerie, sous-sol</span></div></div>
+      <button class="hold reb" type="button"><i></i><span>Maintenir pour lancer la souche</span></button>
+      <h4 class="gh">Génome <small>Améliorations permanentes, payées en ADN rare</small></h4>
+      <div class="traits gen">${GENOME.map((g) => `<div class="trait" data-k="${g.k}"><span class="ti"><svg class="i"><use href="#${g.ic}"/></svg></span><div class="tt"><b>${g.n}<em></em></b><small>${g.d}</small><span class="tv"></span></div><button class="evo" type="button"></button></div>`).join('')}</div>
     </section>
     <section class="sec view" data-tab="fiche">
       <button class="back" type="button"><svg class="i"><use href="#i-next"/></svg>Organismes</button>
       <div class="terra"><canvas></canvas><span class="tlv"></span></div>
       <div class="fh"><div><h3></h3><p class="lat"></p></div><span class="pc"></span></div>
       <div class="auto"></div>
+      <div class="mus"></div>
       <div class="bulk" role="radiogroup" aria-label="Quantité achetée"><span>Achat</span><button type="button" data-n="1">×1</button><button type="button" data-n="10">×10</button><button type="button" data-n="max">Max</button></div>
       <div class="traits"></div>
       <div class="acts popA"><button class="pop" type="button"></button></div>
     </section>
     <section class="sec view" data-tab="fusion">
       <button class="back" type="button"><svg class="i"><use href="#i-next"/></svg>Organismes</button>
-      <div class="fus"><canvas></canvas><div class="res" hidden><small>Nouvelle espèce</small><b></b><p></p><button class="cta" type="button">Libérer dans la colonie</button></div></div>
+      <div class="fus"><canvas></canvas><div class="res" hidden><small>Nouvelle espèce</small><b></b><em class="mu"></em><p></p><button class="cta" type="button">Libérer dans la colonie</button></div></div>
       <div class="recipes">${FUSIONS.map((f) => `<button type="button" class="rcp" data-id="${f.id}"><span>${f.a === 'worm' ? 'Ver' : f.a === 'larve' ? 'Larve' : 'Escargot'} + ${f.b === 'worm' ? 'Ver' : f.b === 'larve' ? 'Larve' : 'Escargot'}</span><b>${f.n}</b></button>`).join('')}</div>
       <p class="fi"></p>
       <button class="hold" type="button"><i></i><span>Maintenir pour fusionner</span></button>
@@ -110,7 +122,8 @@ export function initLab(onClose) {
   $('.gene', list).addEventListener('click', () => { sfx.tap(); openFusion('larve'); });
   list.querySelectorAll('.back').forEach((b) => b.addEventListener('click', () => { sfx.tap(); showView('list'); }));
   for (const s of shops) s.n.querySelector('.evo').addEventListener('click', () => { if (buyShop(s.id)) { s.n.classList.remove('up'); void s.n.offsetWidth; refresh(); } else sfx.nope(); });
-  initFiche(); initFusion();
+  initFiche(); initFusion(); initSouche();
+  $('.gene.sou', list).addEventListener('click', () => { sfx.tap(); showView('souche'); });
   addEventListener('keydown', (e) => { if (e.key === 'Escape' && open) { if (view !== 'list') showView('list'); else closeLab(); } });
   el._onClose = onClose;
   setInterval(() => open && refresh(), 250);
@@ -179,7 +192,8 @@ function refreshFiche() {
   const au = $('.auto', s);
   if (sp === 'worm') { const k = Math.min(AUTO_LVL - 1, G.wormLvl - 1); au.hidden = false; au.innerHTML = G.wormLvl >= AUTO_LVL ? '<b>Autonome</b> : creuse sans qu\'on le lui demande' : `<div class="dots">${Array.from({ length: AUTO_LVL - 1 }, (_, i) => `<i class="${i < k ? 'on' : ''}"></i>`).join('')}</div><span>Autonome après ${AUTO_LVL - 1} améliorations (${k} / ${AUTO_LVL - 1})</span>`; }
   else { au.hidden = false; au.innerHTML = { snail: '<b>Autonome</b> : ramasse le brut tout seul', larve: '<b>Autonome</b> : creuse et livre par le labo', taupe: '<b>Autonome</b> : récolte des filons entiers et livre par le labo', fourmi: '<b>Autonome</b> : touchez la fourmilière pour accélérer toute la file' }[sp]; }
-  for (const r of s.querySelectorAll('.trait')) {
+  refreshMus(sp, s);
+  for (const r of s.querySelectorAll('.traits .trait')) {
     const k = r.dataset.k, f = FMT[sp][k], bu = FI.bulk === 1 ? { n: 1, cost: traitPrice(sp, k), ok: G.money >= traitPrice(sp, k) } : traitBulk(sp, k, FI.bulk);
     const [a, b] = traitVals(sp, k, bu.n);
     $('em', r).textContent = 'Niv. ' + G.tr[sp][k]; $('.tv', r).innerHTML = `${f(a)} <i>→ ${f(b)}</i>`;
@@ -188,6 +202,63 @@ function refreshFiche() {
   const pb = $('.pop', s);
   if (FUS(sp)) { const fs = fusionState(sp); pb.innerHTML = fs.max ? `<span>Maximum atteint</span><b>${FUS(sp).max} / ${FUS(sp).max}</b>` : `<span>Nouvelle fusion</span><b>${fmt(fs.cost)}</b>`; pb.disabled = !!fs.max; }
   else { const pp = price(sp === 'worm' ? 'wormPop' : 'snailPop'); pb.innerHTML = pp == null ? '<span>Population complète</span><b>MAX</b>' : `<span>+1 individu</span><b>${fmt(pp)}</b>`; pb.disabled = pp == null || G.money < pp; }
+}
+
+// Étiquette de mutation : rareté en couleur, nom et effet.
+function muTag(n, mu) { const R = RARITY[mu.r]; n.style.setProperty('--rc', `rgb(${R.c.join(',')})`); n.innerHTML = `<i>${R.n}</i> ${MUTS[mu.k].n} · ${mutTxt(mu)}`; }
+// Mutations des individus d'une espèce, avec re-séquençage contre de l'ADN rare.
+function refreshMus(sp, s) {
+  const box = $('.mus', s), L = mutables(sp); box.hidden = !L.length; if (!L.length) return;
+  const nm = (i) => (sp === 'fourmi' ? 'Fourmilière' : (sp === 'larve' ? 'Larve ' : 'Taupe ') + (i + 1));
+  const h = `<div class="mh"><b>Mutations</b><span>ADN rare : ${G.pr.a}</span></div>` + L.map((w, i) => {
+    const mu = w.mu, R = mu ? RARITY[mu.r] : null;
+    return `<div class="mu" style="--rc:${R ? `rgb(${R.c.join(',')})` : 'rgba(190,236,255,.5)'}"><span class="rb">${R ? R.n : 'Origine'}</span><div><b>${nm(i)}${mu ? ' · ' + MUTS[mu.k].n : ''}</b><small>${mu ? mutTxt(mu) : 'Souche d\'origine, sans mutation'}</small></div><button class="evo" type="button" data-i="${i}"${G.pr.a < RESEQ ? ' disabled' : ''}><span>${mu ? 'Re-séquencer' : 'Séquencer'}</span><b>${RESEQ} ADN</b></button></div>`;
+  }).join('') + (G.pr.t ? '' : '<p class="mn">L\'ADN rare s\'obtient en lançant une nouvelle souche. Un re-séquençage tire une nouvelle mutation, parfois moins bonne.</p>');
+  if (box._h === h) return; box._h = h; box.innerHTML = h;
+  box.querySelectorAll('.evo').forEach((b) => b.addEventListener('click', () => {
+    const mu = reseq(sp, +b.dataset.i); if (!mu) { sfx.nope(); return; }
+    flash.fiche = performance.now(); vib(mu.r >= 2 ? [20, 40, 60] : 12); box._h = ''; refresh();
+    const row = box.querySelectorAll('.mu')[+b.dataset.i]; if (row) { row.classList.remove('up'); void row.offsetWidth; row.classList.add('up'); }
+  }));
+}
+
+/* ---------- Nouvelle souche (prestige) ---------- */
+function initSouche() {
+  const s = sec.souche; SO = { s, ch: 0, hold: false, done: false, tick: 0 };
+  const hb = $('.reb', s), on = (e) => { e.preventDefault(); if (SO.done) return; if (adnGain() < 1) { sfx.nope(); hb.animate([{ translate: '0' }, { translate: '-5px' }, { translate: '5px' }, { translate: '0' }], { duration: 240 }); return; } SO.hold = true; sfx.whoosh(true); };
+  const off = () => { SO.hold = false; };
+  hb.addEventListener('pointerdown', on); hb.addEventListener('pointerup', off); hb.addEventListener('pointerleave', off); hb.addEventListener('pointercancel', off);
+  hb.addEventListener('contextmenu', (e) => e.preventDefault());
+  s.querySelectorAll('.gen .trait').forEach((r) => $('.evo', r).addEventListener('click', () => {
+    if (!buyGene(r.dataset.k)) { sfx.nope(); return; }
+    vib(10); r.classList.remove('up'); void r.offsetWidth; r.classList.add('up'); refresh();
+  }));
+}
+function refreshSouche() {
+  const s = SO.s, g = adnGain(), run = G.st.run ?? G.st.earned, nx = Math.pow(g + 1, 2) * PRESTIGE.min;
+  $('.adn b', s).textContent = `${G.pr.a} disponible${G.pr.a > 1 ? 's' : ''}`;
+  $('.adn p', s).textContent = `${G.pr.t} gagné${G.pr.t > 1 ? 's' : ''} au total · ventes +${Math.round((valMult() - 1) * 100)} % · ${G.pr.n} souche${G.pr.n > 1 ? 's' : ''} lancée${G.pr.n > 1 ? 's' : ''}`;
+  $('.so1', s).innerHTML = g >= 1
+    ? `La colonie repart de zéro et vous gagnez <b class="g">+${g} ADN rare</b>, soit <b>+${Math.round(g * PRESTIGE.val * 100)} %</b> de plus sur toutes les ventes, pour toujours. Prochain fragment à ${fmt(nx)} gagnés dans cette souche (actuellement ${fmt(Math.floor(run))}).`
+    : `Il faut avoir gagné <b class="g">${fmt(PRESTIGE.min)}</b> dans cette souche pour obtenir de l'ADN rare (actuellement ${fmt(Math.floor(run))}). Chaque fragment ajoute <b>+${Math.round(PRESTIGE.val * 100)} %</b> sur toutes les ventes, pour toujours.`;
+  const hb = $('.reb', s); hb.disabled = g < 1 && !SO.done; hb.classList.toggle('ready', g >= 1);
+  for (const r of s.querySelectorAll('.gen .trait')) {
+    const G0 = GENOME.find((x) => x.k === r.dataset.k), L = geneLvl(G0.k), p = genePrice(G0.k);
+    $('em', r).textContent = 'Niv. ' + L; $('.tv', r).innerHTML = `${L ? G0.f(L) : 'Aucun'} <i>→ ${p == null ? 'maximum' : G0.f(L + 1)}</i>`;
+    const bt = $('.evo', r), h = p == null ? '<span>Maximum</span><b>—</b>' : `<span>Améliorer</span><b>${p} ADN</b>`; if (bt._h !== h) { bt._h = h; bt.innerHTML = h; } bt.disabled = p == null || G.pr.a < p;
+  }
+}
+function tickSouche(dt) {
+  if (SO.done) return;
+  if (SO.hold && adnGain() >= 1) { SO.ch = Math.min(1, SO.ch + dt / 2.6); if ((SO.tick -= dt) <= 0) { SO.tick = 0.3 - SO.ch * 0.2; vib(Math.round(8 + SO.ch * 30)); sfx.dig(); } }
+  else SO.ch = Math.max(0, SO.ch - dt * 1.6);
+  $('.reb i', SO.s).style.transform = `scaleX(${SO.ch})`;
+  if (SO.ch >= 1) {
+    const g = rebirth(); if (!g) { SO.ch = 0; return; }
+    SO.done = true; sfx.rebirth(); vib([40, 60, 120]);
+    const ov = document.createElement('div'); ov.className = 'reborn'; ov.innerHTML = `<div><svg class="i"><use href="#i-dna"/></svg><b>Nouvelle souche</b><span>+${g} ADN rare</span></div>`; document.body.appendChild(ov);
+    setTimeout(() => location.reload(), 2200);
+  }
 }
 
 /* ---------- Labo génétique : fusion interactive ---------- */
@@ -219,7 +290,8 @@ function drawFusion(dt, T) {
     if (FU.hold && st.ok) { FU.ch = Math.min(1, FU.ch + dt / 2.4); if ((FU.tick -= dt) <= 0) { FU.tick = 0.28 - FU.ch * 0.18; vib(Math.round(8 + FU.ch * 30)); sfx.dig(); } }
     else FU.ch = Math.max(0, FU.ch - dt * 1.6);
     if (FU.ch >= 1) {
-      if (doFusion(FU.id)) { FU.ph = 'done'; FU.t0 = T; FU.hold = false; vib([30, 40, 80]); sfx.evolve(); FU.res.hidden = false; $('b', FU.res).textContent = f.n; $('p', FU.res).textContent = f.d; for (let i = 0; i < 90; i++) { const a = Math.random() * TAU, v = 40 + Math.random() * 220; FU.parts.push({ x: w / 2, y: h * 0.44, vx: Math.cos(a) * v, vy: Math.sin(a) * v, l: 1, c: Math.random() < 0.5 ? [140, 240, 255] : [200, 255, 160] }); } }
+      const mu = doFusion(FU.id);
+      if (mu) { FU.ph = 'done'; FU.t0 = T; FU.hold = false; vib([30, 40, 80]); sfx.evolve(); FU.res.hidden = false; $('b', FU.res).textContent = f.n; $('p', FU.res).textContent = f.d; muTag($('.mu', FU.res), mu); for (let i = 0; i < 90; i++) { const a = Math.random() * TAU, v = 40 + Math.random() * 220; FU.parts.push({ x: w / 2, y: h * 0.44, vx: Math.cos(a) * v, vy: Math.sin(a) * v, l: 1, c: Math.random() < 0.5 ? [140, 240, 255] : [200, 255, 160] }); } }
       else FU.ch = 0;
     }
   }
@@ -378,6 +450,8 @@ const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart
 function refresh() {
   if (tab === 'org' && view === 'fiche') refreshFiche();
   if (tab === 'org' && view === 'fusion') refreshFusion();
+  if (tab === 'org' && view === 'souche') refreshSouche();
+  if (tab === 'org' && view === 'list') { const g = adnGain(), b = $('.gene.sou small', list); b.textContent = g >= 1 ? `Repartez de zéro contre +${g} ADN rare et des bonus permanents.` : G.pr.t ? `${G.pr.a} ADN rare · génome et bonus permanents` : `Repartez de zéro contre de l'ADN rare (dès ${fmt(PRESTIGE.min)} gagnés).`; $('.gene.sou', list).classList.toggle('rdy', g >= 1); }
   for (const c of cards) {
     if (c.o.locked || c.n.hidden || !c.n.offsetParent) continue;
     const n = c.n;
@@ -465,5 +539,6 @@ export function tickLab(T) {
   if (!open) return; const now = performance.now() / 1000, dt = Math.min(0.05, Math.max(0, now - lastT)); lastT = now;
   if (tab === 'org' && view === 'fiche') drawTerra(T);
   else if (tab === 'org' && view === 'fusion') drawFusion(dt, T);
+  else if (tab === 'org' && view === 'souche') tickSouche(dt);
   else for (const c of cards) if (!c.n.hidden && c.n.offsetParent && c.w) drawTank(c, T);
 }

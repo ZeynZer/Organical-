@@ -1,10 +1,10 @@
 // Démarrage, caméra verticale, zoom d'entrée dans le labo, ciel, sons, boucle à 60 images par seconde.
-import { W, SURF, H, LAB_X, FX, LAB_UG, ORES, ANT_X, BIOMES, tierOf } from './config.js';
+import { W, SURF, H, LAB_X, FX, LAB_UG, ORES, ANT_X, BIOMES, tierOf, EVENTS, RARITY } from './config.js';
 import { clamp, fmt, fm } from './util.js';
 import { surfAt, genWorld } from './world.js';
 import { setK } from './sprites.js';
 import { bakeBuildings } from './buildings.js';
-import { G, update, load, save, sendWorm, boostWorm, boostSnail, boostAnts, sell, pat, wormPts, setFmt, grantOffline, SHOP, diggers, KEY, ADMIN, adminGive, adminAll, adminSkipGoal } from './game.js';
+import { G, update, load, save, sendWorm, boostWorm, boostSnail, boostAnts, sell, pat, wormPts, setFmt, grantOffline, SHOP, diggers, KEY, ADMIN, adminGive, adminAll, adminSkipGoal, tapEvent, adminAdn, adminEvent, mutTxt } from './game.js';
 import { V, render } from './render.js';
 import { createSky, sunState } from './sky.js';
 import { initAudio, sfx, ambient } from './audio.js';
@@ -87,10 +87,11 @@ function nav2(t) {
 
 /* ---------- Entrées ---------- */
 function tap(px, py) {
-  for (const m of V.marks) if (px >= m.x && px <= m.x + m.w && py >= m.y && py <= m.y + m.h) { camT = clampCam(pat(m.w2.path, m.w2.s)[1] - V.viewH * 0.5); camV = 0; sfx.tap(); return; }
+  for (const m of V.marks) if (px >= m.x && px <= m.x + m.w && py >= m.y && py <= m.y + m.h) { camT = clampCam((m.w2.ev ? m.w2.y : pat(m.w2.path, m.w2.s)[1]) - V.viewH * 0.5); camV = 0; sfx.tap(); return; }
   if (py < V.insT || py > V.cssH - V.insB) return;
   const wx = (px - V.offX) / V.sc, wy = py / V.sc + V.camY, tol = 14 / Math.min(1.4, V.sc);
   G.taps.push({ x: px, y: py, t0: G.T });
+  if (tapEvent(wx, wy)) { buzz(8); return; }
   // Ver au repos : l'envoyer. Ver en route : le stimuler.
   for (const w of G.worms) { const b = surfAt(w.hx); if (w.st === 'rest' && Math.abs(wx - w.hx) < 10 && wy > b - 18 && wy < b + 14) { if (sendWorm(w)) buzz(8); return; } }
   let best = null, bd = tol;
@@ -168,7 +169,11 @@ G.emit = (ev, a) => {
     case 'coin': sfx.coin(); break;
     case 'claim': sfx.claim(); break;
     case 'evolve': sfx.evolve(); break;
-    case 'fusion': sfx.discover(); buzz([20, 40, 20, 40, 60]); if (!isOpen()) toast(`<svg class="i" style="color:#bfff9a;width:24px;height:24px"><use href="#i-dna"/></svg><div><b>Nouvelle espèce : ${a.n}</b><span>Elle a rejoint la colonie et creuse déjà.</span></div>`); break;
+    case 'fusion': sfx.discover(a.mu ? a.mu.r : 0); buzz([20, 40, 20, 40, 60]); if (!isOpen()) toast(`<svg class="i" style="color:#bfff9a;width:24px;height:24px"><use href="#i-dna"/></svg><div><b>Nouvelle espèce : ${a.n}</b><span>${a.mu ? `Mutation ${RARITY[a.mu.r].n.toLowerCase()} : ${mutTxt(a.mu)}` : 'Elle a rejoint la colonie et creuse déjà.'}</span></div>`); break;
+    case 'reseq': sfx.discover(a.r); buzz(a.r >= 2 ? [20, 40, 60] : [12, 30, 12]); break;
+    case 'event': sfx.event(); buzz([10, 50, 10]); toast((L) => { const e = L[L.length - 1], E = EVENTS[e.k]; return `<svg class="i" style="color:rgb(${(e.k === 'bloc' ? e.o.c : E.c).join(',')});width:24px;height:24px"><use href="#${E.ic}"/></svg><div><b>${E.n}${e.k === 'bloc' ? ' · ' + e.o.n : ''}</b><span>${fm(e.y - surfAt(e.x))} · ${E.d}</span></div>`; }, 'ev', a); break;
+    case 'evdone': sfx.claim(); buzz([20, 40, 20]); toast((L) => { const r = L[L.length - 1], E = EVENTS[r.e.k]; return `<svg class="i" style="color:rgb(${E.c.join(',')});width:24px;height:24px"><use href="#i-check"/></svg><div><b>${E.n} : réussi</b><span>${r.txt}</span></div>`; }, 'evd', a); break;
+    case 'evhit': sfx.hit(); break;
     case 'shop': sfx.evolve(); toast(`<svg class="i" style="color:var(--cy);width:24px;height:24px"><use href="#${a === 'bio' ? 'i-leaf' : 'i-bolt'}"/></svg><div><b>${SHOP[a].n} activé</b><span>${SHOP[a].d}</span></div>`); break;
   }
 };
@@ -252,7 +257,7 @@ const band = () => V.cssH - (V.insT || 0) - (V.insB || 0);
 initHud({
   onNav: nav2,
   admin: ADMIN ? {
-    give: adminGive, all: adminAll, skip: adminSkipGoal, tuto: () => { restartTuto(); if (isOpen()) closeLab(); camT = clampCam(restCam()); },
+    give: adminGive, all: adminAll, skip: adminSkipGoal, adn: adminAdn, event: (k) => { const e = adminEvent(k); if (e) { if (isOpen()) closeLab(); camT = clampCam(e.y - (V.insT + band() * 0.5) / V.sc); camV = 0; } return e; }, tuto: () => { restartTuto(); if (isOpen()) closeLab(); camT = clampCam(restCam()); },
     speed: (v) => { if (v != null) speed = v; return speed; },
   } : null,
 });

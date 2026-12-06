@@ -87,3 +87,40 @@ export const COST = {
 };
 export const AUTO_LVL = 5;
 export const BOOST = { t: 4, worm: 2.2, snail: 2.6 };
+
+// Mutations : chaque fusion tire une mutation et sa rareté. b : bonus selon la rareté (fraction, ou unités pour « ajout »).
+export const RARITY = [
+  { n: 'Commune', p: 0.6, c: [196, 214, 224] },
+  { n: 'Rare', p: 0.28, c: [110, 205, 255] },
+  { n: 'Épique', p: 0.1, c: [200, 146, 255] },
+  { n: 'Légendaire', p: 0.02, c: [255, 204, 84] },
+];
+export const MUTS = {
+  vif: { n: 'Métabolisme vif', u: 'de vitesse', b: [0.1, 0.2, 0.35, 0.6], sp: ['larve', 'taupe', 'fourmi'] },
+  abyssal: { n: 'Abyssal', u: 'de profondeur', b: [0.1, 0.2, 0.35, 0.6], sp: ['larve', 'taupe'] },
+  flair: { n: 'Flair aiguisé', u: 'de détection', b: [0.15, 0.3, 0.5, 0.8], sp: ['larve', 'taupe'] },
+  endurant: { n: 'Endurant', u: 'de galerie', b: [0.15, 0.3, 0.5, 0.8], sp: ['larve', 'taupe'] },
+  glouton: { n: 'Glouton', u: 'minerai', add: 1, b: [1, 1, 2, 3], sp: ['larve', 'taupe'] },
+  colonie: { n: 'Colonie prolifique', u: 'ouvrière', add: 1, b: [2, 4, 6, 10], sp: ['fourmi'] },
+};
+export const RESEQ = 1; // coût d'un re-séquençage, en ADN rare
+
+// Nouvelle souche (prestige) : la colonie repart de zéro contre de l'ADN rare.
+// Chaque fragment gagné ajoute pour toujours un bonus sur les ventes ; on le dépense en plus dans le génome.
+export const PRESTIGE = { min: 25000, gain: (e) => Math.floor(Math.sqrt(Math.max(0, e) / 25000)), val: 0.03 };
+export const GENOME = [
+  { k: 'vit', n: 'Métabolisme', d: 'Vitesse de tous les organismes', ic: 'i-bolt', b: 1, g: 1.6, f: (L) => `+${L * 8} %` },
+  { k: 'val', n: 'Raffinage d\'élite', d: 'Valeur des ventes', ic: 'i-gem', b: 1, g: 1.6, f: (L) => `+${L * 10} %` },
+  { k: 'mut', n: 'Mutagène', d: 'Chances de mutations rares, épiques et légendaires', ic: 'i-dna', b: 2, g: 1.8, max: 8, f: (L) => `×${(1 + L * 0.25).toFixed(2).replace('.', ',')}` },
+  { k: 'cap', n: 'Capital de départ', d: 'Crédits offerts à chaque nouvelle souche', ic: 'i-coin', b: 1, g: 1.5, f: (L) => `${(1000 * L * L).toLocaleString('fr-FR')} €` },
+];
+export const geneCost = (g, L) => Math.round(g.b * Math.pow(g.g, L));
+
+// Événements souterrains : apparaissent à portée des creuseurs, durent un temps limité.
+export const EVENTS = {
+  geode: { n: 'Cavité de cristaux', d: 'Une poche de gemmes vient de s\'ouvrir.', c: [200, 150, 255], dur: 150, ic: 'i-gem', w: 3 },
+  eau: { n: 'Poche d\'eau', d: 'Percez-la : toute la colonie est revigorée.', c: [110, 205, 255], dur: 120, ic: 'i-leaf', w: 2 },
+  bloc: { n: 'Bloc rare', d: 'Attaquez-le à plusieurs, ou touchez-le pour aider.', c: [255, 200, 90], dur: 160, ic: 'i-hex', w: 3 },
+  fossile: { n: 'Fossile', d: 'Un fossile affleure : un creuseur peut le dégager.', c: [240, 222, 186], dur: 150, ic: 'i-star', w: 2 },
+};
+export const FOSSILS = ['Ammonite', 'Trilobite', 'Nautile', 'Dent de mégalodon', 'Oursin fossile', 'Crinoïde'];

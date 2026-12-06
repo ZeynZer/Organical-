@@ -169,6 +169,8 @@ function sheet(kind) {
       row('Minerais découverts', `${G.disc.size} / ${ORES.length}`), row('Stimulations', nf0.format(G.st.boosts)),
       row('Vers · Escargots · Larves', `${G.worms.length} · ${G.snails.length} · ${G.larvae.length}`), row('Taupes · Fourmis', `${G.moles.length} · ${G.ants.length}`), row('Niveaux ver · escargot · raffinerie', `${G.wormLvl} · ${G.snailLvl} · ${G.forgeLvl}`),
       row('Missions accomplies', `${G.goal} / ${GOALS.length}`),
+      row('Souches lancées', nf0.format(G.pr.n)), row('ADN rare (disponible · total)', `${nf0.format(G.pr.a)} · ${nf0.format(G.pr.t)}`),
+      row('Événements réussis · fossiles', `${nf0.format(G.st.evok || 0)} · ${nf0.format(G.st.fos || 0)}`),
     ].join('');
   } else if (kind === 'goals') {
     E.shT.textContent = 'Missions'; E.shI.setAttribute('href', '#i-trophy');
@@ -185,6 +187,7 @@ function sheet(kind) {
       <div class="ag"><button class="big" data-a="all" type="button">Tout acquérir (caractéristiques 12, 10 vers, 6 escargots, 2 larves, 2 taupes, fourmilière, tous les minerais, 1 M €)</button>
       <button data-a="g3" type="button">+1 000 €</button><button data-a="g5" type="button">+100 000 €</button>
       <button data-a="g7" type="button">+10 M €</button><button data-a="skip" type="button">Valider la mission</button>
+      <button data-a="adn" type="button">+5 ADN rare</button><button data-a="ev" type="button">Événement souterrain</button>
       <button data-a="tuto" type="button">Rejouer le tutoriel</button><button data-a="reset" type="button">Repartir de zéro</button></div>
       <div class="sbh">Vitesse du jeu</div><div class="sp">${[1, 2, 5, 10].map((v) => `<button type="button" data-s="${v}" aria-pressed="${v === sp}">×${v}</button>`).join('')}</div>`;
     E.shB.querySelectorAll('[data-a]').forEach((b) => b.addEventListener('click', () => {
@@ -192,6 +195,8 @@ function sheet(kind) {
       if (a === 'all') { adm.all(); toast('<svg class="i" style="color:var(--gold);width:24px;height:24px"><use href="#i-key"/></svg><div><b>Tout est acquis</b><span>Chaîne complète et automatique.</span></div>'); }
       else if (a[0] === 'g') { const v = 10 ** +a.slice(1); adm.give(v); gain(v); }
       else if (a === 'skip') { adm.skip(); gKey = ''; }
+      else if (a === 'adn') adm.adn(5);
+      else if (a === 'ev') { closeSheet(); if (!adm.event()) toast('<div><b>Aucun événement possible</b><span>Il faut un creuseur qui descende à plus de 70 cm.</span></div>'); return; }
       else if (a === 'tuto') { closeSheet(); adm.tuto(); return; }
       else if (a === 'reset') { if (sheet.onReset) sheet.onReset(); return; }
       sfx.claim();

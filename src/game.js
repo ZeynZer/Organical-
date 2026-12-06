@@ -1,5 +1,5 @@
 // État et logique : vers, tas de brut, escargots, raffinerie, vente, boosts, découvertes, objectifs, sauvegarde.
-import { W, SURF, HOLES, HOPPER_X, FX, ORES, WORM, SNAIL, LARVA, TAUPE, ANT, ANT_X, FORGE, COST, PILE_MAX, BOOST, LAB_UG, LAB_X, TRAITS, FUSIONS, HUMUS, MAX_SNAILS, MAX_LARVAE, MAX_MOLES, AUTO_LVL, BIOMES, biomeAt, tierOf } from './config.js';
+import { W, SURF, HOLES, HOPPER_X, FX, ORES, WORM, SNAIL, LARVA, TAUPE, ANT, ANT_X, FORGE, COST, PILE_MAX, BOOST, LAB_UG, LAB_X, TRAITS, FUSIONS, HUMUS, MAX_SNAILS, MAX_LARVAE, MAX_MOLES, AUTO_LVL, BIOMES, biomeAt, tierOf, DEPTH, RARITY, MUTS, RESEQ, PRESTIGE, GENOME, geneCost, EVENTS, FOSSILS } from './config.js';
 import { surfAt, world, carve, nearOres, layerCol, inLab, addOre, pickOre } from './world.js';
 import { TAU, clamp, rnd, angD, lite, rgba, fmt } from './util.js';
 import { N, SP } from './worm.js';
@@ -13,13 +13,14 @@ const RIDX = 15;             // index du trou dans le chemin de repos
 
 export const G = {
   money: 0, T: 0, wormLvl: 1, snailLvl: 1, forgeLvl: 1, labSeen: false, goal: 0,
-  st: { trips: 0, sales: 0, maxDepth: 0, earned: 0, boosts: 0 }, disc: new Set(), log: [],
+  st: { trips: 0, sales: 0, maxDepth: 0, earned: 0, boosts: 0, run: 0, fos: 0, evok: 0 }, disc: new Set(), log: [],
   worms: [], snails: [], piles: HOLES.map(() => []), res: HOLES.map(() => 0),
   forge: { queue: [], cur: null, prog: 0, stock: [], autoT: 0, smoke: 0, pend: 0 },
   parts: [], fly: [], pops: [], coins: [], slime: [], puffs: [], taps: [], rings: [], flash: [],
   buf: { bio: 0, cat: 0 }, shopN: { bio: 0, cat: 0 }, rec: [], cardsSeen: 0, tut: 0,
   tr: { worm: { dig: 1, dep: 1, len: 1, sense: 1 }, snail: { spd: 1, cap: 1 }, larve: { dig: 1, dep: 1, cap: 1 }, taupe: { dig: 1, dep: 1, vein: 1 }, fourmi: { spd: 1, cnt: 1 } },
   larvae: [], moles: [], ants: [], hill: 0, fl: { tr: [], rf: [] }, xo: [], regT: 6, larveLvl: 1, taupeLvl: 1, fourmiLvl: 1,
+  pr: { a: 0, t: 0, n: 0, u: { vit: 0, val: 0, mut: 0, cap: 0 } }, hillMu: null, ev: [], evT: 50,
   emit: () => {},
 };
 
@@ -52,8 +53,28 @@ export const wormSt = () => WORM(G.tr.worm, G.wormLvl);
 export const snailSt = () => SNAIL(G.tr.snail);
 export const larvaSt = () => LARVA(G.tr.larve);
 export const taupeSt = () => TAUPE(G.tr.taupe);
-export const antSt = () => ANT(G.tr.fourmi);
-const digSt = (w) => (w.sp === 'larve' ? larvaSt() : w.sp === 'taupe' ? taupeSt() : wormSt());
+export const antSt = () => mutate(ANT(G.tr.fourmi), G.hillMu);
+// Bonus permanents de la souche (prestige).
+export const spdMult = () => 1 + 0.08 * G.pr.u.vit;
+export const valMult = () => (1 + PRESTIGE.val * G.pr.t) * (1 + 0.1 * G.pr.u.val);
+// Applique la mutation d'un individu à ses caractéristiques.
+export function mutate(s, mu) {
+  if (!mu || !MUTS[mu.k]) return s;
+  const o = { ...s }, v = MUTS[mu.k].b[mu.r];
+  if (mu.k === 'vif') { if (o.dig) { o.dig *= 1 + v; o.run *= 1 + v; } if (o.spd) o.spd *= 1 + v; }
+  else if (mu.k === 'abyssal') o.dep = Math.min(DEPTH - 24, o.dep * (1 + v));
+  else if (mu.k === 'flair') { o.sense *= 1 + v; if (o.vein) o.vein *= 1 + v; }
+  else if (mu.k === 'endurant') o.len *= 1 + v;
+  else if (mu.k === 'glouton') o.cap += v;
+  else if (mu.k === 'colonie') o.n = Math.min(50, o.n + v);
+  return o;
+}
+// Caractéristiques d'un creuseur, mutation comprise (recalculées seulement quand un niveau change).
+const digSt = (w) => {
+  const k = w.sp === 'larve' ? G.larveLvl : w.sp === 'taupe' ? G.taupeLvl : G.wormLvl;
+  if (w._sk !== k || !w._st) { w._sk = k; w._st = mutate(w.sp === 'larve' ? larvaSt() : w.sp === 'taupe' ? taupeSt() : wormSt(), w.mu); }
+  return w._st;
+};
 export function pilePos(h, k) { const col = k % 3, row = Math.floor(k / 3), x = HOLES[h] + 5 + col * 3.7 + (row % 2) * 1.8; return [x, surfAt(x) - 3 - row * 3.4]; }
 
 /* ---------- Vers ---------- */
@@ -115,7 +136,7 @@ function goUp(w) {
 }
 function updWorm(w, dt) {
   const L = !!w.sp, M = w.sp === 'taupe', st = digSt(w), tr = M ? TRM : TR; w.blk = false;
-  const bf = (w.boost > 0 ? BOOST.worm : 1) * (G.buf.bio > 0 ? SHOP.bio.k : 1); if (w.boost > 0) w.boost -= dt;
+  const bf = (w.boost > 0 ? BOOST.worm : 1) * (G.buf.bio > 0 ? SHOP.bio.k : 1) * spdMult(); if (w.boost > 0) w.boost -= dt;
   if (w.st === 'rest') { w.ph += dt * 1.1; if (st.auto && (w.wait -= dt) <= 0) startTrip(w); return; }
   if (w.st === 'down') {
     if (w.s < w.pe - 0.01) { const v = st.run * bf * dt; w.s = Math.min(w.pe, w.s + v); w.ph += v * 0.32; return; }
@@ -123,8 +144,13 @@ function updWorm(w, dt) {
     if (dug >= st.len) { if (L) { if (!w.bag.length) w.bag.push({ o: HUMUS, v: 0, r: 3.6 }); } else if (!w.carry) w.carry = { o: HUMUS, v: 0, r: 3.4 }; goUp(w); return; }
     let tg = null, bd = st.sense;
     nearOres(hx, hy, st.sense, (o) => { if (o.tk || (o.cl >= 0 && o.cl !== w.i)) return; const q = Math.hypot(o.x - hx, o.y - hy) - o.r; if (q < bd && o.y - surfAt(o.x) < st.dep + o.r) { bd = q; tg = o; } });
+    // Événement proche : il attire le creuseur (sauf si un minerai est plus près).
+    const ev = evNear(hx, hy, st), ed = ev ? Math.hypot(ev.x - hx, ev.y - hy) : 1e9;
+    if (ev && ev.k === 'bloc' && ed < ev.r + 3.5) { hitBloc(ev, st.dig * bf * dt * 1.6, hx, hy); w.ph += dt * 9; if ((w.cr -= dt) <= 0) { w.cr = 0.08; G.emit('dig'); } return; }
+    if (ev && ev.k !== 'bloc' && ev.k !== 'geode' && ed < ev.r + 3) evReach(ev);
     let want;
     if (dug < 14) want = Math.PI / 2;
+    else if (ev && (!tg || bd > 6)) want = Math.atan2(ev.y - hy, ev.x - hx); // l'événement passe avant les minerais, sauf un tout proche
     else if (tg) { want = Math.atan2(tg.y - hy, tg.x - hx); tg.cl = w.i; }
     else {
       w.wd = clamp(w.wd + (rnd() - 0.5) * dt * 6, -1.1, 1.1);
@@ -200,7 +226,7 @@ function dust(x, y, n) { for (let i = 0; i < n; i++) G.parts.push({ x: x + (rnd(
 /* ---------- Escargots ---------- */
 export function addSnail() { const i = G.snails.length, home = HOPPER_X - 30 - i * 19; G.snails.push({ i, x: home + 30, home, dir: -1, st: 'idle', hole: -1, res: 0, load: [], t: 0, ph: rnd() * 6, lt: 0, boost: 0 }); }
 function updSnail(s, dt) {
-  const st = snailSt(), bf = (s.boost > 0 ? BOOST.snail : 1) * (G.buf.bio > 0 ? SHOP.bio.k : 1); if (s.boost > 0) s.boost -= dt;
+  const st = snailSt(), bf = (s.boost > 0 ? BOOST.snail : 1) * (G.buf.bio > 0 ? SHOP.bio.k : 1) * spdMult(); if (s.boost > 0) s.boost -= dt;
   const move = (tx) => {
     const d = tx - s.x; if (Math.abs(d) < 0.4) { s.x = tx; return true; }
     s.dir = Math.sign(d); const v = st.spd * bf * dt; s.x += clamp(d, -v, v); s.ph += v * 0.55;
@@ -244,7 +270,7 @@ export function syncAnts() {
 }
 export function boostAnts() { let any = false; for (const a of G.ants) { if (a.boost <= 0) any = true; a.boost = BOOST.t; } if (any) G.st.boosts++; G.emit('boost', G.ants[0]); return G.ants.length > 0; }
 function updAnt(a, dt) {
-  const st = antSt(), bf = (a.boost > 0 ? BOOST.snail : 1) * (G.buf.bio > 0 ? SHOP.bio.k : 1); if (a.boost > 0) a.boost -= dt;
+  const st = antSt(), bf = (a.boost > 0 ? BOOST.snail : 1) * (G.buf.bio > 0 ? SHOP.bio.k : 1) * spdMult(); if (a.boost > 0) a.boost -= dt;
   const move = (tx) => { const d = tx - a.x; if (Math.abs(d) < 0.3) { a.x = tx; return true; } a.dir = Math.sign(d); const v = st.spd * bf * dt; a.x += clamp(d, -v, v); a.ph += v * 1.9; return false; };
   if (a.t > 0) { a.t -= dt; return; }
   if (a.st === 'idle') {
@@ -283,10 +309,12 @@ function updForge(dt) {
   if (f.smoke <= 0) { f.smoke = f.cur ? 0.22 : 0.8; G.puffs.push({ x: FX - 4 + rnd() * 26, y: surfAt(FX) - 99, vx: 2 + rnd() * 3, vy: -7 - rnd() * 5, r: 2 + rnd(), l: 0, ml: 2.6 + rnd() * 1.4, a: f.cur ? 0.4 : 0.2 }); }
   if (fs.auto && f.stock.length) { f.autoT += dt; if (f.autoT > 1.4) { sell(); f.autoT = 0; } }
 }
-export const stockValue = () => G.forge.stock.reduce((s, it) => s + it.o.v, 0);
+export const stockValue = () => Math.round(G.forge.stock.reduce((s, it) => s + it.o.v, 0) * valMult());
+// Crédits gagnés : comptés au total et pour la souche en cours (base du gain d'ADN).
+function earn(v) { G.money += v; G.st.earned += v; G.st.run = (G.st.run || 0) + v; }
 export function sell() {
   const f = G.forge; if (!f.stock.length) return 0;
-  const v = stockValue(); G.money += v; G.st.earned += v; G.st.sales++; G.log.push({ t: G.T, v });
+  const v = stockValue(); earn(v); G.st.sales++; G.log.push({ t: G.T, v });
   const n = Math.min(14, 3 + f.stock.length);
   for (let i = 0; i < n; i++) G.coins.push({ x: FX + 29 + (rnd() - 0.5) * 12, y: surfAt(FX) - 20, t0: G.T + i * 0.045, d: 0.75 + rnd() * 0.2, sx: (rnd() - 0.5) * 80, sy: -40 - rnd() * 50 });
   G.pops.push({ x: FX + 6, y: surfAt(FX) - 112, txt: '+' + fmtShort(v), t0: G.T, big: 1, col: '#ffd772' });
@@ -331,7 +359,7 @@ export function setFmt(f) { fmtShort = f; }
 /* ---------- Objectifs ---------- */
 export function claimGoal() {
   const g = goalState(G); if (!g || !g.done) return 0;
-  G.money += g.r; G.st.earned += g.r; G.goal++; G.emit('claim', g); save(); return g.r;
+  earn(g.r); G.goal++; G.emit('claim', g); save(); return g.r;
 }
 
 /* ---------- Améliorations ---------- */
@@ -389,8 +417,117 @@ export function fusionState(id) {
 export function doFusion(id) {
   const s = fusionState(id); if (!s || !s.ok) return false;
   G.money -= s.cost;
-  if (id === 'larve') addLarva(); else if (id === 'taupe') addMole(); else if (id === 'fourmi') { G.hill = 1; syncAnts(); }
-  G.emit('fusion', s.f); save(); return true;
+  const mu = rollMut(id);
+  if (id === 'larve') addLarva().mu = mu; else if (id === 'taupe') addMole().mu = mu; else if (id === 'fourmi') { G.hill = 1; G.hillMu = mu; syncAnts(); }
+  G.emit('fusion', { ...s.f, mu }); save(); return mu;
+}
+// Tirage d'une mutation : le Mutagène du génome rend les raretés hautes plus probables.
+export function rollMut(sp) {
+  const ks = Object.keys(MUTS).filter((k) => MUTS[k].sp.includes(sp)), m = 1 + 0.25 * G.pr.u.mut;
+  const ps = RARITY.map((r, i) => (i ? r.p * m : 0)); ps[0] = Math.max(0.05, 1 - ps.reduce((a, b) => a + b, 0));
+  let q = rnd() * ps.reduce((a, b) => a + b, 0), r = 0; for (; r < ps.length - 1; r++) { q -= ps[r]; if (q <= 0) break; }
+  return { k: ks[Math.floor(rnd() * ks.length)], r };
+}
+export const mutTxt = (mu) => { if (!mu) return ''; const m = MUTS[mu.k], v = m.b[mu.r]; return m.add ? `+${v} ${m.u}${v > 1 ? 's' : ''}${mu.k === 'glouton' ? ' par sortie' : ''}` : `+${Math.round(v * 100)} % ${m.u}`; };
+// Individus mutables d'une espèce (la fourmilière compte pour un).
+export const mutables = (sp) => (sp === 'larve' ? G.larvae : sp === 'taupe' ? G.moles : sp === 'fourmi' && G.hill ? [{ mu: G.hillMu, hill: 1 }] : []);
+// Re-séquençage : nouvelle mutation tirée contre de l'ADN rare (elle peut être moins bonne).
+export function reseq(sp, i) {
+  if (G.pr.a < RESEQ) return null; const L = mutables(sp), w = L[i]; if (!w) return null;
+  G.pr.a -= RESEQ; const mu = rollMut(sp);
+  if (w.hill) { G.hillMu = mu; syncAnts(); } else { w.mu = mu; w._st = null; }
+  G.emit('reseq', mu); save(); return mu;
+}
+
+/* ---------- Nouvelle souche (prestige) ---------- */
+export const adnGain = () => PRESTIGE.gain(G.st.run ?? G.st.earned);
+export const geneLvl = (k) => G.pr.u[k] || 0;
+export function genePrice(k) { const g = GENOME.find((x) => x.k === k), L = geneLvl(k); return g.max && L >= g.max ? null : geneCost(g, L); }
+export function buyGene(k) {
+  const p = genePrice(k); if (p == null || G.pr.a < p) return false;
+  G.pr.a -= p; G.pr.u[k] = geneLvl(k) + 1; for (const w of diggers()) w._st = null;
+  G.emit('evolve', 'gene'); save(); return true;
+}
+let frozen = false;
+// Repart de zéro : on garde l'ADN, le génome, les cartes, les missions et les records. Le jeu est rechargé ensuite.
+export function rebirth() {
+  const g = adnGain(); if (g < 1) return false;
+  const pr = { a: G.pr.a + g, t: G.pr.t + g, n: G.pr.n + 1, u: { ...G.pr.u } }, L = geneLvl('cap');
+  try {
+    localStorage.setItem(KEY, JSON.stringify({ at: Date.now(), m: 1000 * L * L, pr, st: { ...G.st, run: 0 }, d: [...G.disc], g: G.goal, tu: -1, ls: true, cs: G.cardsSeen }));
+  } catch (e) { return false; }
+  frozen = true; return g;
+}
+
+/* ---------- Événements souterrains ---------- */
+const reach = () => Math.max(wormSt().dep, G.larvae.length ? larvaSt().dep : 0, G.moles.length ? taupeSt().dep : 0);
+function evNear(x, y, st) {
+  // Toute la colonie répond : chaque creuseur capable d'atteindre l'événement s'y dirige.
+  let best = null, bd = 1e9;
+  for (const e of G.ev) { if (e.done || (e.k === 'geode' && e.open)) continue; const d = Math.hypot(e.x - x, e.y - y); if (d < bd && e.y - surfAt(e.x) < st.dep + e.r) { bd = d; best = e; } }
+  return best;
+}
+const burst = (x, y, col, n, v = 30) => { for (let i = 0; i < n; i++) { const a = rnd() * TAU, s = 10 + rnd() * v; G.parts.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, l: 0.9, ml: 0.9, col, s: 0.7 + rnd() * 0.9, g: 0, sp: 1 }); } };
+function spawnOre(x, y, o) {
+  const r = 4.6 + rnd() * 1.6 + Math.min(3, (y - SURF) / 300); addOre(x, y, o, r);
+  const ore = world.ores[world.ores.length - 1]; ore.rv = 1; ore.rt = G.T;
+  G.xo.push([Math.round(x * 10) / 10, Math.round(y * 10) / 10, ORES.indexOf(o), Math.round(r * 10) / 10]); return ore;
+}
+// Gemme la plus précieuse disponible à cette profondeur (avec un peu de hasard).
+const richOre = (d) => { const L = ORES.filter((o) => o.d <= d + 120); return L[Math.max(0, L.length - 1 - Math.floor(rnd() * Math.min(3, L.length)))]; };
+export function spawnEvent(k) {
+  const R0 = reach() - 18; if (R0 < 70) return null;
+  if (!k) {
+    const pool = Object.entries(EVENTS).map(([id, e]) => [id, id === 'eau' && R0 >= 950 ? e.w * 1.6 : e.w]);
+    let q = rnd() * pool.reduce((a, b) => a + b[1], 0); k = pool.find((e) => (q -= e[1]) <= 0)[0];
+  }
+  for (let tries = 0; tries < 12; tries++) {
+    const x = 30 + rnd() * (W - 60), lo = k === 'eau' && R0 >= 1000 ? 950 : Math.max(60, R0 * 0.35), d = lo + rnd() * Math.max(10, R0 - lo), y = surfAt(x) + d;
+    if (inLab(x, d, 24) || (Math.abs(x - FX) < 40 && d < 60)) continue;
+    const E = EVENTS[k], e = { ev: 1, k, x, y, t: E.dur, t0: G.T, r: k === 'bloc' ? 13 : k === 'fossile' ? 8.5 : 11, done: 0 };
+    if (k === 'bloc') { e.hp0 = e.hp = Math.round(320 + d * 0.9); e.o = richOre(d + 200); e.sh = 0; }
+    if (k === 'fossile') e.name = FOSSILS[Math.floor(rnd() * FOSSILS.length)];
+    if (k === 'geode') { carve(x, y, 12); e.ids = []; const n = 5 + Math.floor(rnd() * 3); for (let i = 0; i < n; i++) { const a = (i / n) * TAU + rnd() * 0.3, rr = 16 + rnd() * 5; e.ids.push(spawnOre(x + Math.cos(a) * rr, y + Math.sin(a) * rr * 0.75, richOre(d + 150))); } }
+    G.ev.push(e); G.emit('event', e); return e;
+  }
+  return null;
+}
+// Un creuseur atteint l'événement.
+function evReach(e) {
+  if (e.done) return; e.done = 1; e.t = Math.min(e.t, 1.2); G.st.evok++;
+  if (e.k === 'eau') { G.buf.bio = Math.min(G.buf.bio + 30, SHOP.bio.t * 3); burst(e.x, e.y, [150, 225, 255], 40, 50); G.rings.push({ x: e.x, y: e.y, t0: G.T, d: 1, r: 40, col: [140, 220, 255] }); G.emit('evdone', { e, txt: 'Colonie revigorée : vitesse ×2 pendant 30 s' }); }
+  else if (e.k === 'fossile') {
+    const v = Math.max(250, Math.round(rate() * 2.5)); earn(v); G.st.fos++;
+    burst(e.x, e.y, [255, 236, 200], 30); G.pops.push({ x: e.x, y: e.y - 12, txt: e.name + ' · +' + fmtShort(v), t0: G.T, d: 2.4, big: 2, col: '#ffe9c4' });
+    G.emit('evdone', { e, txt: `${e.name} dégagé : +${fmtShort(v)}` });
+  }
+}
+// Coup porté au bloc (par un creuseur ou par le joueur).
+function hitBloc(e, dmg, hx, hy) {
+  if (e.done) return; e.hp -= dmg; e.sh = 0.15;
+  if (rnd() < 0.3) G.parts.push({ x: hx ?? e.x, y: hy ?? e.y, vx: (rnd() - 0.5) * 30, vy: -rnd() * 20, l: 0.5, ml: 0.5, col: lite(e.o.c, 0.3), s: 0.6 + rnd() * 0.6, g: 40 });
+  if (e.hp <= 0) {
+    e.hp = 0; e.done = 1; e.t = 1.2; G.st.evok++; carve(e.x, e.y, e.r + 1);
+    const n = 5; for (let i = 0; i < n; i++) { const a = (i / n) * TAU, o = spawnOre(e.x + Math.cos(a) * 11, e.y + Math.sin(a) * 9, e.o); if (!G.disc.has(o.o.k)) discFx(o); }
+    burst(e.x, e.y, lite(e.o.c, 0.4), 50, 60); G.flash.push({ x: e.x, y: e.y, t0: G.T, col: lite(e.o.c, 0.2), tier: 1 });
+    G.emit('evdone', { e, txt: `Bloc brisé : ${n} × ${e.o.n} libérés` });
+  }
+}
+// Le joueur touche le monde : un bloc proche encaisse un coup.
+export function tapEvent(x, y) {
+  for (const e of G.ev) if (e.k === 'bloc' && !e.done && Math.hypot(e.x - x, e.y - y) < e.r + 10) { hitBloc(e, 14 + e.hp0 * 0.03, e.x + (rnd() - 0.5) * 10, e.y + (rnd() - 0.5) * 8); G.emit('evhit', e); return true; }
+  return false;
+}
+function updEvents(dt) {
+  for (let i = G.ev.length - 1; i >= 0; i--) {
+    const e = G.ev[i]; e.t -= dt; if (e.sh > 0) e.sh -= dt;
+    if (e.k === 'geode' && !e.done && e.ids.every((o) => o.tk)) { e.done = 1; e.t = 1.2; G.st.evok++; G.emit('evdone', { e, txt: 'Cavité de cristaux vidée' }); }
+    if (e.k === 'geode' && !e.open && e.ids.some((o) => o.tk)) e.open = 1;
+    if (e.t <= 0) G.ev.splice(i, 1);
+  }
+  // Pas d'événement pendant le tutoriel ni avant les dix premiers minerais.
+  if (G.ev.length || G.tut !== -1 || G.st.trips < 10 || !diggers().some((w) => w.st !== 'rest')) return;
+  if ((G.evT -= dt) <= 0) { G.evT = 70 + rnd() * 90; spawnEvent(); }
 }
 
 /* ---------- Filons qui se reforment ---------- */
@@ -417,7 +554,7 @@ export function update(dt) {
   for (const w of G.worms) updWorm(w, dt);
   for (const w of G.larvae) updWorm(w, dt);
   for (const w of G.moles) updWorm(w, dt);
-  regrow(dt);
+  regrow(dt); updEvents(dt);
   for (const s of G.snails) updSnail(s, dt);
   for (const a of G.ants) updAnt(a, dt);
   updForge(dt);
@@ -437,7 +574,7 @@ export const ADMIN = typeof location !== 'undefined' && /[?&]admin\b/.test(locat
 export const KEY = ADMIN ? 'organical-admin' : 'organical-v2';
 const oi = (it) => [ORES.indexOf(it.o), it.v];
 const io = (a) => ({ o: a[0] === -1 ? HUMUS : ORES[a[0]] || ORES[0], v: a[1] | 0 });
-const tunOut = (w) => ({ n: w.trips, t: w.tun.map((p) => { const a = []; for (let k = 0; k < p.x.length; k++) a.push(Math.round(p.x[k] * 10) / 10, Math.round(p.y[k] * 10) / 10); return a; }) });
+const tunOut = (w) => ({ ...(w.mu ? { u: [w.mu.k, w.mu.r] } : {}), n: w.trips, t: w.tun.map((p) => { const a = []; for (let k = 0; k < p.x.length; k++) a.push(Math.round(p.x[k] * 10) / 10, Math.round(p.y[k] * 10) / 10); return a; }) });
 function tunIn(w, sw, r = TR) {
   w.trips = sw.n || 0;
   for (const a of sw.t || []) {
@@ -451,11 +588,12 @@ function tunIn(w, sw, r = TR) {
   }
 }
 export function save() {
+  if (frozen) return;
   try {
     const f = G.forge;
     localStorage.setItem(KEY, JSON.stringify({
       at: Date.now(), r: rate(), m: G.money, wl: G.wormLvl, sl: G.snailLvl, fl: G.forgeLvl, ls: G.labSeen, g: G.goal, st: G.st, cs: G.cardsSeen, tu: G.tut, sh: G.shopN, bf: G.buf, d: [...G.disc], sn: G.snails.length,
-      w: G.worms.map(tunOut), lv: G.larvae.map(tunOut), mo: G.moles.map(tunOut), hl: G.hill, tr: G.tr, xo: G.xo,
+      w: G.worms.map(tunOut), lv: G.larvae.map(tunOut), mo: G.moles.map(tunOut), hl: G.hill, hm: G.hillMu && [G.hillMu.k, G.hillMu.r], pr: G.pr, tr: G.tr, xo: G.xo,
       pl: G.piles.map((p) => p.map(oi)), fq: [...(f.cur ? [f.cur] : []), ...f.queue].map(oi), fs: f.stock.map(oi),
       sload: G.snails.map((s) => s.load.map(oi)), aload: G.ants.filter((a) => a.it).map((a) => oi(a.it)),
       tk: world.ores.reduce((a, o, i) => (o.tk && a.push(i), a), []), rv: world.ores.reduce((a, o, i) => (o.rv && !o.tk && a.push(i), a), []),
@@ -468,6 +606,7 @@ export function load() {
   try { if (location.hash === '#reset') { localStorage.removeItem(KEY); history.replaceState(null, '', location.pathname + location.search); } d = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { d = null; }
   if (!d) { addWorm(); addSnail(); return 0; }
   G.money = d.m || 0; G.forgeLvl = d.fl || 1;
+  if (d.pr) { G.pr.a = d.pr.a | 0; G.pr.t = d.pr.t | 0; G.pr.n = d.pr.n | 0; Object.assign(G.pr.u, d.pr.u || {}); }
   if (d.tr) for (const sp in G.tr) Object.assign(G.tr[sp], d.tr[sp] || {});
   else { const wl = d.wl || 1, sl = d.sl || 1; for (const k in G.tr.worm) G.tr.worm[k] = wl; for (const k in G.tr.snail) G.tr.snail[k] = sl; } // anciennes sauvegardes : un seul niveau
   syncLv();
@@ -479,9 +618,10 @@ export function load() {
   (d.rv || []).forEach((i) => { const o = world.ores[i]; if (o) o.rv = 1; });
   const ws = d.w && d.w.length ? d.w : [{ n: 0, t: [] }];
   ws.forEach((sw) => tunIn(addWorm(), sw));
-  (d.lv || []).forEach((sw) => tunIn(addLarva(), sw));
-  (d.mo || []).forEach((sw) => tunIn(addMole(), sw, TRM));
-  G.hill = d.hl ? 1 : 0; syncAnts(); G.forge.queue.push(...(d.aload || []).map(io));
+  const muIn = (a) => (a && MUTS[a[0]] ? { k: a[0], r: clamp(a[1] | 0, 0, RARITY.length - 1) } : null);
+  (d.lv || []).forEach((sw) => { const w = addLarva(); w.mu = muIn(sw.u); tunIn(w, sw); });
+  (d.mo || []).forEach((sw) => { const w = addMole(); w.mu = muIn(sw.u); tunIn(w, sw, TRM); });
+  G.hill = d.hl ? 1 : 0; G.hillMu = muIn(d.hm); syncAnts(); G.forge.queue.push(...(d.aload || []).map(io));
   for (let i = 0; i < Math.min(MAX_SNAILS, Math.max(1, d.sn || 1)); i++) addSnail();
   (d.pl || []).forEach((p, i) => { if (G.piles[i]) G.piles[i] = p.map(io); });
   (d.sload || []).forEach((l) => G.forge.queue.push(...l.map(io)));
@@ -498,12 +638,14 @@ export function adminAll() {
   syncLv(); G.forgeLvl = Math.max(G.forgeLvl, 12);
   while (G.worms.length < HOLES.length) addWorm();
   while (G.snails.length < MAX_SNAILS) addSnail();
-  while (G.larvae.length < MAX_LARVAE) addLarva();
-  while (G.moles.length < MAX_MOLES) addMole();
-  G.hill = 1; syncAnts();
+  while (G.larvae.length < MAX_LARVAE) addLarva().mu = rollMut('larve');
+  while (G.moles.length < MAX_MOLES) addMole().mu = rollMut('taupe');
+  if (!G.hill) G.hillMu = rollMut('fourmi'); G.hill = 1; syncAnts();
   for (const o of ORES) G.disc.add(o.k);
   G.money = Math.max(G.money, 1e6); G.labSeen = true; G.emit('evolve', 'all'); save();
 }
+export function adminAdn(n) { G.pr.a += n; G.pr.t += n; save(); }
+export function adminEvent(k) { G.ev.length = 0; return spawnEvent(k); }
 export function adminSkipGoal() { if (G.goal < GOALS.length) { G.goal++; save(); } }
-export function grantOffline(v) { G.money += v; G.st.earned += v; save(); }
+export function grantOffline(v) { earn(v); save(); }
 export { GOALS };

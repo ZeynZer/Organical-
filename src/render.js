@@ -1,6 +1,6 @@
 // Rendu de la scène. Le ciel est un shader WebGL derrière ce canvas (zones transparentes) ;
 // ici : paysage en couches, sous-sol, minerais, bâtiments, créatures, lumière du jour et de la nuit, effets.
-import { W, SURF, H, Y0, LAB_X, HOLES, FX, FORGE, AUTO_LVL, ANT_X, BIOMES, biomeAt } from './config.js';
+import { W, SURF, H, Y0, LAB_X, HOLES, FX, FORGE, AUTO_LVL, ANT_X, BIOMES, biomeAt, EVENTS } from './config.js';
 import { TAU, clamp, rgba, lite, grad, lin, rrect, fmt, fm, seeded, hash, ease } from './util.js';
 import { surfAt, world, ensureComp, recompose } from './world.js';
 import { blitOre, blitGlow, blitSoft, blitCoin, getK } from './sprites.js';
@@ -142,6 +142,52 @@ function trails(c, T, camY, viewH) {
   }
   c.globalCompositeOperation = 'source-over';
 }
+// Événements souterrains : cavité, poche d'eau, bloc rare, fossile. Un anneau indique le temps restant.
+const BLK = Array.from({ length: 11 }, (_, i) => 0.78 + hash(i, 41) * 0.3);
+function events(c, T, camY, viewH) {
+  for (const e of G.ev) {
+    if (e.y < camY - 60 || e.y > camY + viewH + 60) continue;
+    const E = EVENTS[e.k], age = T - e.t0, inA = Math.min(1, age / 0.6), out = e.done ? clamp(e.t / 1.2, 0, 1) : 1, A = inA * out, col = e.k === 'bloc' ? e.o.c : E.c, pu = 0.75 + 0.25 * Math.sin(T * 3);
+    c.globalCompositeOperation = 'lighter';
+    blitGlow(c, col, e.x, e.y, e.r * 4.2, 0.4 * A * pu);
+    c.globalCompositeOperation = 'source-over';
+    c.save(); c.translate(e.x + (e.sh > 0 ? (Math.random() - 0.5) * 2.4 : 0), e.y); c.globalAlpha = A;
+    if (e.k === 'eau' && !e.done) {
+      const w = e.r * 1.5, h = e.r * 0.9;
+      c.fillStyle = 'rgba(8,18,28,.75)'; c.beginPath(); c.moveTo(-w - 1.5, -1); c.quadraticCurveTo(0, h * 2 + 2, w + 1.5, -1); c.closePath(); c.fill();
+      c.fillStyle = lin(c, 0, 0, 0, h, [[0, 'rgba(90,190,245,.95)'], [1, 'rgba(16,54,96,.95)']]); c.beginPath(); c.moveTo(-w, 0); c.quadraticCurveTo(0, h * 2, w, 0); c.closePath(); c.fill();
+      const sx = Math.sin(T * 1.3) * w * 0.5; c.strokeStyle = 'rgba(220,250,255,.9)'; c.lineWidth = 0.6; c.beginPath(); c.moveTo(-w + 1, 0); c.lineTo(w - 1, 0); c.stroke();
+      c.fillStyle = 'rgba(255,255,255,.7)'; c.fillRect(sx - 2.5, 0.8, 5, 0.5);
+      for (let k = 0; k < 3; k++) { const p = (T * 0.6 + k / 3) % 1; c.fillStyle = `rgba(200,240,255,${0.7 * (1 - p)})`; c.beginPath(); c.arc(-w * 0.5 + k * w * 0.5, h * (0.4 + p * 0.5), 0.5 + p * 0.5, 0, TAU); c.fill(); }
+    } else if (e.k === 'bloc' && !e.done) {
+      const r = e.r, dmg = 1 - e.hp / e.hp0;
+      c.beginPath(); for (let i = 0; i < BLK.length; i++) { const a = (i / BLK.length) * TAU, q = r * BLK[i]; i ? c.lineTo(Math.cos(a) * q, Math.sin(a) * q * 0.85) : c.moveTo(Math.cos(a) * q, Math.sin(a) * q * 0.85); } c.closePath();
+      c.fillStyle = grad(c, -r * 0.3, -r * 0.4, 0, 0, 0, r * 1.2, [[0, rgba(lite(col, 0.5), 1)], [0.55, rgba(col, 1)], [1, rgba(col.map((v) => v * 0.35), 1)]]); c.fill();
+      c.strokeStyle = 'rgba(20,10,4,.6)'; c.lineWidth = 0.8; c.stroke();
+      c.strokeStyle = 'rgba(255,255,255,.45)'; c.lineWidth = 0.4; c.beginPath(); for (let i = 0; i < 4; i++) { const a = i * 1.7 + 0.4; c.moveTo(Math.cos(a) * r * 0.2, Math.sin(a) * r * 0.2); c.lineTo(Math.cos(a + 0.3) * r * 0.7, Math.sin(a + 0.3) * r * 0.6); } c.stroke();
+      // Fissures : plus nombreuses à mesure que le bloc s'use.
+      const nc = Math.floor(dmg * 8); c.strokeStyle = 'rgba(16,6,2,.85)'; c.lineWidth = 0.6; c.beginPath();
+      for (let i = 0; i < nc; i++) { let a = hash(i, 51) * TAU, x = Math.cos(a) * r * 0.9, y = Math.sin(a) * r * 0.75; c.moveTo(x, y); for (let k = 0; k < 3; k++) { a += (hash(i, k + 52) - 0.5) * 1.4; x -= Math.cos(a) * r * 0.25; y -= Math.sin(a) * r * 0.25; c.lineTo(x, y); } }
+      c.stroke();
+      // Jauge de solidité.
+      c.lineCap = 'round'; c.lineWidth = 1.6; c.strokeStyle = 'rgba(0,0,0,.5)'; c.beginPath(); c.arc(0, 0, r + 5, -Math.PI * 0.75, -Math.PI * 0.25); c.stroke();
+      c.strokeStyle = rgba(lite(col, 0.4), 0.95); c.beginPath(); c.arc(0, 0, r + 5, -Math.PI * 0.75, -Math.PI * 0.75 + (e.hp / e.hp0) * Math.PI * 0.5); c.stroke(); c.lineCap = 'butt';
+    } else if (e.k === 'fossile' && !e.done) {
+      const r = e.r;
+      c.fillStyle = 'rgba(60,46,34,.95)'; c.beginPath(); c.ellipse(0, 0, r + 2.2, r + 1.2, 0.2, 0, TAU); c.fill();
+      c.fillStyle = 'rgba(236,220,188,.95)'; c.beginPath(); c.arc(0, 0, r, 0, TAU); c.fill();
+      c.strokeStyle = 'rgba(120,90,60,.9)'; c.lineWidth = 0.55; c.beginPath();
+      for (let th = 0; th < 4.6 * Math.PI; th += 0.15) { const q = (0.4 + th * 0.42) * (r / 6.6); th ? c.lineTo(Math.cos(th) * q, Math.sin(th) * q) : c.moveTo(Math.cos(th) * q, Math.sin(th) * q); }
+      c.stroke(); c.beginPath(); for (let th = Math.PI * 2; th < 4.6 * Math.PI; th += 0.45) { const q = (0.4 + th * 0.42) * (r / 6.6); c.moveTo(Math.cos(th) * q * 0.72, Math.sin(th) * q * 0.72); c.lineTo(Math.cos(th) * q, Math.sin(th) * q); } c.stroke();
+    } else if (e.k === 'geode') {
+      c.strokeStyle = rgba(lite(col, 0.3), 0.6 * pu); c.lineWidth = 0.8; c.setLineDash([3, 3]); c.lineDashOffset = -T * 6; c.beginPath(); c.ellipse(0, 0, 30, 23, 0, 0, TAU); c.stroke(); c.setLineDash([]);
+    }
+    // Temps restant.
+    if (!e.done) { c.strokeStyle = rgba(lite(col, 0.3), 0.5); c.lineWidth = 0.8; c.beginPath(); c.arc(0, 0, e.k === 'geode' ? 34 : e.r + 9, -Math.PI / 2, -Math.PI / 2 + (e.t / E.dur) * TAU); c.stroke(); }
+    c.restore();
+  }
+  c.globalAlpha = 1;
+}
 // Particules d'ambiance, propres au biome : poussière (terreau, argile), scintillements (cristal),
 // gouttes qui tombent (nappe), braises qui montent (magma). Nombre fixe, aucun objet créé par image.
 const MOTE = [[255, 214, 160], [255, 222, 186], [206, 168, 255], [140, 214, 255], [255, 150, 60]];
@@ -246,6 +292,7 @@ export function render() {
       const e = T - o.rt; if (e < 1.2) { c.strokeStyle = rgba(lite(o.o.c, 0.4), 0.8 * (1 - e / 1.2)); c.lineWidth = 1.2; c.beginPath(); c.arc(o.x, o.y, o.r + 2 + e * 20, 0, TAU); c.stroke(); }
     }
   }
+  if (G.ev.length) events(c, T, camY, viewH);
   // Labo (dôme + sous-sol), raffinerie, terriers, tas.
   grass(c, BACK, T, false);
   const lo = surfAt(LAB_X) + 1, ro = surfAt(FX) + 1;
@@ -358,6 +405,7 @@ export function render() {
     if (w.blk) pill(c, w.hx + 16, b - 22 + Math.sin(T * 3), 'Tas plein', true);
     else if (w.st === 'rest' && !wauto) { const p = (T * 0.9 + w.i * 0.3) % 1; c.strokeStyle = `rgba(110,230,255,${0.8 * (1 - p)})`; c.lineWidth = 1; c.beginPath(); c.ellipse(w.hx, b - 2, 6 + p * 7, 3 + p * 3, 0, 0, TAU); c.stroke(); if (G.st.trips === 0 && w.i === 0) pill(c, w.hx, b - 22 + Math.sin(T * 2.4) * 1.5, 'Touchez le ver pour creuser', true, 8); }
   }
+  for (const e of G.ev) if (!e.done && e.y > camY - 30 && e.y < camY + viewH + 30) pill(c, e.x, e.y - (e.k === 'geode' ? 30 : e.r + 15) + Math.sin(T * 2.2) * 1.2, e.k === 'bloc' ? `Bloc ${/^[AEIOUÉ]/.test(e.o.n) ? 'd\'' : 'de '}${e.o.n.toLowerCase()} · touchez pour aider` : EVENTS[e.k].n, true, 7.5);
   if (surfVis) {
     const sv = stockValue(), auto = FORGE(G.forgeLvl).auto;
     if (G.forge.stock.length) pill(c, FX + 2, ro - 114 + Math.sin(T * 2.6) * (auto ? 0 : 1.2), auto ? fmt(sv) : 'Toucher pour vendre · ' + fmt(sv), false, 8, true);
@@ -391,6 +439,10 @@ export function render() {
     // Organismes hors de l'écran : une pastille par organisme, rangées sans chevauchement ;
     // trop nombreuses pour la largeur, elles se regroupent en une seule (le toucher mène au plus proche).
     const yT = (V.insT || 120) + 22, yB = cssH - (V.insB || 0) - 24, side = [[], []];
+    for (const e of G.ev) {
+      if (e.done) continue; const ys = (e.y - camY) * sc, d = e.y - surfAt(e.x);
+      if (ys < yT) side[0].push({ w: e, x: offX + e.x * sc, d, gap: yT - ys }); else if (ys > yB) side[1].push({ w: e, x: offX + e.x * sc, d, gap: ys - yB });
+    }
     for (const w of diggers()) {
       if (w.st === 'rest') continue;
       const hd = pat(w.path, w.s), ys = (hd[1] - camY) * sc, d = Math.max(0, hd[1] - surfAt(hd[0]));
@@ -402,7 +454,7 @@ export function render() {
       c.fillStyle = '#6fe0ff'; c.beginPath(); const ax = x - ww / 2 + 12; if (top) { c.moveTo(ax - 4, y + 2); c.lineTo(ax + 4, y + 2); c.lineTo(ax, y - 4); } else { c.moveTo(ax - 4, y - 2); c.lineTo(ax + 4, y - 2); c.lineTo(ax, y + 4); } c.fill();
       c.fillStyle = '#e8f8ff'; c.textBaseline = 'middle'; c.fillText(t, x + 6, y + 0.5); V.marks.push({ x: x - ww / 2, y: y - 14, w: ww, h: 28, w2 });
     };
-    const name = (w) => (w.sp === 'larve' ? 'Larve ' + (w.k + 1) : w.sp === 'taupe' ? 'Taupe ' + (w.k + 1) : 'Ver ' + (w.i + 1));
+    const name = (w) => (w.ev ? EVENTS[w.k].n : w.sp === 'larve' ? 'Larve ' + (w.k + 1) : w.sp === 'taupe' ? 'Taupe ' + (w.k + 1) : 'Ver ' + (w.i + 1));
     for (let k = 0; k < 2; k++) {
       const L = side[k], top = k === 0, y = top ? yT : yB; if (!L.length) continue;
       for (const m of L) { m.t = name(m.w) + ' · ' + fm(m.d); m.ww = c.measureText(m.t).width + 30; }
