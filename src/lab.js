@@ -311,6 +311,8 @@ function drawFusion(dt, T) {
       else FU.ch = 0;
     }
   }
+  // En 3D, le canevas est caché : la scène 3D montre la fusion, on ne garde que la logique.
+  if (document.body.classList.contains('in3d')) { FU.parts.length = 0; return; }
   const c = easeBack(Math.min(1, FU.ch)) * 0.98, done = FU.ph === 'done', te = done ? T - FU.t0 : 0;
   g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
   const shake = !done && FU.ch > 0.6 ? (FU.ch - 0.6) * 5 : 0; g.translate((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake);

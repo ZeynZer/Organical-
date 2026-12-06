@@ -48,6 +48,7 @@ function glow(col, s, op = 0.6) {
 }
 // Étiquette nette (texte dessiné au double de la résolution).
 function label(txt, { size = 44, col = '#e8f8ff', sub = '', subCol = '#8fd9f0', h = 0.22, fit = '' } = {}) {
+  size *= 2; // texture en double résolution : texte net sur les écrans haute densité
   const c = document.createElement('canvas'), g = c.getContext('2d'), font = `700 ${size}px "Exo 2",ui-sans-serif,sans-serif`, sf = `600 ${Math.round(size * 0.62)}px "Exo 2",ui-sans-serif,sans-serif`;
   g.font = font; let w = Math.max(g.measureText(txt).width, g.measureText(fit).width); if (sub) { g.font = sf; w = Math.max(w, g.measureText(sub).width, g.measureText(fit).width * 0.8); }
   c.width = Math.ceil(w + size * 1.2); c.height = Math.ceil(size * (sub ? 2.2 : 1.5));
@@ -72,7 +73,12 @@ function mats() {
     metal: std({ color: 0x9fb2bd, metalness: 0.9, roughness: 0.28 }),
     dark: std({ color: 0x18242c, metalness: 0.7, roughness: 0.45 }),
     chrome: std({ color: 0xe8f0f4, metalness: 1, roughness: 0.12 }),
-    glass: std({ color: 0xbfeaff, metalness: 0.1, roughness: 0.04, transparent: true, opacity: 0.16, depthWrite: false, side: T.DoubleSide, envMapIntensity: 1.6 }),
+    // Verre : effet Fresnel (bords lumineux, centre limpide) et reflet vertical. Un seul passage, très léger.
+    glass: new T.ShaderMaterial({
+      transparent: true, depthWrite: false,
+      vertexShader: 'varying vec3 vN; varying vec3 vV; void main(){ vec4 mv = modelViewMatrix * vec4(position,1.0); vN = normalize(normalMatrix * normal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }',
+      fragmentShader: 'varying vec3 vN; varying vec3 vV; void main(){ vec3 n = normalize(vN); float f = pow(1.0 - abs(dot(n, normalize(vV))), 2.2); float s = smoothstep(0.08, 0.0, abs(n.x + 0.55)) * 0.55 + smoothstep(0.05, 0.0, abs(n.x - 0.7)) * 0.25; float a = clamp(0.05 + f * 0.55 + s, 0.0, 0.9); gl_FragColor = vec4(mix(vec3(0.72, 0.9, 1.0), vec3(1.0), s), a); }',
+    }),
     cyan: new T.MeshBasicMaterial({ color: 0x5fe3ff }),
     gold: new T.MeshBasicMaterial({ color: 0xffcf6a }),
     green: new T.MeshBasicMaterial({ color: 0xa8ff8a }),
@@ -92,7 +98,7 @@ function buildRoom() {
       g.closePath(); g.stroke();
     }
   }, [5, 5]);
-  const floor = new T.Mesh(new T.CircleGeometry(ROOM, 72), new T.MeshStandardMaterial({ color: 0x55687a, map: fl, emissive: 0x5fe3ff, emissiveMap: fl, emissiveIntensity: 0.4, metalness: 0.35, roughness: 0.55, envMapIntensity: 0.45 }));
+  const floor = new T.Mesh(new T.CircleGeometry(ROOM, 72), new T.MeshLambertMaterial({ color: 0x55687a, map: fl, emissive: 0x5fe3ff, emissiveMap: fl, emissiveIntensity: 0.4 }));
   floor.rotation.x = -Math.PI / 2; scene.add(floor);
   // Anneaux lumineux au sol (centre et pied des postes).
   for (const [r, w, op] of [[1.1, 0.03, 0.8], [RS - 0.9, 0.05, 0.55], [ROOM - 0.25, 0.08, 0.9]]) {
@@ -109,15 +115,13 @@ function buildRoom() {
     }
     g.fillStyle = 'rgba(95,227,255,.3)'; g.fillRect(0, h * 0.97, w, 4);
   }, [3, 1]);
-  const wall = new T.Mesh(new T.CylinderGeometry(ROOM, ROOM, 3.6, 96, 1, true), new T.MeshStandardMaterial({ map: wt, emissive: 0xffffff, emissiveMap: wt, emissiveIntensity: 0.55, metalness: 0.6, roughness: 0.5, side: T.BackSide }));
+  const wall = new T.Mesh(new T.CylinderGeometry(ROOM, ROOM, 3.6, 96, 1, true), new T.MeshBasicMaterial({ map: wt, side: T.BackSide }));
   wall.position.y = 1.8; scene.add(wall);
   // Dôme géodésique : nervures et verre, ciel derrière.
   const ico = new T.IcosahedronGeometry(ROOM, 3), pos = ico.attributes.position;
   for (let i = 0; i < pos.count; i++) pos.setY(i, Math.max(0, pos.getY(i)) * 0.72);
   const ribs = new T.LineSegments(new T.EdgesGeometry(ico, 1), new T.LineBasicMaterial({ color: 0xa8e8ff, transparent: true, opacity: 0.32 }));
   ribs.position.y = 3.6; scene.add(ribs);
-  const dome = new T.Mesh(new T.SphereGeometry(ROOM, 48, 16, 0, TAU, 0, Math.PI / 2), new T.MeshStandardMaterial({ color: 0x9fdcff, transparent: true, opacity: 0.07, metalness: 0.2, roughness: 0.05, side: T.BackSide, depthWrite: false }));
-  dome.scale.y = 0.72; dome.position.y = 3.6; scene.add(dome);
   // Ciel (dégradé selon l'heure du jeu) et étoiles la nuit.
   const sky = new T.Mesh(new T.SphereGeometry(60, 32, 16), new T.ShaderMaterial({
     side: T.BackSide, depthWrite: false,
@@ -141,9 +145,8 @@ function buildRoom() {
   tickers.push((dt) => { const a = dg.attributes.position.array; for (let i = 0; i < n; i++) { a[i * 3 + 1] += dt * 0.05; a[i * 3] += Math.sin(S.t * 0.3 + ds[i]) * dt * 0.03; if (a[i * 3 + 1] > 3.4) a[i * 3 + 1] = 0; } dg.attributes.position.needsUpdate = true; });
   // Lumières : ciel et sol, plafonnier, et une lampe qui suit le poste regardé.
   scene.add(new T.HemisphereLight(0xbfe8ff, 0x0a1218, 0.7));
-  const top = new T.PointLight(0x9fe8ff, 18, 14, 1.6); top.position.set(0, 5.2, 0); scene.add(top);
-  const key = new T.PointLight(0xffffff, 14, 9, 1.8); scene.add(key);
-  tickers.push(() => { key.position.copy(camL).lerp(camP, 0.45); key.position.y = 2.6; });
+  const key = new T.DirectionalLight(0xffffff, 2.2); scene.add(key, key.target);
+  tickers.push(() => { key.position.copy(camP); key.position.y = 4.5; key.target.position.copy(camL); });
 }
 
 /* ---------- Postes ---------- */
@@ -167,20 +170,29 @@ function tank(g, x, col, h = 1.15, r = 0.26) {
   const b = new T.Mesh(new T.CylinderGeometry(r + 0.04, r + 0.07, 0.16, 32), M.metal); b.position.y = 0.2; t.add(b);
   const cap = new T.Mesh(new T.CylinderGeometry(r + 0.05, r + 0.03, 0.1, 32), M.metal); cap.position.y = 0.28 + h + 0.05; t.add(cap);
   const ring = new T.Mesh(new T.TorusGeometry(r + 0.045, 0.012, 8, 40), new T.MeshBasicMaterial({ color: c3 })); ring.rotation.x = Math.PI / 2; ring.position.y = 0.29; t.add(ring);
-  const liq = new T.Mesh(new T.CylinderGeometry(r - 0.015, r - 0.015, h * 0.94, 32, 1, true), new T.MeshStandardMaterial({ color: c3, emissive: c3, emissiveIntensity: 0.35, transparent: true, opacity: 0.3, roughness: 0.2, depthWrite: false, side: T.DoubleSide }));
+  const liq = new T.Mesh(new T.CylinderGeometry(r - 0.015, r - 0.015, h * 0.94, 32, 1, true), new T.MeshBasicMaterial({ color: c3, transparent: true, opacity: 0.3, depthWrite: false }));
   liq.position.y = 0.28 + h * 0.47; t.add(liq);
   const gl = new T.Mesh(new T.CylinderGeometry(r, r, h, 40, 1, true), M.glass); gl.position.y = 0.28 + h / 2; t.add(gl);
-  const halo = glow(col, r * 4.2, 0.35); halo.position.set(0, 0.28 + h * 0.4, 0); t.add(halo);
+  const halo = glow(col, r * 3, 0.35); halo.position.set(0, 0.28 + h * 0.4, 0); t.add(halo);
   return { t, liq, h, r, c3 };
 }
 // Organisme dessiné en 2D, affiché sur un plan qui fait toujours face au visiteur.
+const CRS = [], org = []; let crTurn = 0, crFocus = null;
 function creature(parent, w, h, y, draw) {
-  const c = document.createElement('canvas'); c.width = 160; c.height = Math.round(160 * h / w);
+  const c = document.createElement('canvas'); c.width = 256; c.height = Math.round(256 * h / w);
   const g = c.getContext('2d'), tex = new T.CanvasTexture(c); tex.colorSpace = T.SRGBColorSpace;
   const m = new T.Mesh(new T.PlaneGeometry(w, h), new T.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, side: T.DoubleSide }));
   m.position.y = y; parent.add(m);
-  let acc = 0;
-  return { m, redraw: (dt, force) => { acc += dt; if (!force && acc < 1 / 20) return; acc = 0; g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, c.width, c.height); const k = c.width / 80; g.setTransform(k, 0, 0, k, 0, 0); draw(g, 80, c.height / k); tex.needsUpdate = true; } };
+  const o = { m, due: true, paint: () => { g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, c.width, c.height); const k = c.width / 80; g.setTransform(k, 0, 0, k, 0, 0); draw(g, 80, c.height / k); tex.needsUpdate = true; } };
+  // redraw() marque la texture à repeindre ; flushCreatures() en repeint au plus deux par image.
+  o.redraw = () => { o.due = true; }; CRS.push(o);
+  return o;
+}
+function flushCreatures() {
+  let n = 0;
+  if (crFocus && crFocus.due) { crFocus.paint(); crFocus.due = false; n++; }
+  for (let k = 0; k < CRS.length && n < 2; k++) { const o = CRS[(crTurn + k) % CRS.length]; if (o.due && o !== crFocus) { o.paint(); o.due = false; n++; crTurn = (crTurn + k + 1) % CRS.length; } }
+  for (const o of CRS) o.due = false;
 }
 const _p = new T.Vector3(), _q = new T.Quaternion(), _q2 = new T.Quaternion(), _up = new T.Vector3(0, 1, 0);
 // Le plan tourne autour de la verticale pour toujours faire face au visiteur.
@@ -196,7 +208,7 @@ function buildOrg() {
     const n = 12, bp = new Float32Array(n * 3), bs = []; for (let i = 0; i < n; i++) { bs.push(Math.random()); bp[i * 3] = (Math.random() - 0.5) * 0.3; bp[i * 3 + 2] = (Math.random() - 0.5) * 0.3; }
     const bg = new T.BufferGeometry(); bg.setAttribute('position', new T.BufferAttribute(bp, 3));
     const bub = new T.Points(bg, new T.PointsMaterial({ map: glowTex, color: 0xffffff, size: 0.035, transparent: true, opacity: 0.8, blending: T.AdditiveBlending, depthWrite: false })); tk.t.add(bub);
-    tanks.push({ id, tk, cr, bg, bs, n });
+    tanks.push({ id, tk, cr, bg, bs, n }); org.push(cr);
     pick(tk.t, () => labGo('tank', id));
   });
   const title = label('CUVES DES ORGANISMES', { size: 46, h: 0.16 }); title.position.set(0, 1.92, 0); g.add(title); titles[station.k] = title;
@@ -204,8 +216,8 @@ function buildOrg() {
     if (!visible(0)) return;
     for (const tn of tanks) {
       const own = tn.id === 'worm' || tn.id === 'snail' || (tn.id === 'larve' ? G.larvae.length : tn.id === 'taupe' ? G.moles.length : G.hill);
-      tn.tk.liq.material.opacity = own ? 0.3 : 0.1; tn.tk.liq.material.emissiveIntensity = own ? 0.35 + 0.1 * Math.sin(S.t * 2) : 0.05;
-      tn.cr.redraw(dt); faceCam(tn.cr.m);
+      tn.tk.liq.material.opacity = own ? 0.26 + 0.05 * Math.sin(S.t * 2) : 0.07;
+      if (S.tank < 0 || SPECIES[S.tank][0] === tn.id) tn.cr.redraw(); faceCam(tn.cr.m);
       const a = tn.bg.attributes.position.array; for (let i = 0; i < tn.n; i++) { tn.bs[i] = (tn.bs[i] + dt * (0.15 + (i % 4) * 0.05)) % 1; a[i * 3 + 1] = 0.32 + tn.bs[i] * tn.tk.h * 0.9; } tn.bg.attributes.position.needsUpdate = true;
     }
   });
@@ -369,7 +381,7 @@ function fitDist(w, h) {
 function aim() {
   const st = ST[S.st], a = S.yaw, dir = new T.Vector3(Math.sin(a), 0, -Math.cos(a)), right = new T.Vector3(Math.cos(a), 0, Math.sin(a));
   let x = 0, y = st.y, w = st.w, h = st.h;
-  if (S.st === 0 && S.tank >= 0 && !S.drag) { x = (S.tank - 2) * TANK_DX; y = 0.95; w = 1.25; h = 1.95; }
+  if (S.st === 0 && S.tank >= 0 && !S.drag) { x = (S.tank - 2) * TANK_DX; y = 0.85; w = 0.95; h = 1.45; }
   const D = clamp(fitDist(w, h), 1.2, RS + 2.2);
   wantL.copy(dir).multiplyScalar(RS).addScaledVector(right, x); wantL.y = y;
   wantP.copy(wantL).addScaledVector(dir, -D); wantP.y = clamp(y + 0.25 + D * 0.06, 0.9, 2.4);
@@ -488,7 +500,7 @@ export function init(opts = {}) {
   } catch (e) { if (cv) cv.remove(); return false; }
   onNav = opts.onNav || onNav;
   R.outputColorSpace = T.SRGBColorSpace; R.toneMapping = T.ACESFilmicToneMapping; R.toneMappingExposure = 1.05;
-  S.pr = Math.min(devicePixelRatio || 1, 2); R.setPixelRatio(S.pr); R.setSize(innerWidth, innerHeight, false);
+  S.pr = S.prMax = Math.min(devicePixelRatio || 1, 2); R.setPixelRatio(S.pr); R.setSize(innerWidth, innerHeight, false);
   scene = new T.Scene(); scene.fog = new T.Fog(0x0a141b, 9, 40);
   cam = new T.PerspectiveCamera(FOV, 1, 0.05, 120); ray = new T.Raycaster();
   const pm = new T.PMREMGenerator(R); env = pm.fromScene(new T.RoomEnvironment(), 0.04).texture; scene.environment = env; pm.dispose();
@@ -529,11 +541,19 @@ export function frame(dt) {
   const k = 1 - Math.exp(-dt * (S.drag ? 18 : RM ? 30 : S.intro > 0 ? 2.6 : 6));
   camP.lerp(wantP, k); camL.lerp(wantL, k); S.intro = Math.max(0, S.intro - dt);
   cam.position.copy(camP); cam.lookAt(camL);
+  crFocus = S.st === 0 && S.tank >= 0 ? org[S.tank] : null;
   for (const f of tickers) f(dt);
+  flushCreatures();
   // Le nom du poste courant est déjà dans la barre : on n'affiche que les voisins.
   titles.forEach((t, i) => { const o = i === S.st && !S.drag ? 0 : 0.9; t.material.opacity += (o - t.material.opacity) * Math.min(1, dt * 8); });
   // Qualité adaptative : si les images tardent, on baisse la résolution (et on la remonte si tout va bien).
-  S.slow = S.slow * 0.95 + (dt > 1 / 45 ? 1 : 0) * 0.05;
-  if (S.slow > 0.6 && S.pr > 1) { S.pr = Math.max(1, S.pr - 0.25); R.setPixelRatio(S.pr); R.setSize(innerWidth, innerHeight, false); S.slow = 0; }
+  // Plancher à 1,5 : en dessous l'image devient floue. On remonte dès que tout va bien.
+  S.slow = S.slow * 0.95 + (dt > 1 / 50 ? 1 : dt < 1 / 58 ? -1 : 0) * 0.05;
+  if (S.slow > 0.6 && S.pr > 1.5) { S.pr = Math.max(1.5, S.pr - 0.25); R.setPixelRatio(S.pr); R.setSize(innerWidth, innerHeight, false); S.slow = 0; }
+  else if (S.slow < -0.9 && S.pr < S.prMax) { S.pr = Math.min(S.prMax, S.pr + 0.25); R.setPixelRatio(S.pr); R.setSize(innerWidth, innerHeight, false); S.slow = 0; }
+  // Seule la bande au-dessus de la feuille est dessinée : le reste est caché par le panneau.
+  const band = Math.min(innerHeight, Math.round(vis.bot + 28));
+  R.setScissorTest(false); R.clear(); // effacement complet : quasi gratuit, évite les restes sous la feuille
+  R.setScissorTest(true); R.setScissor(0, innerHeight - band, innerWidth, band);
   R.render(scene, cam);
 }
