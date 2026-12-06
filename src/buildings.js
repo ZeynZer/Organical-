@@ -5,15 +5,20 @@ import { TAU, grad, lin, rrect, hash, makeCanvas, rgba, lite, vn, poly, clamp } 
 import { blitOre, blitGlow } from './sprites.js';
 import { drawWorm, N } from './worm.js';
 import { drawSnail } from './snail.js';
+import { NEON, DS, RF as RFS } from './config.js';
+
+// Nuit cosmique : bâtiments plus grands, métal sombre teinté, verre et filets bleutés.
+function tint(b, col) { const g = b.cv.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'source-atop'; g.fillStyle = col; g.fillRect(0, 0, b.cv.width, b.cv.height); g.globalCompositeOperation = 'source-over'; }
 
 let K = 2, KL = 4, dB, dF, uB, uF, rB, rF;
 function bake(k, x0, y0, w, h, fn) { const cv = makeCanvas(w * k, h * k), g = cv.getContext('2d'); g.setTransform(k, 0, 0, k, -x0 * k, -y0 * k); fn(g); return { cv, x0, y0, w, h }; }
 const put = (c, b, ox, oy) => c.drawImage(b.cv, ox + b.x0, oy + b.y0, b.w, b.h);
 export function bakeBuildings(k) {
   K = k; KL = Math.min(6, k * 2.4);
-  dB = bake(KL, -64, -100, 128, 110, domeBack); dF = bake(KL, -64, -100, 128, 110, domeFront);
-  uB = bake(KL, -62, -2, 160, 132, ugBack); uF = bake(KL, -62, -2, 160, 132, ugFront);
-  rB = bake(K * 1.5, -40, -104, 84, 110, refBack); rF = bake(K * 1.5, -40, -104, 84, 110, refFront);
+  dB = bake(KL * DS, -64, -100, 128, 110, domeBack); dF = bake(KL * DS, -64, -100, 128, 110, domeFront);
+  uB = bake(KL, -62, -2, 160, UGH + 8, ugBack); uF = bake(KL, -62, -2, 160, UGH + 8, ugFront);
+  rB = bake(K * 1.5 * RFS, -40, -104, 84, 110, refBack); rF = bake(K * 1.5 * RFS, -40, -104, 84, 110, refFront);
+  if (NEON) { tint(dB, 'rgba(22,16,72,.5)'); tint(dF, 'rgba(60,120,255,.42)'); tint(uB, 'rgba(10,8,44,.58)'); tint(uF, 'rgba(40,80,210,.45)'); tint(rB, 'rgba(34,18,84,.5)'); tint(rF, 'rgba(120,90,255,.2)'); }
 }
 const metal = (g, y0, y1) => lin(g, 0, y0, 0, y1, [[0, '#eef4f6'], [0.45, '#a9b9bf'], [1, '#5b6a70']]);
 const pearl = (g, x0, x1) => lin(g, x0, 0, x1, 0, [[0, '#ffffff'], [0.55, '#e3e8ec'], [1, '#aeb8c0']]);
@@ -94,12 +99,13 @@ function domeFront(g) {
 
 /* ================= Labo : complexe souterrain ================= */
 // Coordonnées locales : x = monde - LAB_X, y = profondeur sous la surface.
-const UGX0 = -58, UGX1 = 94, FL1 = [10, 62], FL2 = [68, 120], ELX = [30, 42];
+const UGX0 = -58, UGX1 = 94, FL1 = [10, 62], FL2 = [68, 120], FL3 = [126, 178], UGH = 180, ELX = [30, 42];
+const TANKS3 = [{ x: -44, col: [90, 240, 230] }, { x: -24, col: [255, 170, 70] }, { x: -4, col: [200, 120, 255] }];
 const TANKS1 = [{ x: -44, sp: 'worm', col: [86, 227, 255] }, { x: -22, sp: 'cells', col: [110, 230, 255] }, { x: 58, sp: 'snail', col: [150, 220, 255] }, { x: 80, sp: 'larva', col: [210, 220, 150] }];
 function ugBack(g) {
-  rrect(g, UGX0 - 2, 2, UGX1 - UGX0 + 4, 124, 10); g.fillStyle = '#1c2225'; g.fill();
-  rrect(g, UGX0, 4, UGX1 - UGX0, 120, 9); g.fillStyle = lin(g, 0, 4, 0, 124, [[0, '#2f383c'], [1, '#1d2427']]); g.fill();
-  for (const [y0, y1] of [FL1, FL2]) {
+  rrect(g, UGX0 - 2, 2, UGX1 - UGX0 + 4, UGH + 2, 10); g.fillStyle = '#1c2225'; g.fill();
+  rrect(g, UGX0, 4, UGX1 - UGX0, UGH - 2, 9); g.fillStyle = lin(g, 0, 4, 0, UGH + 2, [[0, '#2f383c'], [1, '#1d2427']]); g.fill();
+  for (const [y0, y1] of [FL1, FL2, FL3]) {
     rrect(g, UGX0 + 3, y0, UGX1 - UGX0 - 6, y1 - y0, 4);
     g.fillStyle = lin(g, 0, y0, 0, y1, [[0, '#0f3335'], [0.6, '#0b2729'], [1, '#081c1e']]); g.fill();
     g.strokeStyle = 'rgba(101,232,255,.05)'; g.lineWidth = 0.5;
@@ -124,9 +130,13 @@ function ugBack(g) {
   for (const x of [52, 70]) { rrect(g, x, 82, 16, 12, 1.5); g.fillStyle = '#0a1416'; g.fill(); g.strokeStyle = '#5c6b70'; g.lineWidth = 0.8; g.stroke(); g.fillStyle = '#4a575c'; g.fillRect(x + 7, 94, 2, 9); }
   // Microscope.
   g.fillStyle = '#d9e2e6'; g.fillRect(86, 96, 2.4, 7); g.beginPath(); g.ellipse(88, 103, 3, 0.9, 0, 0, TAU); g.fill(); g.save(); g.translate(87.5, 96); g.rotate(-0.5); g.fillRect(-1, -6, 2, 7); g.restore();
+  // Étage « Évolution » : trois colonnes de mutation, socle d'hologramme moléculaire, console.
+  for (const t of TANKS3) { rrect(g, t.x - 8, 136, 16, 36, 4); g.fillStyle = rgba(t.col, 0.07); g.fill(); }
+  rrect(g, 52, 170, 30, 5, 2); g.fillStyle = metal(g, 170, 175); g.fill();
+  g.fillStyle = '#163c4a'; g.beginPath(); g.ellipse(67, 170, 11, 1.8, 0, 0, TAU); g.fill();
   // Gaine d'ascenseur.
-  g.fillStyle = 'rgba(108,234,255,.07)'; g.fillRect(ELX[0], 4, ELX[1] - ELX[0], 120);
-  g.strokeStyle = 'rgba(144,247,255,.25)'; g.lineWidth = 0.6; g.strokeRect(ELX[0], 4, ELX[1] - ELX[0], 120);
+  g.fillStyle = 'rgba(108,234,255,.07)'; g.fillRect(ELX[0], 4, ELX[1] - ELX[0], UGH - 4);
+  g.strokeStyle = 'rgba(144,247,255,.25)'; g.lineWidth = 0.6; g.strokeRect(ELX[0], 4, ELX[1] - ELX[0], UGH - 4);
 }
 function ugFront(g) {
   for (const t of TANKS1) {
@@ -134,18 +144,23 @@ function ugFront(g) {
     rrect(g, t.x - 9.5, 58, 19, 4.5, 2); g.fillStyle = metal(g, 58, 62.5); g.fill();
     g.fillStyle = 'rgba(255,255,255,.3)'; g.fillRect(t.x - 6, 22, 1.2, 35);
   }
+  for (const t of TANKS3) {
+    rrect(g, t.x - 9.5, 132, 19, 5, 2); g.fillStyle = metal(g, 132, 137); g.fill();
+    rrect(g, t.x - 9.5, 170, 19, 4.5, 2); g.fillStyle = metal(g, 170, 174.5); g.fill();
+    g.fillStyle = 'rgba(255,255,255,.3)'; g.fillRect(t.x - 6, 138, 1.2, 31);
+  }
   // Garde-corps.
   g.strokeStyle = 'rgba(210,235,240,.55)'; g.lineWidth = 0.6;
-  for (const y of [FL1[1], FL2[1]]) { g.beginPath(); g.moveTo(UGX0 + 4, y - 8); g.lineTo(UGX1 - 4, y - 8); for (let x = UGX0 + 8; x < UGX1 - 4; x += 10) { g.moveTo(x, y - 8); g.lineTo(x, y - 1); } g.stroke(); }
+  for (const y of [FL1[1], FL2[1], FL3[1]]) { g.beginPath(); g.moveTo(UGX0 + 4, y - 8); g.lineTo(UGX1 - 4, y - 8); for (let x = UGX0 + 8; x < UGX1 - 4; x += 10) { g.moveTo(x, y - 8); g.lineTo(x, y - 1); } g.stroke(); }
   // Reflets de la vitre de coupe.
-  g.save(); rrect(g, UGX0, 4, UGX1 - UGX0, 120, 9); g.clip();
-  g.fillStyle = 'rgba(255,255,255,.05)'; poly(g, [[UGX0, 4], [UGX0 + 40, 4], [UGX0 - 30, 124], [UGX0 - 70, 124]]); g.fill();
-  g.fillStyle = 'rgba(255,255,255,.035)'; poly(g, [[UGX0 + 60, 4], [UGX0 + 74, 4], [UGX0 + 4, 124], [UGX0 - 10, 124]]); g.fill();
+  g.save(); rrect(g, UGX0, 4, UGX1 - UGX0, UGH - 2, 9); g.clip();
+  g.fillStyle = 'rgba(255,255,255,.05)'; poly(g, [[UGX0, 4], [UGX0 + 40, 4], [UGX0 - 50, UGH + 2], [UGX0 - 90, UGH + 2]]); g.fill();
+  g.fillStyle = 'rgba(255,255,255,.035)'; poly(g, [[UGX0 + 60, 4], [UGX0 + 74, 4], [UGX0 - 16, UGH + 2], [UGX0 - 30, UGH + 2]]); g.fill();
   g.restore();
-  rrect(g, UGX0, 4, UGX1 - UGX0, 120, 9); g.strokeStyle = 'rgba(200,240,240,.35)'; g.lineWidth = 0.8; g.stroke();
-  rrect(g, UGX0 - 2, 2, UGX1 - UGX0 + 4, 124, 10); g.strokeStyle = '#0d1113'; g.lineWidth = 1.2; g.stroke();
+  rrect(g, UGX0, 4, UGX1 - UGX0, UGH - 2, 9); g.strokeStyle = NEON ? 'rgba(110,200,255,.8)' : 'rgba(200,240,240,.35)'; g.lineWidth = 0.8; g.stroke();
+  rrect(g, UGX0 - 2, 2, UGX1 - UGX0 + 4, UGH + 2, 10); g.strokeStyle = '#0d1113'; g.lineWidth = 1.2; g.stroke();
   // Plaques d'étage.
-  for (const [t, y, x] of [["GÉNÉRATEUR D'ORGANISMES", FL1[0] + 4.6, 18], ['CENTRE DE CONTRÔLE', FL2[0] + 4.6, 18]]) {
+  for (const [t, y, x] of [["GÉNÉRATEUR D'ORGANISMES", FL1[0] + 4.6, 18], ['CENTRE DE CONTRÔLE', FL2[0] + 4.6, 18], ['ÉVOLUTION', FL3[0] + 4.6, 18]]) {
     g.font = '600 3.3px "Exo 2",ui-sans-serif,sans-serif'; const w = g.measureText(t).width + t.length * 0.25 + 7;
     rrect(g, x - w / 2, y - 2.9, w, 5.8, 1.6); g.fillStyle = 'rgba(6,20,28,.92)'; g.fill(); g.strokeStyle = 'rgba(110,225,255,.55)'; g.lineWidth = 0.35; g.stroke();
     g.fillStyle = '#c9f4ff'; g.textAlign = 'center'; g.textBaseline = 'middle'; if ('letterSpacing' in g) g.letterSpacing = '0.25px'; g.fillText(t, x, y + 0.2); if ('letterSpacing' in g) g.letterSpacing = '0px';
@@ -174,27 +189,42 @@ function liquid(c, x0, top, w, h, col, T, i, sp) {
   }
   c.restore();
 }
-function helix(c, x, y0, y1, T) {
+function helix(c, x, y0, y1, T, col, sc = 1) {
   c.globalCompositeOperation = 'lighter';
-  c.fillStyle = lin(c, 0, y1, 0, y0, [[0, 'rgba(86,227,255,.25)'], [1, 'rgba(86,227,255,0)']]); poly(c, [[x - 7, y1], [x + 7, y1], [x + 13, y0], [x - 13, y0]]); c.fill();
-  const n = 22;
+  const A = col ? rgba(lite(col, 0.3), 0.95) : 'rgba(122,240,255,.95)', B = col ? rgba(lite(col, 0.6), 0.85) : 'rgba(255,140,210,.85)', L = col ? rgba(col, 0.35) : 'rgba(115,237,255,.3)';
+  if (!col) { c.fillStyle = lin(c, 0, y1, 0, y0, [[0, 'rgba(86,227,255,.25)'], [1, 'rgba(86,227,255,0)']]); poly(c, [[x - 7, y1], [x + 7, y1], [x + 13, y0], [x - 13, y0]]); c.fill(); }
+  else blitGlow(c, col, x, (y0 + y1) / 2, (y1 - y0) * 0.7, 0.3);
+  const n = Math.round(22 * Math.max(0.6, sc));
   for (let k = 0; k < n; k++) {
-    const y = y1 - 2 - (k / n) * (y1 - y0 - 4), a = T * 1.6 + k * 0.55, s = Math.sin(a), z = Math.cos(a), w = 9;
+    const y = y1 - 2 - (k / n) * (y1 - y0 - 4), a = T * 1.6 + k * 0.55, s = Math.sin(a), z = Math.cos(a), w = 9 * sc;
     const xa = x + s * w, xb = x - s * w;
-    c.strokeStyle = `rgba(115,237,255,${0.25 + 0.2 * Math.abs(z)})`; c.lineWidth = 0.5; c.beginPath(); c.moveTo(xa, y); c.lineTo(xb, y); c.stroke();
-    c.fillStyle = z > 0 ? 'rgba(122,240,255,.95)' : 'rgba(255,140,210,.85)'; c.beginPath(); c.arc(xa, y, 1.1 + 0.3 * z, 0, TAU); c.fill();
-    c.fillStyle = z > 0 ? 'rgba(255,140,210,.85)' : 'rgba(122,240,255,.95)'; c.beginPath(); c.arc(xb, y, 1.1 - 0.3 * z, 0, TAU); c.fill();
+    c.strokeStyle = L; c.lineWidth = 0.5; c.beginPath(); c.moveTo(xa, y); c.lineTo(xb, y); c.stroke();
+    c.fillStyle = z > 0 ? A : B; c.beginPath(); c.arc(xa, y, (1.1 + 0.3 * z) * Math.max(0.7, sc), 0, TAU); c.fill();
+    c.fillStyle = z > 0 ? B : A; c.beginPath(); c.arc(xb, y, (1.1 - 0.3 * z) * Math.max(0.7, sc), 0, TAU); c.fill();
   }
   c.globalCompositeOperation = 'source-over';
 }
-export function elevatorY(T) { const p = (T / 14) % 1, stops = [-16, 61, 119], seg = Math.floor(p * 6), f = (p * 6) % 1; const order = [0, 0, 1, 2, 2, 1], a = stops[order[seg]], b = stops[order[(seg + 1) % 6]], e = f < 0.35 ? 0 : (f - 0.35) / 0.65; return a + (b - a) * (e * e * (3 - 2 * e)); }
+// Molécule holographique : atomes reliés qui tournent au-dessus du socle.
+function holo(c, x, y, T) {
+  c.globalCompositeOperation = 'lighter';
+  c.fillStyle = lin(c, 0, y + 18, 0, y - 14, [[0, 'rgba(86,227,255,.28)'], [1, 'rgba(86,227,255,0)']]); poly(c, [[x - 9, y + 18], [x + 9, y + 18], [x + 16, y - 14], [x - 16, y - 14]]); c.fill();
+  const P = []; for (let k = 0; k < 7; k++) { const a = T * 0.9 + k * 0.9, b = k * 2.1; P.push([x + Math.cos(a) * Math.cos(b) * 10, y + Math.sin(b) * 8, Math.sin(a)]); }
+  c.strokeStyle = 'rgba(140,240,255,.6)'; c.lineWidth = 0.45; c.beginPath(); for (let k = 1; k < P.length; k++) { c.moveTo(P[0][0], P[0][1]); c.lineTo(P[k][0], P[k][1]); if (k > 1) { c.moveTo(P[k - 1][0], P[k - 1][1]); c.lineTo(P[k][0], P[k][1]); } } c.stroke();
+  for (const [px, py, z] of P) { blitGlow(c, [90, 230, 255], px, py, 5, 0.4); c.fillStyle = z > 0 ? 'rgba(200,250,255,.95)' : 'rgba(120,200,255,.7)'; c.beginPath(); c.arc(px, py, 1.1 + z * 0.4, 0, TAU); c.fill(); }
+  c.fillStyle = 'rgba(255,255,255,.95)'; c.beginPath(); c.arc(P[0][0], P[0][1], 1.6, 0, TAU); c.fill();
+  c.globalCompositeOperation = 'source-over';
+}
+export function elevatorY(T) { const p = (T / 18) % 1, stops = [-16, 61, 119, 177], seg = Math.floor(p * 8), f = (p * 8) % 1; const order = [0, 0, 1, 2, 3, 3, 2, 1], a = stops[order[seg]], b = stops[order[(seg + 1) % 8]], e = f < 0.35 ? 0 : (f - 0.35) / 0.65; return a + (b - a) * (e * e * (3 - 2 * e)); }
 export function drawLab(c, ox, oy, T, camY, viewH, hot) {
-  const vis0 = oy - 100 < camY + viewH && oy + 10 > camY, vis1 = oy + 130 > camY && oy < camY + viewH;
+  const vis0 = oy - 100 * DS < camY + viewH && oy + 10 > camY, vis1 = oy + UGH + 6 > camY && oy < camY + viewH;
   if (vis1) {
     put(c, uB, ox, oy);
     c.save(); c.translate(ox, oy);
     TANKS1.forEach((t, i) => liquid(c, t.x - 8, 20, 16, 40, t.col, T, i, t.sp));
     helix(c, 6, 74, 113, T);
+    // Évolution : colonnes à double hélice colorée, molécule holographique qui tourne.
+    TANKS3.forEach((t, i) => { liquid(c, t.x - 8, 136, 16, 36, t.col, T, i + 4, 'none'); helix(c, t.x, 140, 170, T * (0.8 + i * 0.2) + i, t.col, 0.42); });
+    holo(c, 67, 152, T);
     // Écrans : courbes vivantes.
     for (const [x, k] of [[52, 0], [70, 1]]) {
       c.save(); c.beginPath(); c.rect(x + 1, 83, 14, 10); c.clip(); c.fillStyle = 'rgba(30,90,90,.5)'; c.fillRect(x + 1, 83, 14, 10);
@@ -213,22 +243,29 @@ export function drawLab(c, ox, oy, T, camY, viewH, hot) {
     c.restore();
     put(c, uF, ox, oy);
     c.save(); c.translate(ox, oy); c.globalCompositeOperation = 'lighter';
-    for (const [y0] of [FL1, FL2]) for (let x = UGX0 + 14; x < UGX1 - 10; x += 26) { c.fillStyle = 'rgba(144,247,255,.9)'; c.fillRect(x - 5, y0 + 2.4, 10, 0.7); blitGlow(c, [101, 232, 255], x, y0 + 8, 14, 0.16); }
+    for (const [y0] of [FL1, FL2, FL3]) for (let x = UGX0 + 14; x < UGX1 - 10; x += 26) { c.fillStyle = 'rgba(144,247,255,.9)'; c.fillRect(x - 5, y0 + 2.4, 10, 0.7); blitGlow(c, [101, 232, 255], x, y0 + 8, 14, 0.16); }
     c.globalCompositeOperation = 'source-over'; c.restore();
   }
   if (vis0) {
-    put(c, dB, ox, oy);
-    c.save(); c.translate(ox, oy);
-    liquid(c, -13, -64, 26, 46, [79, 224, 255], T, 7, 'worm');
+    c.save(); c.translate(ox, oy); c.scale(DS, DS);
+    put(c, dB, 0, 0);
+    if (NEON) { liquid(c, -13, -64, 26, 46, [60, 160, 255], T, 7, 'none'); helix(c, 0, -62, -20, T, [80, 220, 255], 0.9); }
+    else liquid(c, -13, -64, 26, 46, [79, 224, 255], T, 7, 'worm');
     const ey = elevatorY(T);
     if (ey < 2) { rrect(c, 31, ey - 13, 10, 13, 2); c.fillStyle = 'rgba(220,250,250,.35)'; c.fill(); }
+    put(c, dF, 0, 0);
     c.restore();
-    put(c, dF, ox, oy);
   }
 }
 // Lumières émissives, dessinées après la teinte de nuit.
 export function drawLabLights(c, ox, oy, T, night, hot) {
-  c.save(); c.translate(ox, oy); c.globalCompositeOperation = 'lighter';
+  c.save(); c.translate(ox, oy); c.scale(DS, DS); c.globalCompositeOperation = 'lighter';
+  if (NEON) {
+    // Arêtes du dôme qui scintillent, anneau de base néon.
+    blitGlow(c, [120, 90, 255], 0, -30, 95, 0.12);
+    c.strokeStyle = `rgba(110,220,255,${0.35 + 0.15 * Math.sin(T * 1.4)})`; c.lineWidth = 0.9; c.beginPath(); c.ellipse(0, -10, 54, 78, 0, Math.PI, TAU); c.stroke();
+    for (let k = 0; k < 9; k++) { const a = Math.PI + (k + 0.5) / 9 * Math.PI, tw = Math.max(0, Math.sin(T * 1.7 + k * 2.3)); if (tw > 0.6) blitGlow(c, [180, 240, 255], Math.cos(a) * 54, -10 + Math.sin(a) * 78, 7, (tw - 0.6) * 2); }
+  }
   const p = 0.5 + 0.5 * Math.sin(T * 1.3);
   blitGlow(c, [72, 222, 255], 0, -40, 70, 0.08 + night * 0.28 + p * 0.03 + (hot ? 0.1 + 0.08 * Math.sin(T * 5) : 0));
   blitGlow(c, [86, 227, 255], 0, -40, 26, 0.1 + night * 0.35);
@@ -295,8 +332,8 @@ function refFront(g) {
   g.fillStyle = 'rgba(255,255,255,.5)'; g.fillRect(-37, -36, 20, 0.6);
 }
 export function drawRefinery(c, ox, oy, T, f) {
-  put(c, rB, ox, oy);
-  c.save(); c.translate(ox, oy);
+  c.save(); c.translate(ox, oy); c.scale(RFS, RFS);
+  put(c, rB, 0, 0);
   const I = f.cur ? 1 : 0.35, col = f.cur ? lite(f.cur.o.c, 0.25) : [120, 220, 255];
   // Bande transporteuse animée.
   c.save(); poly(c, [[-36, -30], [-18, -30], [-22, -20], [-32, -20]]); c.clip(); c.strokeStyle = 'rgba(120,135,145,.5)'; c.lineWidth = 0.6;
@@ -315,7 +352,7 @@ export function drawRefinery(c, ox, oy, T, f) {
     const r = 3.2 + Math.sin(T * 6) * 0.3; c.fillStyle = grad(c, CH[0] - 1, CH[1] - 1, 0, CH[0], CH[1], r, [[0, '#fff'], [0.5, rgba(lite(col, 0.5), 1)], [1, rgba(col, 0.9)]]); c.beginPath(); c.arc(CH[0], CH[1] + Math.sin(T * 2) * 0.6, r, 0, TAU); c.fill();
   }
   c.restore();
-  put(c, rF, ox, oy);
+  put(c, rF, 0, 0);
   // Anneaux magnétiques.
   c.lineWidth = 0.8;
   for (let k = 0; k < 2; k++) { const a = T * (0.9 + k * 0.4) + k, sy = Math.abs(Math.sin(a)) * 0.9 + 0.1; c.strokeStyle = rgba(lite(col, 0.4), 0.35 + 0.4 * I); c.beginPath(); c.ellipse(CH[0], CH[1], CH[2] + 6 + k * 2.5, (CH[2] + 6 + k * 2.5) * sy, k ? 0.5 : -0.4, 0, TAU); c.stroke(); }
@@ -325,8 +362,20 @@ export function drawRefinery(c, ox, oy, T, f) {
   c.restore();
 }
 export function drawRefineryLights(c, ox, oy, T, f, night) {
-  c.save(); c.translate(ox, oy); c.globalCompositeOperation = 'lighter';
+  c.save(); c.translate(ox, oy); c.scale(RFS, RFS); c.globalCompositeOperation = 'lighter';
   const col = f.cur ? lite(f.cur.o.c, 0.25) : [90, 210, 255], I = f.cur ? 1 : 0.35;
+  if (NEON) {
+    // Portail : anneaux concentriques bleus autour du hublot, emblème de cristal violet au-dessus, tuyaux néon.
+    const p = 0.8 + 0.2 * Math.sin(T * 2.2);
+    blitGlow(c, [60, 140, 255], CH[0], CH[1], 40, 0.35 * p); blitGlow(c, [150, 200, 255], CH[0], CH[1], 12, 0.6 * p);
+    for (let k = 0; k < 3; k++) { c.strokeStyle = `rgba(${k ? 120 : 190},${k ? 170 : 230},255,${(0.7 - k * 0.18) * p})`; c.lineWidth = 1.1 - k * 0.25; c.beginPath(); c.arc(CH[0], CH[1], CH[2] + 2 + k * 3.2, 0, TAU); c.stroke(); }
+    c.strokeStyle = `rgba(200,140,255,${0.5 * p})`; c.lineWidth = 0.6; c.setLineDash([2, 3]); c.lineDashOffset = -T * 8; c.beginPath(); c.arc(CH[0], CH[1], CH[2] + 12, 0, TAU); c.stroke(); c.setLineDash([]);
+    const ex = 4, ey = -76, q = 0.85 + 0.15 * Math.sin(T * 1.6);
+    blitGlow(c, [190, 100, 255], ex, ey, 20, 0.5 * q);
+    for (const [dx, h, w] of [[0, 9, 2.6], [-3.2, 6, 1.8], [3.2, 6.5, 1.8]]) { c.fillStyle = `rgba(215,150,255,${0.9 * q})`; c.beginPath(); c.moveTo(ex + dx - w, ey + 3); c.lineTo(ex + dx - w, ey + 3 - h * 0.7); c.lineTo(ex + dx, ey + 3 - h); c.lineTo(ex + dx + w, ey + 3 - h * 0.7); c.lineTo(ex + dx + w, ey + 3); c.fill(); }
+    c.fillStyle = 'rgba(255,240,255,.9)'; c.fillRect(ex - 0.4, ey - 4, 0.8, 5);
+    c.strokeStyle = `rgba(190,110,255,${0.55 * p})`; c.lineWidth = 0.8; c.beginPath(); c.moveTo(34, 0); c.lineTo(34, -58); c.lineTo(24, -66); c.moveTo(40, 0); c.lineTo(40, -36); c.lineTo(24, -40); c.stroke();
+  }
   blitGlow(c, col, CH[0], CH[1], 34, (0.12 + night * 0.25) * (0.5 + I * 0.5));
   const run = f.cur || f.queue.length;
   for (let x = -28; x <= 28; x += 4) { const a = run ? 0.5 + 0.5 * Math.sin(T * 6 - x * 0.3) : 0.35; c.fillStyle = `rgba(86,227,255,${a * (0.55 + night * 0.45)})`; c.fillRect(x, -3.4, 2.6, 0.9); }

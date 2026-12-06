@@ -100,6 +100,18 @@ Une fois le tutoriel terminé et 10 minerais remontés, un événement apparaît
 | Bloc rare | 160 s | il s'use sous les creuseurs et sous vos doigts, puis libère 5 minerais précieux |
 | Fossile | 150 s | dégagé par un creuseur : environ 2,5 minutes de revenus |
 
+## Direction artistique « nuit cosmique »
+
+La Prairie se joue sous un ciel de nuit cosmique :
+
+- **Ciel** (shader) : nébuleuse en volutes violettes et bleues, étoiles à aigrettes, lueur rose au ras de l'horizon.
+- **Paysage** : trois chaînes de montagnes aux crêtes éclairées et versants striés (cuites une fois en image), brume de vallée, herbe sombre, fleurs et lucioles lumineuses.
+- **Sous-sol** : terre presque noire pailletée ; les galeries deviennent des rivières bioluminescentes bleues ; grandes grappes de cristaux lumineux (violet, ambre, bleu, cyan) qui restent visibles même traversées par une galerie.
+- **Bâtiments** : dôme agrandi avec double hélice lumineuse, raffinerie à portail bleu et emblème de cristal violet, complexe souterrain sur trois étages (Générateur d'organismes, Centre de contrôle, Évolution).
+- **Interface** : verre bleu nuit, liserés néon cyan vers violet, halos.
+
+Tout est procédural et pré-rendu là où c'est possible (montagnes, grappes, sous-sol) : le coût par image reste celui de quelques images et halos. La Plage garde son ciel de jour.
+
 ## Noyau terrestre et zones
 
 Tout au fond de la carte, sous la dernière couche, une cavité s'ouvre sur le **noyau terrestre** : plasma qui circule, couronne qui pulse, protubérances et braises qui montent. On y descend en faisant défiler le terrain jusqu'en bas.

@@ -28,10 +28,16 @@ export const ZONE = ZONES.find((z) => z.k === ZM.cur && ZM.u.includes(z.k)) || Z
 export const NEXT_ZONE = ZONES[ZONES.indexOf(ZONE) + 1] || null;
 export const CARRIER = ZONE.carrier;
 export const BEACH = ZONE.k === 'plage';
+// Direction artistique « nuit cosmique » (Prairie) : nébuleuse, montagnes, sol sombre, galeries bioluminescentes.
+export const NEON = !BEACH;
+// Échelle d'affichage du dôme et de la raffinerie (plus imposants en nuit cosmique).
+export const DS = NEON ? 1.52 : 1, RF = NEON ? 1.16 : 1;
 // Percée du noyau : profondeur à atteindre (un creuseur doit y être allé) et prix de la sonde thermique.
 export const CORE = { dep: DEPTH - 80, cost: ZONE.core };
 export const LAB_X = 60;                 // centre du dôme
-export const LAB_UG = { x0: 2, x1: 154, d: 124 }; // complexe souterrain (x monde, profondeur)
+// Complexe souterrain (x monde, profondeur) : trois étages. LAB_GEN garde l'ancienne emprise (deux étages)
+// pour la génération des minerais : leur ordre, donc les sauvegardes, ne change pas.
+export const LAB_UG = { x0: 2, x1: 154, d: 184 }, LAB_GEN = { x1: 154, d: 124 };
 // Terriers des vers (jusqu'à 10). Les trois premiers gardent leur place historique (sauvegardes).
 export const HOLES = [180, 262, 344, 221, 303, 201, 241, 283, 323, 160];
 export const MAX_SNAILS = 6, MAX_LARVAE = 2, MAX_MOLES = 2, MAX_SNAKES = 3;

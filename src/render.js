@@ -1,7 +1,7 @@
 // Rendu de la scène. Le ciel est un shader WebGL derrière ce canvas (zones transparentes) ;
 // ici : paysage en couches, sous-sol, minerais, bâtiments, créatures, lumière du jour et de la nuit, effets.
-import { W, SURF, H, Y0, LAB_X, HOLES, FX, FORGE, AUTO_LVL, ANT_X, BIOMES, biomeAt, EVENTS, SKINS, BEACH, CORE_GAP, CORE_VIS, CORE, ZONE, NEXT_ZONE } from './config.js';
-import { TAU, clamp, rgba, lite, grad, lin, rrect, fmt, fm, seeded, hash, ease } from './util.js';
+import { W, SURF, H, Y0, LAB_X, HOLES, FX, FORGE, AUTO_LVL, ANT_X, BIOMES, biomeAt, EVENTS, SKINS, BEACH, NEON, CORE_GAP, CORE_VIS, CORE, ZONE, NEXT_ZONE } from './config.js';
+import { TAU, clamp, rgba, lite, grad, lin, rrect, fmt, fm, seeded, hash, ease, vn, makeCanvas } from './util.js';
 import { surfAt, world, ensureComp, recompose } from './world.js';
 import { blitOre, blitGlow, blitSoft, blitCoin, getK } from './sprites.js';
 import { drawWorm, drawLarva } from './worm.js';
@@ -17,7 +17,7 @@ export const V = { c: null, dpr: 1, sc: 1, offX: 0, camY: 0, viewH: 0, cssW: 0, 
 const BACK = [], FRONT = [], DAISY = [], FLIES = [];
 {
   // Plage : oyats clairsemés, plus hauts et plus pâles.
-  const r = seeded(11), pal = (f) => Array.from({ length: 6 }, (_, i) => BEACH ? `hsl(${54 + i * 4},${30 + i * 3}%,${f ? 50 + i * 3 : 36 + i * 3}%)` : `hsl(${84 + i * 5},${42 + i * 3}%,${f ? 36 + i * 2.4 : 24 + i * 2.6}%)`);
+  const r = seeded(11), pal = (f) => Array.from({ length: 6 }, (_, i) => NEON ? `hsl(${168 + i * 7},${34 + i * 4}%,${f ? 13 + i * 2.6 : 8 + i * 2}%)` : BEACH ? `hsl(${54 + i * 4},${30 + i * 3}%,${f ? 50 + i * 3 : 36 + i * 3}%)` : `hsl(${84 + i * 5},${42 + i * 3}%,${f ? 36 + i * 2.4 : 24 + i * 2.6}%)`);
   const pb = pal(0), pf = pal(1);
   for (const g of pb) BACK.push({ col: g, b: [] }); for (const g of pf) FRONT.push({ col: g, b: [] });
   for (let x = 0; x < W; x += 1.2) {
@@ -26,7 +26,7 @@ const BACK = [], FRONT = [], DAISY = [], FLIES = [];
     if (BEACH) { if ((Math.sin(x * 0.045) + Math.sin(x * 0.13)) < 0.7 || r() < 0.35) continue; bl.h *= 1.35; bl.ln *= 1.8; }
     (f ? FRONT : BACK)[(r() * 6) | 0].b.push(bl);
   }
-  for (let i = 0, n = 0; i < 90 && n < 14; i++) { const x = 8 + r() * (W - 16); if (HOLES.some((h) => Math.abs(x - h) < 9) || Math.abs(x - LAB_X) < 64 || x > FX - 44) continue; n++; DAISY.push({ x, h: 7 + r() * 5, s: 0.8 + r() * 0.4, col: ['#fbfaf3', '#c9a2ff', '#ff9fcf', '#fbfaf3'][(r() * 4) | 0] }); }
+  for (let i = 0, n = 0; i < 90 && n < 14; i++) { const x = 8 + r() * (W - 16); if (HOLES.some((h) => Math.abs(x - h) < 9) || Math.abs(x - LAB_X) < 64 || x > FX - 44) continue; n++; DAISY.push({ x, h: 7 + r() * 5, s: 0.8 + r() * 0.4, col: NEON ? ['#ffb44a', '#ff8a3a', '#ffd36b', '#ff9a5a'][(r() * 4) | 0] : ['#fbfaf3', '#c9a2ff', '#ff9fcf', '#fbfaf3'][(r() * 4) | 0] }); }
   // Plage : coquillages et étoiles de mer posés sur le sable.
   if (BEACH) { DAISY.length = 0; for (let i = 0, n = 0; i < 120 && n < 22; i++) { const x = 6 + r() * (W - 12); if (HOLES.some((h) => Math.abs(x - h) < 8) || Math.abs(x - LAB_X) < 62 || Math.abs(x - FX) < 40) continue; n++; DAISY.push({ x, t: r() < 0.3 ? 'star' : 'shell', a: (r() - 0.5) * 1.2, s: 0.7 + r() * 0.6, col: [[255, 214, 200], [250, 240, 226], [255, 176, 150], [236, 196, 255]][(r() * 4) | 0] }); } }
   for (let i = 0; i < 16; i++) FLIES.push({ x: r() * W, y: 6 + r() * 40, s: r() * 10, f: 0.3 + r() * 0.5 });
@@ -47,10 +47,12 @@ function grass(c, groups, T, front) {
   if (BEACH) { for (const d of DAISY) shellAt(c, d); return; }
   for (const d of DAISY) {
     const by = surfAt(d.x), sw = Math.sin(T * 1.3 + d.x * 0.04) * 1.2, tx = d.x + sw, ty = by - d.h;
-    c.strokeStyle = '#5d8a3e'; c.lineWidth = 0.6; c.beginPath(); c.moveTo(d.x, by); c.quadraticCurveTo(d.x, by - d.h * 0.5, tx, ty); c.stroke();
+    c.strokeStyle = NEON ? '#1f4a44' : '#5d8a3e'; c.lineWidth = 0.6; c.beginPath(); c.moveTo(d.x, by); c.quadraticCurveTo(d.x, by - d.h * 0.5, tx, ty); c.stroke();
     c.fillStyle = d.col; for (let k = 0; k < 7; k++) { const a = (k / 7) * TAU; c.beginPath(); c.ellipse(tx + Math.cos(a) * 1.4 * d.s, ty + Math.sin(a) * 1.4 * d.s, 1 * d.s, 0.5 * d.s, a, 0, TAU); c.fill(); }
-    c.fillStyle = '#f2c33a'; c.beginPath(); c.arc(tx, ty, 0.75 * d.s, 0, TAU); c.fill();
+    c.fillStyle = NEON ? '#fff2c0' : '#f2c33a'; c.beginPath(); c.arc(tx, ty, 0.75 * d.s, 0, TAU); c.fill();
   }
+  // Fleurs lumineuses : halo chaud qui respire.
+  if (NEON) { c.globalCompositeOperation = 'lighter'; for (const d of DAISY) { const by = surfAt(d.x), tx = d.x + Math.sin(T * 1.3 + d.x * 0.04) * 1.2, p = 0.75 + 0.25 * Math.sin(T * 1.7 + d.x); blitGlow(c, [255, 150, 60], tx, by - d.h, 9 * d.s, 0.42 * p); } c.globalCompositeOperation = 'source-over'; }
 }
 // Coquillage en éventail ou étoile de mer, à moitié enfoncé dans le sable.
 function shellAt(c, d) {
@@ -92,6 +94,55 @@ function ridge(c, y0, amp, f, ph, xl, xr, col, trees) {
   for (let x = xl; x <= xr + 6; x += 5) { const y = y0 - amp * (0.55 + 0.45 * Math.sin(x * f + ph)) - amp * 0.35 * Math.sin(x * f * 2.7 + ph * 2) - amp * 0.12 * Math.sin(x * f * 7.1); c.lineTo(x, y); pts.push([x, y]); }
   c.lineTo(xr, y0 + 120); c.fill();
   if (trees) for (let i = 0; i < pts.length; i += 3) { if (hash(i, 7) < 0.45) continue; const [x, y] = pts[i], s = 2.2 + hash(i, 3) * 2.4; c.beginPath(); c.ellipse(x, y - s * 0.9, s * 0.75, s * 1.1, 0, 0, TAU); c.fill(); c.fillRect(x - 0.3, y - s * 0.3, 0.6, s * 0.5); }
+}
+// Nuit cosmique : trois chaînes de montagnes aux crêtes vives, liseré de lumière violette, brume dans les vallées.
+const RANGES = [
+  { a: 200, f: 0.016, ph: 0.6, col: [58, 60, 140], rim: [210, 170, 255], ra: 0.6, k: 0, dy: 34 },
+  { a: 130, f: 0.024, ph: 2.9, col: [36, 32, 96], rim: [255, 150, 220], ra: 0.45, k: 0.1, dy: 40 },
+  { a: 46, f: 0.04, ph: 5.1, col: [22, 17, 46], rim: [130, 150, 255], ra: 0.3, k: 0.18, dy: 0 },
+];
+// Chaque chaîne est cuite une fois dans sa propre image (crêtes, liseré, versants éclairés) : par image, trois drawImage.
+const MB = [], MX0 = -140, MX1 = W + 140, MK = 2.5;
+function bakeRange(R, i) {
+  const top = R.a + 14, h = top + 70, cv = makeCanvas((MX1 - MX0) * MK, h * MK), g = cv.getContext('2d'), pts = [];
+  g.setTransform(MK, 0, 0, MK, -MX0 * MK, top * MK); // y = 0 : base de la chaîne
+  for (let x = MX0; x <= MX1; x += 3) {
+    const v = Math.abs((x / W) - 0.62), dip = 0.5 + Math.min(1, v * 2.2) * 0.5;
+    const hh = (1 - Math.abs(Math.sin(x * R.f + R.ph))) * 0.62 + (1 - Math.abs(Math.sin(x * R.f * 2.3 + R.ph * 2))) * 0.3 + (vn(x * 0.09, i * 7) - 0.5) * 0.18;
+    pts.push([x, -R.a * dip * hh]);
+  }
+  g.fillStyle = lin(g, 0, -R.a, 0, 40, [[0, rgba(lite(R.col, 0.14), 1)], [1, rgba(R.col.map((v) => v * 0.5), 1)]]);
+  g.beginPath(); g.moveTo(MX0, 70); for (const [x, y] of pts) g.lineTo(x, y); g.lineTo(MX1, 70); g.fill();
+  // Versants éclairés : traînées claires qui descendent des sommets vers la gauche, ombre à droite.
+  g.save(); g.beginPath(); g.moveTo(MX0, 70); for (const [x, y] of pts) g.lineTo(x, y); g.lineTo(MX1, 70); g.clip();
+  for (let j = 1; j < pts.length - 1; j++) {
+    const [x, y] = pts[j]; if (!(y < pts[j - 1][1] && y <= pts[j + 1][1])) continue;
+    const near = Math.max(0, 1 - Math.abs(x / W - 0.62) * 1.4);
+    for (let q = 0; q < 4; q++) { const L = 10 + hash(j, q) * 34, a2 = 2.1 + hash(q, j) * 0.5; g.strokeStyle = rgba(R.rim, (0.05 + near * 0.1) * (1 - q * 0.18)); g.lineWidth = 0.6 + hash(j, q + 9) * 1.4; g.beginPath(); g.moveTo(x - q * 1.5, y + q); g.lineTo(x + Math.cos(a2) * L, y + Math.sin(a2) * L); g.stroke(); }
+    g.fillStyle = 'rgba(6,4,20,.25)'; g.beginPath(); g.moveTo(x, y); g.lineTo(x + 26, y + 40); g.lineTo(x + 6, y + 44); g.closePath(); g.fill();
+  }
+  g.restore();
+  g.lineJoin = 'round'; g.lineWidth = i === 0 ? 0.9 : 0.7;
+  for (let j = 1; j < pts.length; j++) { const near = Math.max(0, 1 - Math.abs(pts[j][0] / W - 0.62) * 1.6); g.strokeStyle = rgba(R.rim, R.ra * (0.35 + near * 0.65)); g.beginPath(); g.moveTo(pts[j - 1][0], pts[j - 1][1]); g.lineTo(pts[j][0], pts[j][1]); g.stroke(); }
+  return { cv, top, h };
+}
+function mountains(c, T, k, xl, xr, horW) {
+  c.globalCompositeOperation = 'lighter';
+  blitGlow(c, [255, 110, 150], W * 0.62, horW + 20, 200, 0.34); blitGlow(c, [255, 180, 110], W * 0.62, horW + 26, 70, 0.42);
+  c.globalCompositeOperation = 'source-over';
+  RANGES.forEach((R, i) => {
+    const y0 = i === 2 ? SURF - 4 + k * R.k : horW + R.dy + k * R.k, B = MB[i] || (MB[i] = bakeRange(R, i));
+    c.drawImage(B.cv, MX0, y0 - B.top, MX1 - MX0, B.h);
+    // Brume de vallée.
+    const my = i === 2 ? y0 - 6 : y0 - 4;
+    c.globalCompositeOperation = 'lighter';
+    c.fillStyle = lin(c, 0, my - 26, 0, my + 10, [[0, 'rgba(150,110,255,0)'], [0.6, `rgba(170,120,255,${0.1 + i * 0.03})`], [1, 'rgba(150,110,255,0)']]);
+    c.fillRect(xl, my - 26, xr - xl, 36); c.globalCompositeOperation = 'source-over';
+  });
+  // Lisière lumineuse du sol : herbe éclairée par en dessous.
+  c.globalCompositeOperation = 'lighter'; c.lineWidth = 1.4; c.strokeStyle = 'rgba(60,200,230,.22)'; c.beginPath();
+  for (let x = Math.max(xl, -20); x <= Math.min(xr, W + 20); x += 4) { const y = surfAt(x) + 0.5; x <= Math.max(xl, -20) ? c.moveTo(x, y) : c.lineTo(x, y); } c.stroke();
+  c.globalCompositeOperation = 'source-over';
 }
 export function pill(c, x, y, txt, hot, sz = 7.5, holo) {
   c.font = `600 ${sz}px "Exo 2",ui-sans-serif,sans-serif`; const w = c.measureText(txt).width + sz * 1.4, h = sz + 6;
@@ -146,7 +197,9 @@ world.overlay = (g, x0, y0, w, h) => {
     const L = TB[b]; if (!L) continue;
     for (let i = 0; i < L.length; i += 4) {
       const x = L[i], y = L[i + 1], m = L[i + 3], r = 5 * m; if (x + r < x0 || x - r > x0 + w || y + r < y0 || y - r > y0 + h) continue;
-      blitGlow(g, TCOL, x, y, r, 0.088 * (0.85 + 0.15 * m)); const cr = 0.45 * m; g.fillStyle = 'rgba(190,245,255,.35)'; g.fillRect(x - cr, y - cr, 2 * cr, 2 * cr);
+      if (NEON) { blitGlow(g, [40, 110, 255], x, y, r * 2, 0.04); blitGlow(g, TCOL, x, y, r * 1.5, 0.055 * (0.85 + 0.15 * m)); continue; }
+      blitGlow(g, TCOL, x, y, r, 0.088 * (0.85 + 0.15 * m));
+      const cr = 0.45 * m; g.fillStyle = 'rgba(190,245,255,.35)'; g.fillRect(x - cr, y - cr, 2 * cr, 2 * cr);
     }
   }
   g.globalCompositeOperation = 'source-over';
@@ -160,7 +213,7 @@ function trails(c, T, camY, viewH) {
     const L = TB[b]; if (!L) continue;
     for (let i = 0; i < L.length; i += 4) {
       // Impulsion : cos^12 de la phase, nulle les trois quarts du temps.
-      let p = Math.cos(L[i + 2] * 0.045 + ph0); if (p < 0.78) continue; p *= p; p *= p * p; p *= p; // ^12
+      let p = Math.cos(L[i + 2] * (NEON ? 0.09 : 0.045) + ph0); if (p < 0.78) continue; p *= p; p *= p * p; p *= p; // ^12
       const x = L[i], y = L[i + 1], m = L[i + 3], f = 0.85 + 0.15 * m;
       blitGlow(c, TCOL, x, y, (5 + p * 4) * m, Math.min(1, p * 0.385 * f));
       const r = 0.45 * m; c.fillStyle = `rgba(190,245,255,${(p * 0.6).toFixed(2)})`; c.fillRect(x - r, y - r, 2 * r, 2 * r);
@@ -268,11 +321,13 @@ export function render() {
   const { c, dpr, sc, offX, cssW, cssH } = V, camY = V.camY + (qk ? Math.sin(G.T * 63) * qk : 0), viewH = V.viewH, T = G.T, K = getK(), S = V.sun;
   c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, cssW, cssH);
   const sy = (SURF - camY) * sc, xl = -offX / sc - 2, xr = (cssW - offX) / sc + 2;
-  c.fillStyle = '#22150d'; c.fillRect(0, Math.max(0, sy + 4 * sc), cssW, cssH);
+  c.fillStyle = NEON ? '#120c10' : '#22150d'; c.fillRect(0, Math.max(0, sy + 4 * sc), cssW, cssH);
   c.setTransform(dpr * sc, 0, 0, dpr * sc, dpr * offX, -dpr * sc * camY);
   const k = camY - V.cam0, horW = SURF - 40 + k * 0.5, surfVis = camY < SURF + 30;
   if (surfVis) {
     // Montagnes lointaines, mer, collines boisées.
+    if (NEON) mountains(c, T, k, xl, xr, horW);
+    else {
     if (!BEACH) {
       ridge(c, horW + 1, 46, 0.011, 1.2, xl, xr, css(mixc(S, [150, 178, 204], [176, 136, 160], [26, 34, 62])));
       ridge(c, horW + 1, 24, 0.017, 4.1, xl, xr, css(mixc(S, [128, 160, 186], [150, 112, 136], [22, 30, 54])));
@@ -308,6 +363,7 @@ export function render() {
       ridge(c, SURF + 1 + k * 0.08, 8, 0.027, 0.7, xl, xr, css(mixc(S, [126, 172, 108], [140, 130, 96], [22, 38, 34])));
       if (S.day > 0.2) { butterfly(c, 0, T); butterfly(c, 1, T); }
     }
+    }
   }
   // Sous-sol (une seule image pré-composée).
   const y0 = Math.max(Y0, camY - 2), y1 = Math.min(H, camY + viewH + 2), R = world.R;
@@ -342,6 +398,7 @@ export function render() {
       if (d.y < camY - 40 || d.y > camY + viewH + 40) continue;
       if (d.t === 'lave') { const p = 0.72 + 0.18 * Math.sin(T * 2.3 + d.ph) + 0.1 * Math.sin(T * 6.1 + d.ph * 3); blitGlow(c, d.col, d.x, d.y, 20 * d.s, 0.3 * p); blitGlow(c, [255, 210, 120], d.x, d.y, 6 * d.s, 0.22 * p); }
       else if (d.t === 'eau') { const p = 0.6 + 0.4 * Math.sin(T * 0.8 + d.ph); blitGlow(c, d.col, d.x, d.y, 22 * d.s, 0.14 * p); }
+      else if (d.t === 'big') { const p = 0.7 + 0.3 * Math.sin(T * 1.1 + d.ph); c.globalCompositeOperation = 'source-over'; c.drawImage(d.img, d.x - d.iw / 2, d.y - d.oy, d.iw, d.ih); c.globalCompositeOperation = 'lighter'; blitGlow(c, d.col, d.x, d.y - 6 * d.s, 30 * d.s, 0.26 * p); blitGlow(c, lite(d.col, 0.4), d.x, d.y - 6 * d.s, 10 * d.s, 0.42 * p); const sp = (T * 0.35 + d.ph) % 3; if (sp < 0.5) { const e = Math.sin(sp / 0.5 * Math.PI), gx = d.x + Math.sin(d.ph) * 4 * d.s, gy = d.y - 9 * d.s, q = 5 * d.s * e; c.strokeStyle = `rgba(255,255,255,${e * 0.9})`; c.lineWidth = 0.6; c.beginPath(); c.moveTo(gx - q, gy); c.lineTo(gx + q, gy); c.moveTo(gx, gy - q); c.lineTo(gx, gy + q); c.stroke(); } }
       else { const p = 0.6 + 0.4 * Math.sin(T * 1.3 + d.ph); blitGlow(c, d.col, d.x, d.y - 4 * d.s, 18 * d.s, 0.22 * p); blitGlow(c, d.col, d.x, d.y - 5 * d.s, 6 * d.s, 0.3 * p); }
     }
     c.globalCompositeOperation = 'source-over';
@@ -350,7 +407,7 @@ export function render() {
   // Minerais découverts.
   const b0 = Math.max(0, Math.floor((camY - 20 - SURF) / 20)), b1 = Math.floor((camY + viewH + 20 - SURF) / 20);
   c.globalCompositeOperation = 'lighter';
-  for (let b = b0; b <= b1; b++) { const L = world.bands[b]; if (L) for (const i of L) { const o = world.ores[i]; if (o.rv && !o.tk) { const pu = o.o.m ? 1 : 0.75 + 0.25 * Math.sin(T * 2 + o.sd); blitGlow(c, o.o.c, o.x, o.y, o.r * 3.6, (0.26 + clamp((o.y - SURF) / 900, 0, 1) * 0.36) * pu); if (!o.o.m) blitGlow(c, lite(o.o.c, 0.4), o.x, o.y, o.r * 1.6, 0.35 * pu); } } }
+  for (let b = b0; b <= b1; b++) { const L = world.bands[b]; if (L) for (const i of L) { const o = world.ores[i]; if (o.rv && !o.tk) { const pu = o.o.m ? 1 : 0.75 + 0.25 * Math.sin(T * 2 + o.sd); blitGlow(c, o.o.c, o.x, o.y, o.r * (NEON ? 5 : 3.6), (0.26 + (NEON ? 0.14 : 0) + clamp((o.y - SURF) / 900, 0, 1) * 0.36) * pu); if (!o.o.m) blitGlow(c, lite(o.o.c, 0.4), o.x, o.y, o.r * 1.6, 0.35 * pu); } } }
   c.globalCompositeOperation = 'source-over';
   for (let b = b0; b <= b1; b++) {
     const L = world.bands[b]; if (!L) continue;
@@ -428,8 +485,8 @@ export function render() {
   if (surfVis && (S.night > 0.01 || S.set > 0.05)) {
     const top = camY - 5, bot = SURF + 7;
     c.globalCompositeOperation = 'source-atop';
-    if (S.set > 0.05) { c.fillStyle = `rgba(255,120,60,${S.set * 0.13})`; c.fillRect(xl, top, xr - xl, bot - top); }
-    if (S.night > 0.01) { c.fillStyle = `rgba(8,14,38,${S.night * 0.58})`; c.fillRect(xl, top, xr - xl, bot - top); }
+    if (S.set > 0.05 && !NEON) { c.fillStyle = `rgba(255,120,60,${S.set * 0.13})`; c.fillRect(xl, top, xr - xl, bot - top); }
+    if (S.night > 0.01) { c.fillStyle = NEON ? 'rgba(16,10,48,.32)' : `rgba(8,14,38,${S.night * 0.58})`; c.fillRect(xl, top, xr - xl, bot - top); }
     c.globalCompositeOperation = 'source-over';
   }
   // Lumières émissives et rayons.
@@ -444,7 +501,7 @@ export function render() {
       for (let i = 0; i < 4; i++) { const ang = Math.PI / 2 + (sx > W / 2 ? 0.35 : -0.35) + (i - 1.5) * 0.16 + Math.sin(T * 0.1 + i) * 0.03, L = 520, w0 = 6, w1 = 46 + i * 8; const dx = Math.cos(ang), dy = Math.sin(ang), px = -dy, py = dx; c.fillStyle = lin(c, sx, syW, sx + dx * L, syW + dy * L, [[0, `rgba(255,240,200,${0.05 * (S.day + S.set)})`], [1, 'rgba(255,240,200,0)']]); c.beginPath(); c.moveTo(sx + px * w0, syW + py * w0); c.lineTo(sx + dx * L + px * w1, syW + dy * L + py * w1); c.lineTo(sx + dx * L - px * w1, syW + dy * L - py * w1); c.lineTo(sx - px * w0, syW - py * w0); c.fill(); }
       c.restore();
     }
-    if (S.night > 0.2) for (const f of FLIES) { const x = (f.x + Math.sin(T * f.f + f.s) * 18 + W) % W, y = SURF - f.y + Math.sin(T * f.f * 1.7 + f.s * 2) * 6, a = S.night * (0.5 + 0.5 * Math.sin(T * 3 + f.s * 5)); blitGlow(c, [200, 255, 140], x, y, 5, a); c.fillStyle = `rgba(240,255,200,${a})`; c.fillRect(x - 0.4, y - 0.4, 0.8, 0.8); }
+    if (S.night > 0.2) for (const f of FLIES) { const x = (f.x + Math.sin(T * f.f + f.s) * 18 + W) % W, y = SURF - f.y + Math.sin(T * f.f * 1.7 + f.s * 2) * 6, a = S.night * (0.5 + 0.5 * Math.sin(T * 3 + f.s * 5)); blitGlow(c, NEON ? (f.s > 5 ? [255, 170, 80] : [110, 220, 255]) : [200, 255, 140], x, y, 5, a); c.fillStyle = `rgba(240,255,200,${a})`; c.fillRect(x - 0.4, y - 0.4, 0.8, 0.8); }
     c.globalCompositeOperation = 'source-over';
   }
   // Objets en vol, particules.

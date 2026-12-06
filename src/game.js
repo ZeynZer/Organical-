@@ -1,5 +1,5 @@
 // État et logique : vers, tas de brut, escargots, raffinerie, vente, boosts, découvertes, objectifs, sauvegarde.
-import { W, SURF, HOLES, HOPPER_X, FX, ORES, WORM, SNAIL, LARVA, TAUPE, SERPENT, ANT, ANT_X, FORGE, COST, PILE_MAX, BOOST, LAB_UG, LAB_X, TRAITS, FUSIONS, HUMUS, MAX_SNAILS, MAX_LARVAE, MAX_MOLES, MAX_SNAKES, SKINS, PATTERNS, AUTO_LVL, BIOMES, biomeAt, tierOf, DEPTH, RARITY, MUTS, RESEQ, PRESTIGE, GENOME, geneCost, EVENTS, FOSSILS, ZONE, NEXT_ZONE, CORE, CARRIER, zoneMeta, saveMeta } from './config.js';
+import { RF, W, SURF, HOLES, HOPPER_X, FX, ORES, WORM, SNAIL, LARVA, TAUPE, SERPENT, ANT, ANT_X, FORGE, COST, PILE_MAX, BOOST, LAB_UG, LAB_X, TRAITS, FUSIONS, HUMUS, MAX_SNAILS, MAX_LARVAE, MAX_MOLES, MAX_SNAKES, SKINS, PATTERNS, AUTO_LVL, BIOMES, biomeAt, tierOf, DEPTH, RARITY, MUTS, RESEQ, PRESTIGE, GENOME, geneCost, EVENTS, FOSSILS, ZONE, NEXT_ZONE, CORE, CARRIER, zoneMeta, saveMeta } from './config.js';
 import { surfAt, world, carve, nearOres, layerCol, inLab, addOre, pickOre } from './world.js';
 import { TAU, clamp, rnd, angD, lite, rgba, fmt } from './util.js';
 import { N, SP } from './worm.js';
@@ -223,7 +223,7 @@ function deliverLarva(w) {
   w.bag.forEach((o, j) => {
     const it = { o: o.o, v: o.v }; G.forge.pend++;
     if (it.o !== HUMUS) { w.trips++; G.st.trips++; G.rec.push(G.T); }
-    G.fly.push({ x0: LAB_X + 4, y0: dy, x1: FX - 27 + rnd() * 8, y1: surfAt(FX) - 36, t0: G.T + 0.35 + j * 0.25, d: 0.9, it, kind: 'raw', r: 3.2, h: 46, cb: () => { G.forge.pend--; G.forge.queue.push(it); G.fl.tr.push(G.T); G.rings.push({ x: FX - 24, y: surfAt(FX) - 36, t0: G.T, d: 0.4, r: 8, col: [190, 240, 150] }); G.emit('drop'); } });
+    G.fly.push({ x0: LAB_X + 4, y0: dy, x1: FX + (-27 + rnd() * 8) * RF, y1: surfAt(FX) - 36 * RF, t0: G.T + 0.35 + j * 0.25, d: 0.9, it, kind: 'raw', r: 3.2, h: 46, cb: () => { G.forge.pend--; G.forge.queue.push(it); G.fl.tr.push(G.T); G.rings.push({ x: FX - 24, y: surfAt(FX) - 36 * RF, t0: G.T, d: 0.4, r: 8, col: [190, 240, 150] }); G.emit('drop'); } });
   });
   w.bag = []; w.carry = null; w.st = 'rest'; w.wait = 1.4;
 }
@@ -269,7 +269,7 @@ function updSnail(s, dt) {
   else if (s.st === 'unload') {
     s.ph += dt * 0.6;
     if ((s.t -= dt) <= 0) {
-      if (s.load.length) { const it = s.load.pop(); G.forge.pend++; G.fly.push({ x0: s.x - 3, y0: surfAt(s.x) - 24, x1: FX - 27 + rnd() * 8, y1: surfAt(FX) - 36, t0: G.T, d: 0.42, it, kind: 'raw', r: 3, h: 14, cb: () => { G.forge.pend--; G.forge.queue.push(it); G.fl.tr.push(G.T); } }); s.t = 0.32 / bf; }
+      if (s.load.length) { const it = s.load.pop(); G.forge.pend++; G.fly.push({ x0: s.x - 3, y0: surfAt(s.x) - 24, x1: FX + (-27 + rnd() * 8) * RF, y1: surfAt(FX) - 36 * RF, t0: G.T, d: 0.42, it, kind: 'raw', r: 3, h: 14, cb: () => { G.forge.pend--; G.forge.queue.push(it); G.fl.tr.push(G.T); } }); s.t = 0.32 / bf; }
       else s.st = 'idle';
     }
   }
@@ -300,7 +300,7 @@ function updAnt(a, dt) {
   } else if (a.st === 'back') { if (move(HOPPER_X - 22 + a.off * 0.5)) { a.st = 'drop'; } }
   else if (a.st === 'drop') {
     const it = a.it; a.it = null; G.forge.pend++;
-    G.fly.push({ x0: a.x, y0: surfAt(a.x) - 4, x1: FX - 27 + rnd() * 8, y1: surfAt(FX) - 36, t0: G.T, d: 0.4, it, kind: 'raw', r: 2.4, h: 12, cb: () => { G.forge.pend--; G.forge.queue.push(it); G.fl.tr.push(G.T); } });
+    G.fly.push({ x0: a.x, y0: surfAt(a.x) - 4, x1: FX + (-27 + rnd() * 8) * RF, y1: surfAt(FX) - 36 * RF, t0: G.T, d: 0.4, it, kind: 'raw', r: 2.4, h: 12, cb: () => { G.forge.pend--; G.forge.queue.push(it); G.fl.tr.push(G.T); } });
     a.st = 'idle'; a.t = 0.15;
   }
 }
@@ -314,8 +314,8 @@ function updForge(dt) {
     if (f.prog >= 1) {
       G.fl.rf.push(G.T);
       const it = f.cur, k = f.stock.length + (f.out || 0); f.cur = null; f.out = (f.out || 0) + 1;
-      G.fly.push({ x0: FX + 4, y0: surfAt(FX) - 50, x1: FX + 21 + (k % 5) * 4.2, y1: surfAt(FX) - 18.4 - Math.floor(k / 5) * 3, t0: G.T, d: 0.4, it, kind: 'ref', r: 2.2, h: 8, cb: () => { f.out--; f.stock.push(it); } });
-      for (let i = 0; i < 14; i++) { const a = rnd() * TAU, v = 14 + rnd() * 26; G.parts.push({ x: FX + 4, y: surfAt(FX) - 50, vx: Math.cos(a) * v, vy: Math.sin(a) * v, l: 0.6, ml: 0.6, col: lite(it.o.c, 0.4), s: 0.5 + rnd() * 0.6, g: 20, sp: 1 }); }
+      G.fly.push({ x0: FX + 4 * RF, y0: surfAt(FX) - 50 * RF, x1: FX + (21 + (k % 5) * 4.2) * RF, y1: surfAt(FX) - (18.4 + Math.floor(k / 5) * 3) * RF, t0: G.T, d: 0.4, it, kind: 'ref', r: 2.2, h: 8, cb: () => { f.out--; f.stock.push(it); } });
+      for (let i = 0; i < 14; i++) { const a = rnd() * TAU, v = 14 + rnd() * 26; G.parts.push({ x: FX + 4 * RF, y: surfAt(FX) - 50 * RF, vx: Math.cos(a) * v, vy: Math.sin(a) * v, l: 0.6, ml: 0.6, col: lite(it.o.c, 0.4), s: 0.5 + rnd() * 0.6, g: 20, sp: 1 }); }
       G.emit('forge');
     }
   }

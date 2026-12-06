@@ -1,5 +1,5 @@
 // Démarrage, caméra verticale, zoom d'entrée dans le labo, ciel, sons, boucle à 60 images par seconde.
-import { W, SURF, H, LAB_X, FX, LAB_UG, ORES, ANT_X, BIOMES, tierOf, EVENTS, RARITY, CORE_VIS, ZONE } from './config.js';
+import { DS, NEON, W, SURF, H, LAB_X, FX, LAB_UG, ORES, ANT_X, BIOMES, tierOf, EVENTS, RARITY, CORE_VIS, ZONE } from './config.js';
 import { initZones, openZones, tickZones, warpIn, zonesOpen } from './zones.js';
 import { clamp, fmt, fm } from './util.js';
 import { surfAt, genWorld } from './world.js';
@@ -37,7 +37,8 @@ function layout() {
   const r = $('.sc.cr .ic').getBoundingClientRect(); V.hud.x = r.left + r.width / 2; V.hud.y = r.top + r.height / 2;
 }
 // Position de repos : la surface juste sous le HUD, avec le dôme entier visible.
-const restCam = () => SURF - (V.insT0 + Math.max(110 * V.sc, (V.cssH - V.insT0 - V.insB) * 0.3)) / V.sc;
+// Nuit cosmique : la surface remonte vers le milieu de l'écran (montagnes au-dessus, galeries en dessous).
+const restCam = () => SURF - (NEON ? Math.max(V.insT0 + 150 * V.sc, V.cssH * 0.44) : V.insT0 + Math.max(110 * V.sc, (V.cssH - V.insT0 - V.insB) * 0.3)) / V.sc;
 function resize() {
   V.cssW = innerWidth; V.cssH = innerHeight; V.dpr = Math.min(devicePixelRatio || 1, 2);
   cv.width = Math.round(V.cssW * V.dpr); cv.height = Math.round(V.cssH * V.dpr);
@@ -105,7 +106,7 @@ function tap(px, py) {
   if (G.hill) { const d = Math.hypot(ANT_X - wx, surfAt(ANT_X) - 5 - wy); if (d < bd + 10) { bd = d - 10; best = () => boostAnts(); } }
   if (best) { best(); buzz(6); return; }
   const bl = surfAt(LAB_X);
-  if ((Math.abs(wx - LAB_X) < 58 && wy > bl - 96 && wy < bl + 6) || (wx > LAB_UG.x0 && wx < LAB_UG.x1 && wy > bl && wy < bl + LAB_UG.d)) { if (wy > bl + 4) camT = clampCam(restCam()); enterLab('org'); return; }
+  if ((Math.abs(wx - LAB_X) < 58 * DS && wy > bl - 96 * DS && wy < bl + 6) || (wx > LAB_UG.x0 && wx < LAB_UG.x1 && wy > bl && wy < bl + LAB_UG.d)) { if (wy > bl + 4) camT = clampCam(restCam()); enterLab('org'); return; }
   const bf = surfAt(FX);
   if (wx > FX - 42 && wx < FX + 44 && wy > bf - 110 && wy < bf + 8) {
     if (sell()) buzz([10, 30, 10]);
@@ -296,6 +297,7 @@ initTuto({
   follow: (wy) => { const y = (wy - V.camY) * V.sc, t = V.insT + band() * 0.3, b = V.insT + band() * 0.7; if (y < t || y > b) { camT = clampCam(wy - (V.insT + band() * 0.5) / V.sc); camV = 0; } },
 });
 if (ADMIN) document.body.classList.add('admin');
+if (NEON) document.body.classList.add('neon');
 resize();
 genWorld(clamp(V.sc * V.dpr, 1, 2.2));
 let off = 0;
