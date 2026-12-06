@@ -1,11 +1,17 @@
 // Rendu du ver de terre : corps segmenté, onde de contraction, clitellum, anneaux, reflets humides.
 import { clamp, grad } from './util.js';
+import { drawChain } from './chain.js';
+import { getK } from './sprites.js';
+
+const VER = { h: 'ver_tete', b: 'ver_corps', t: 'ver_queue' };
 
 export const N = 16, SP = 3.7, WR = 3.7;
 const LD = [-0.3, -0.954]; // direction de la lumière (du haut, légèrement à gauche)
 
 // Q : N points [x, y], de la tête vers la queue.
 export function drawWorm(c, Q, ph, T, dark = 0, wr = WR, rim = 0) {
+  // Ver peint (tête, anneaux, queue) quand les images sont là.
+  if (drawChain(c, Q, wr * 2.3, VER, getK(), ph, { tmax: 0.3, hmax: 0.3, wave: 0.09 })) return;
   const n = Q.length, RR = [], NX = [], NY = [];
   for (let i = 0; i < n; i++) {
     const f = i / (n - 1);

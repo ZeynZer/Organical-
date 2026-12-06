@@ -1,6 +1,21 @@
 // Rendu procédural des espèces obtenues par fusion : taupe, serpent, fourmis, fourmilière.
 import { TAU, grad, lin, hash, clamp, rgba } from './util.js';
 import { SKINS, PATTERNS } from './config.js';
+import { art, scaled, recolor } from './art.js';
+import { drawChain } from './chain.js';
+import { getK } from './sprites.js';
+
+// Poses peintes : image fr de la planche k, largeur w (unités), centrée en (0, y0).
+const frame = (c, k, fr, w, y0 = 0, ay = 0.5) => { const e = art(k); if (!e) return false; const cv = scaled(k, w * getK() * 1.5, fr), h = (w * e.h) / e.fw; c.drawImage(cv, -w / 2, y0 - h * ay, w, h); return true; };
+// Robes du serpent : l'émeraude est l'illustration d'origine, les autres en sont des recolorations.
+const SN = ['tete', 'gueule', 'corps', 'queue'];
+function snakeParts(i) {
+  const sk = SKINS[i] || SKINS[0], base = 'serpent_emeraude_';
+  if (!art(base + 'corps')) return null;
+  if (i === 0 || sk.k === 'emeraude') return { h: base + 'tete', b: base + 'corps', t: base + 'queue', o: base + 'gueule' };
+  const P = {}; for (const n of SN) if (!recolor(base + n, 'serpent_' + sk.k + '_' + n, sk.p, sk.a, sk.b, sk.ir ? 0.35 : 0.2)) return null;
+  return { h: 'serpent_' + sk.k + '_tete', b: 'serpent_' + sk.k + '_corps', t: 'serpent_' + sk.k + '_queue', o: 'serpent_' + sk.k + '_gueule' };
+}
 
 // Taupe d'Europe, de profil (tête vers +x). Corps fuselé sans cou, velours noir à reflets, long groin rose qui renifle,
 // énormes pattes-pelles tournées vers l'extérieur qui creusent en brasse alternée, pattes arrière qui poussent.
@@ -19,6 +34,12 @@ function moleBody(c) {
   c.closePath();
 }
 export function drawMole(c, x, y, a, ph, T, s = 1, dark = 0, act = 1) {
+  if (art('taupe')) {
+    c.save(); c.translate(x, y); c.rotate(a); c.scale(s, Math.cos(a) < 0 ? -s : s);
+    const fr = act > 0.5 ? ((Math.floor(ph * 1.2) % 4) + 4) % 4 : 0, br = act > 0.5 ? 0 : Math.sin(T * 1.6) * 0.15;
+    frame(c, 'taupe', fr, 17 + br, 0.8);
+    c.restore(); return;
+  }
   c.save(); c.translate(x, y); c.rotate(a); c.scale(s, Math.cos(a) < 0 ? -s : s);
   const p = ph * 1.5, A = Math.max(0.15, act);
   const pull = Math.sin(p), str = 1 + 0.035 * pull * A, sq = 1 / Math.sqrt(str);
@@ -125,6 +146,14 @@ function band(c, f, ox = 0, oy = 0, i0 = 1) {
   c.closePath();
 }
 export function drawSnake(c, Q, T, rb, r = 1.9, dark = 0, act = 1, seed = 0) {
+  const SP = snakeParts(rb ? rb[0] : 0);
+  if (SP) {
+    // Gueule ouverte par moments quand il file dans les galeries, ondulation latérale du corps.
+    const n = Q.length, amp = r * 0.5 * act, R = [];
+    for (let i = 0; i < n; i++) { const a = Q[Math.max(0, i - 1)], b = Q[Math.min(n - 1, i + 1)], dx = a[0] - b[0], dy = a[1] - b[1], l = Math.hypot(dx, dy) || 1, w = Math.sin(T * 5 * act + seed - i * 0.55) * amp * Math.min(1, i / 4); R.push([Q[i][0] - (dy / l) * w, Q[i][1] + (dx / l) * w]); }
+    const open = act > 0.9 && Math.sin(T * 0.8 + seed) > 0.85;
+    if (drawChain(c, R, r * 2.6, SP, getK(), T * 4 * act, { head: open ? SP.o : null, hmax: 0.32, tmax: 0.3, wave: 0.04 })) return;
+  }
   const sk = SKINS[rb ? rb[0] : 0] || SKINS[0], pt = (PATTERNS[rb ? rb[1] : 0] || PATTERNS[0]).k, n = Q.length;
   // Ligne médiane lissée, puis ondulation latérale qui part du cou et court vers la queue.
   for (let i = 0; i < n; i++) { const a = Q[Math.max(0, i - 1)], b = Q[i], d = Q[Math.min(n - 1, i + 1)]; SX[i] = (a[0] + 2 * b[0] + d[0]) / 4; SY[i] = (a[1] + 2 * b[1] + d[1]) / 4; }
@@ -220,6 +249,7 @@ export function drawSnake(c, Q, T, rb, r = 1.9, dark = 0, act = 1, seed = 0) {
 // Fourmi ouvrière : tête, thorax, pétiole, gastre luisant, six pattes en tripode, antennes coudées.
 // (x, y) : point au sol ; dir : 1 vers la droite ; ph : phase de marche ; s : échelle (1 = 5 cm).
 export function drawAnt(c, x, y, dir, ph, s = 1) {
+  if (art('fourmi')) { c.save(); c.translate(x, y + 0.3); c.scale(dir, 1); frame(c, 'fourmi', ((Math.floor(ph / 1.6) % 4) + 4) % 4, 4.6 * s, 0, 1); c.restore(); return; }
   c.save(); c.translate(x, y - 1.25 * s); c.scale(dir * s, s);
   const st = Math.sin(ph), st2 = Math.sin(ph + Math.PI);
   c.strokeStyle = '#2a140a'; c.lineWidth = 0.22; c.lineCap = 'round'; c.beginPath();
@@ -249,6 +279,12 @@ export function drawAnt(c, x, y, dir, ph, s = 1) {
 // Fourmilière : dôme de terre fine, aiguilles et brindilles, entrée sombre.
 const HILL = Array.from({ length: 70 }, (_, i) => [hash(i, 1), hash(i, 2), hash(i, 3), hash(i, 4)]);
 export function drawHill(c, x, y, T, act = 0) {
+  if (art('fourmiliere')) {
+    c.save(); c.translate(x, y + 1.5); const e = art('fourmiliere'), w = 34, h = (w * e.h) / e.w;
+    c.drawImage(scaled('fourmiliere', w * getK() * 1.5), -w / 2, -h, w, h);
+    if (act) { c.globalCompositeOperation = 'lighter'; c.globalAlpha = 0.25 + 0.15 * Math.sin(T * 6); c.fillStyle = 'rgba(255,160,80,1)'; c.beginPath(); c.ellipse(w * 0.06, -h * 0.4, 4, 3, 0, 0, TAU); c.fill(); c.globalAlpha = 1; c.globalCompositeOperation = 'source-over'; }
+    c.restore(); return;
+  }
   c.save(); c.translate(x, y);
   c.fillStyle = 'rgba(0,0,0,.22)'; c.beginPath(); c.ellipse(0, 0.8, 17, 2.4, 0, 0, TAU); c.fill();
   c.fillStyle = grad(c, -3, -9, 0.5, 0, -2, 16, [[0, '#a3784e'], [0.55, '#76522f'], [1, '#4a321c']]);

@@ -1,5 +1,9 @@
 // Sprites mis en cache à la résolution de l'écran : minerais bruts, raffinés, halos, fumée, nuages, pièces.
 import { TAU, grad, lin, blob, poly, lite, shade, rgba, hash, makeCanvas } from './util.js';
+import { art, scaled } from './art.js';
+
+// Minerais bruts peints (planche de 7, même ordre que ORES).
+const MI = { fer: 0, cuivre: 1, argent: 2, quartz: 3, or: 4, amethyste: 5, opale: 6 };
 
 let K = 2;
 const cache = new Map();
@@ -87,6 +91,10 @@ export function drawRefined(c, x, y, r, o) {
 }
 
 export function blitOre(c, kind, o, x, y, r, v = 0) {
+  if (kind === 'raw' && MI[o.k] != null) {
+    const k = 'minerai' + MI[o.k], e = art(k);
+    if (e) { const w = r * 2.7, h = (w * e.h) / e.w; c.drawImage(scaled(k, w * K * 1.4), x - w / 2, y - h / 2, w, h); return; }
+  }
   r = Math.max(1.5, Math.round(r * 2) / 2); v = (((v | 0) % 4) + 4) % 4;
   const s = sprite(kind + o.k + r + '|' + v, r * 3.4 + 4, (g, h) => (kind === 'raw' ? drawRaw : drawRefined)(g, h, h, r, o, v * 13.7 + 2));
   c.drawImage(s.cv, x - s.h, y - s.h, s.h * 2, s.h * 2);
@@ -121,5 +129,7 @@ export function blitCoin(c, x, y, r, dpr) {
     g.fillStyle = 'rgba(255,255,255,.75)'; g.beginPath(); g.ellipse(9.5, 8.5, 4, 1.8, -0.6, 0, TAU); g.fill();
     coinCv.cv = cv;
   }
+  const e = art('piece');
+  if (e) { const w = r * 2.15; c.drawImage(scaled('piece', w * dpr), x - w / 2, y - w / 2, w, w); return; }
   c.drawImage(coinCv.cv, x - r, y - r, r * 2, r * 2);
 }

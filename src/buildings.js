@@ -5,7 +5,19 @@ import { TAU, grad, lin, rrect, hash, makeCanvas, rgba, lite, vn, poly, clamp } 
 import { blitOre, blitGlow } from './sprites.js';
 import { drawWorm, N } from './worm.js';
 import { drawSnail } from './snail.js';
-import { NEON, DS, RF as RFS } from './config.js';
+import { NEON, DS, RF as RFS, REFG } from './config.js';
+import { art, scaled, onArt } from './art.js';
+
+// Illustrations peintes (nuit cosmique) : dôme et raffinerie. Repères mesurés sur les images (fractions de largeur/hauteur).
+const DOME = { w: 133, by: 3, tube: [-69, -29] }, REFI = { w: 83, x0: -40.5, by: 2, port: [0.586, 0.807, 0.152], emb: [0.586, 0.32], ant: [0.594, 0.02] };
+const domeArt = () => NEON && art('dome'), refArt = () => NEON && art('raffinerie');
+const img = (c, k, x, y, w, h, px) => { const cv = scaled(k, px); if (cv) c.drawImage(cv, x, y, w, h); };
+onArt((k, e) => {
+  if (k !== 'raffinerie' || !NEON) return;
+  const h = (REFI.w * e.h) / e.w, top = REFI.by - h, cx = REFI.x0 + REFI.port[0] * REFI.w, cy = top + REFI.port[1] * h, r = REFI.port[2] * REFI.w;
+  CH[0] = cx; CH[1] = cy; CH[2] = r;
+  Object.assign(REFG, { cx, cy, r, ix: cx - 4, iy: cy, ox: cx - 9, oy: -2.5, top, smx: REFI.x0 + REFI.ant[0] * REFI.w, smy: top + 2 });
+});
 
 // Nuit cosmique : bâtiments plus grands, métal sombre teinté, verre et filets bleutés.
 function tint(b, col) { const g = b.cv.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'source-atop'; g.fillStyle = col; g.fillRect(0, 0, b.cv.width, b.cv.height); g.globalCompositeOperation = 'source-over'; }
@@ -216,7 +228,7 @@ function holo(c, x, y, T) {
 }
 export function elevatorY(T) { const p = (T / 18) % 1, stops = [-16, 61, 119, 177], seg = Math.floor(p * 8), f = (p * 8) % 1; const order = [0, 0, 1, 2, 3, 3, 2, 1], a = stops[order[seg]], b = stops[order[(seg + 1) % 8]], e = f < 0.35 ? 0 : (f - 0.35) / 0.65; return a + (b - a) * (e * e * (3 - 2 * e)); }
 export function drawLab(c, ox, oy, T, camY, viewH, hot) {
-  const vis0 = oy - 100 * DS < camY + viewH && oy + 10 > camY, vis1 = oy + UGH + 6 > camY && oy < camY + viewH;
+  const vis0 = oy - 125 * DS < camY + viewH && oy + 10 > camY, vis1 = oy + UGH + 6 > camY && oy < camY + viewH;
   if (vis1) {
     put(c, uB, ox, oy);
     c.save(); c.translate(ox, oy);
@@ -246,7 +258,19 @@ export function drawLab(c, ox, oy, T, camY, viewH, hot) {
     for (const [y0] of [FL1, FL2, FL3]) for (let x = UGX0 + 14; x < UGX1 - 10; x += 26) { c.fillStyle = 'rgba(144,247,255,.9)'; c.fillRect(x - 5, y0 + 2.4, 10, 0.7); blitGlow(c, [101, 232, 255], x, y0 + 8, 14, 0.16); }
     c.globalCompositeOperation = 'source-over'; c.restore();
   }
-  if (vis0) {
+  const da = domeArt();
+  if (vis0 && da) {
+    c.save(); c.translate(ox, oy); c.scale(DS, DS);
+    const h = (DOME.w * da.h) / da.w;
+    img(c, 'dome', -DOME.w / 2, DOME.by - h, DOME.w, h, DOME.w * DS * K * 1.5);
+    // ADN qui tourne dans le tube, bulles qui montent.
+    const [t0, t1] = DOME.tube;
+    helix(c, 0, t0 + 3, t1 - 3, T);
+    c.globalCompositeOperation = 'lighter';
+    for (let k = 0; k < 7; k++) { const p = (T * 0.25 * (1 + k * 0.13) + hash(k, 5)) % 1, by = t1 - 2 - p * (t1 - t0 - 6), bx = Math.sin(T * 1.7 + k * 2.1) * 8; c.fillStyle = `rgba(200,250,255,${0.6 * (1 - p)})`; c.beginPath(); c.arc(bx, by, 0.5 + hash(k, 9) * 0.6, 0, TAU); c.fill(); }
+    c.globalCompositeOperation = 'source-over';
+    c.restore();
+  } else if (vis0) {
     c.save(); c.translate(ox, oy); c.scale(DS, DS);
     put(c, dB, 0, 0);
     if (NEON) { liquid(c, -13, -64, 26, 46, [60, 160, 255], T, 7, 'none'); helix(c, 0, -62, -20, T, [80, 220, 255], 0.9); }
@@ -260,6 +284,15 @@ export function drawLab(c, ox, oy, T, camY, viewH, hot) {
 // Lumières émissives, dessinées après la teinte de nuit.
 export function drawLabLights(c, ox, oy, T, night, hot) {
   c.save(); c.translate(ox, oy); c.scale(DS, DS); c.globalCompositeOperation = 'lighter';
+  if (domeArt()) {
+    // Illustration : halo du dôme, tube qui pulse, voyant d'antenne.
+    const p = 0.5 + 0.5 * Math.sin(T * 1.3);
+    blitGlow(c, [120, 90, 255], 0, -50, 100, 0.1);
+    blitGlow(c, [72, 222, 255], 0, -48, 60, 0.12 + p * 0.06 + (hot ? 0.12 + 0.08 * Math.sin(T * 5) : 0));
+    blitGlow(c, [86, 227, 255], 0, -48, 20, 0.18 + p * 0.1);
+    const on = (T * 1.2) % 1 < 0.5; if (on) blitGlow(c, [101, 232, 255], 0, -121, 6, 0.8);
+    c.restore(); return;
+  }
   if (NEON) {
     // Arêtes du dôme qui scintillent, anneau de base néon.
     blitGlow(c, [120, 90, 255], 0, -30, 95, 0.12);
@@ -277,7 +310,7 @@ export function drawLabLights(c, ox, oy, T, night, hot) {
 }
 
 /* ======================= Raffinerie ======================= */
-const CH = [4, -50, 13]; // centre et rayon de la chambre
+const CH = [4, -50, 13]; // centre et rayon de la chambre (déplacés sur le portail de l'illustration quand elle est chargée)
 const gun = (g, x0, x1) => lin(g, x0, 0, x1, 0, [[0, '#2a3238'], [0.22, '#6d7a84'], [0.42, '#a9b6bf'], [0.62, '#5d6a74'], [1, '#1d2328']]);
 const pipe = (g, pts, w) => {
   g.lineCap = 'round'; g.lineJoin = 'round';
@@ -333,13 +366,20 @@ function refFront(g) {
 }
 export function drawRefinery(c, ox, oy, T, f) {
   c.save(); c.translate(ox, oy); c.scale(RFS, RFS);
+  const ra = refArt(), I = f.cur ? 1 : 0.35, col = f.cur ? lite(f.cur.o.c, 0.25) : [120, 220, 255];
+  if (ra) {
+    const h = (REFI.w * ra.h) / ra.w;
+    img(c, 'raffinerie', REFI.x0, REFI.by - h, REFI.w, h, REFI.w * RFS * K * 1.5);
+    // File d'attente : le brut tourne autour du portail avant d'y plonger.
+    for (let k = 0; k < Math.min(6, f.queue.length); k++) { const a = T * 0.9 + (k / 6) * TAU; blitOre(c, 'raw', f.queue[k].o, CH[0] + Math.cos(a) * (CH[2] + 5), CH[1] + Math.sin(a) * (CH[2] + 5) * 0.9, 2.6, f.queue[k].v); }
+  } else {
   put(c, rB, 0, 0);
-  const I = f.cur ? 1 : 0.35, col = f.cur ? lite(f.cur.o.c, 0.25) : [120, 220, 255];
   // Bande transporteuse animée.
   c.save(); poly(c, [[-36, -30], [-18, -30], [-22, -20], [-32, -20]]); c.clip(); c.strokeStyle = 'rgba(120,135,145,.5)'; c.lineWidth = 0.6;
   for (let k = 0; k < 8; k++) { const y = -30 + ((k * 2 + T * 6) % 12); c.beginPath(); c.moveTo(-36, y); c.lineTo(-18, y); c.stroke(); }
   c.restore();
   for (let k = 0; k < Math.min(6, f.queue.length); k++) blitOre(c, 'raw', f.queue[k].o, -33 + (k % 3) * 6, -33.5 - Math.floor(k / 3) * 3.4, 3, f.queue[k].v);
+  }
   // Plasma.
   c.save(); c.beginPath(); c.arc(CH[0], CH[1], CH[2], 0, TAU); c.clip();
   c.globalCompositeOperation = 'lighter';
@@ -352,13 +392,13 @@ export function drawRefinery(c, ox, oy, T, f) {
     const r = 3.2 + Math.sin(T * 6) * 0.3; c.fillStyle = grad(c, CH[0] - 1, CH[1] - 1, 0, CH[0], CH[1], r, [[0, '#fff'], [0.5, rgba(lite(col, 0.5), 1)], [1, rgba(col, 0.9)]]); c.beginPath(); c.arc(CH[0], CH[1] + Math.sin(T * 2) * 0.6, r, 0, TAU); c.fill();
   }
   c.restore();
-  put(c, rF, 0, 0);
+  if (!ra) put(c, rF, 0, 0);
   // Anneaux magnétiques.
   c.lineWidth = 0.8;
   for (let k = 0; k < 2; k++) { const a = T * (0.9 + k * 0.4) + k, sy = Math.abs(Math.sin(a)) * 0.9 + 0.1; c.strokeStyle = rgba(lite(col, 0.4), 0.35 + 0.4 * I); c.beginPath(); c.ellipse(CH[0], CH[1], CH[2] + 6 + k * 2.5, (CH[2] + 6 + k * 2.5) * sy, k ? 0.5 : -0.4, 0, TAU); c.stroke(); }
   // Progression.
   if (f.cur) { c.strokeStyle = 'rgba(108,234,255,.95)'; c.lineWidth = 1.4; c.lineCap = 'round'; c.beginPath(); c.arc(CH[0], CH[1], CH[2] + 4, -Math.PI / 2, -Math.PI / 2 + TAU * Math.min(1, f.prog)); c.stroke(); }
-  for (let k = 0; k < Math.min(15, f.stock.length); k++) { const cc = k % 5, row = Math.floor(k / 5); blitOre(c, 'ref', f.stock[k].o, 21 + cc * 4.2 + (row % 2) * 1.4, -18.4 - row * 3, 2.2, 0); }
+  for (let k = 0; k < Math.min(15, f.stock.length); k++) { const cc = k % 5, row = Math.floor(k / 5); blitOre(c, 'ref', f.stock[k].o, REFG.ox + cc * 4.2 + (row % 2) * 1.4, REFG.oy - row * 3, 2.2, 0); }
   c.restore();
 }
 export function drawRefineryLights(c, ox, oy, T, f, night) {
@@ -370,7 +410,14 @@ export function drawRefineryLights(c, ox, oy, T, f, night) {
     blitGlow(c, [60, 140, 255], CH[0], CH[1], 40, 0.35 * p); blitGlow(c, [150, 200, 255], CH[0], CH[1], 12, 0.6 * p);
     for (let k = 0; k < 3; k++) { c.strokeStyle = `rgba(${k ? 120 : 190},${k ? 170 : 230},255,${(0.7 - k * 0.18) * p})`; c.lineWidth = 1.1 - k * 0.25; c.beginPath(); c.arc(CH[0], CH[1], CH[2] + 2 + k * 3.2, 0, TAU); c.stroke(); }
     c.strokeStyle = `rgba(200,140,255,${0.5 * p})`; c.lineWidth = 0.6; c.setLineDash([2, 3]); c.lineDashOffset = -T * 8; c.beginPath(); c.arc(CH[0], CH[1], CH[2] + 12, 0, TAU); c.stroke(); c.setLineDash([]);
-    const ex = 4, ey = -76, q = 0.85 + 0.15 * Math.sin(T * 1.6);
+    const ra = refArt(), q = 0.85 + 0.15 * Math.sin(T * 1.6);
+    if (ra) {
+      const h = (REFI.w * ra.h) / ra.w, ex = REFI.x0 + REFI.emb[0] * REFI.w, ey = REFI.by - h + REFI.emb[1] * h;
+      blitGlow(c, [190, 100, 255], ex, ey, 26, 0.45 * q); blitGlow(c, [230, 180, 255], ex, ey, 8, 0.5 * q);
+      blitGlow(c, col, CH[0], CH[1], 34, (0.12 + night * 0.25) * (0.5 + I * 0.5));
+      c.restore(); return;
+    }
+    const ex = 4, ey = -76;
     blitGlow(c, [190, 100, 255], ex, ey, 20, 0.5 * q);
     for (const [dx, h, w] of [[0, 9, 2.6], [-3.2, 6, 1.8], [3.2, 6.5, 1.8]]) { c.fillStyle = `rgba(215,150,255,${0.9 * q})`; c.beginPath(); c.moveTo(ex + dx - w, ey + 3); c.lineTo(ex + dx - w, ey + 3 - h * 0.7); c.lineTo(ex + dx, ey + 3 - h); c.lineTo(ex + dx + w, ey + 3 - h * 0.7); c.lineTo(ex + dx + w, ey + 3); c.fill(); }
     c.fillStyle = 'rgba(255,240,255,.9)'; c.fillRect(ex - 0.4, ey - 4, 0.8, 5);

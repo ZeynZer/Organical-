@@ -8,6 +8,7 @@ import { bakeBuildings } from './buildings.js';
 import { G, update, load, save, sendWorm, boostWorm, boostSnail, boostAnts, sell, pat, wormPts, setFmt, grantOffline, SHOP, diggers, KEY, ADMIN, adminGive, adminAll, adminSkipGoal, tapEvent, adminAdn, adminEvent, mutTxt, adminCore } from './game.js';
 import { V, render } from './render.js';
 import { createSky, sunState } from './sky.js';
+import { loadArt, onArt, art } from './art.js';
 import { initAudio, sfx, ambient } from './audio.js';
 import { initLab, openLab, closeLab, isOpen, tickLab, setTab } from './lab.js';
 import { initTuto, tickTuto, noteDrag, restartTuto } from './tuto.js';
@@ -19,6 +20,9 @@ V.c = cv.getContext('2d');
 V.ui = true;
 setFmt(fmt);
 const sky = /nosky/.test(location.search) ? null : createSky(skyCv); // sans WebGL, le canvas garde son dégradé CSS
+// Illustrations peintes : chargées en fond, chacune remplace son dessin en code dès qu'elle est prête.
+onArt((k, e) => { if (k === 'ciel' && NEON && sky) sky.setImage(e.im); });
+if (!/noart/.test(location.search)) loadArt();
 let camV = 0, camT = null, dragging = false, speed = 1;
 // Loupe : rester appuyé zoome sur la zone (le doigt la promène tant qu'il reste posé), le zoom reste après
 // le relâchement ; on s'y déplace en glissant, on y touche normalement, et un nouvel appui long dézoome.
@@ -106,7 +110,7 @@ function tap(px, py) {
   if (G.hill) { const d = Math.hypot(ANT_X - wx, surfAt(ANT_X) - 5 - wy); if (d < bd + 10) { bd = d - 10; best = () => boostAnts(); } }
   if (best) { best(); buzz(6); return; }
   const bl = surfAt(LAB_X);
-  if ((Math.abs(wx - LAB_X) < 58 * DS && wy > bl - 96 * DS && wy < bl + 6) || (wx > LAB_UG.x0 && wx < LAB_UG.x1 && wy > bl && wy < bl + LAB_UG.d)) { if (wy > bl + 4) camT = clampCam(restCam()); enterLab('org'); return; }
+  if ((Math.abs(wx - LAB_X) < 58 * DS && wy > bl - (NEON && art('dome') ? 118 : 96) * DS && wy < bl + 6) || (wx > LAB_UG.x0 && wx < LAB_UG.x1 && wy > bl && wy < bl + LAB_UG.d)) { if (wy > bl + 4) camT = clampCam(restCam()); enterLab('org'); return; }
   const bf = surfAt(FX);
   if (wx > FX - 42 && wx < FX + 44 && wy > bf - 110 && wy < bf + 8) {
     if (sell()) buzz([10, 30, 10]);
@@ -235,7 +239,7 @@ function step(now) {
     const sp = (p) => { const e = -Math.cos(p * Math.PI * 2) * 0.85 + 0.28, u = (p - 0.196) / 0.608; return [V.cssW * (0.06 + 0.88 * u), horY - e * Math.max(120, horY) * 0.78, e]; };
     const sun = sp(S.p), moon = sp((S.p + 0.5) % 1);
     V.sun = { ...S, sx: sun[0], sy: sun[1] };
-    t0 = performance.now(); if (sky) { if (surfY > 0) { skyCv.style.visibility = ''; sky.draw(G.T, S.e, horY, sun, moon, V.camY * 0.004); } else skyCv.style.visibility = 'hidden'; }
+    t0 = performance.now(); if (sky) { if (surfY > 0) { skyCv.style.visibility = ''; sky.draw(G.T, S.e, horY, sun, moon, V.camY * 0.004, (SURF - 40 - V.cam0) * base.sc); } else skyCv.style.visibility = 'hidden'; }
     V.labHot = !G.labSeen && G.st.sales > 0 && !Z.dir;
     PROF.s += performance.now() - t0; t0 = performance.now(); render(); PROF.r += performance.now() - t0;
     if (zv) fx.style.opacity = (zv.e * 0.95).toFixed(3); else if (fx.style.opacity !== '0') fx.style.opacity = '0';

@@ -32,6 +32,9 @@ export const BEACH = ZONE.k === 'plage';
 export const NEON = !BEACH;
 // Échelle d'affichage du dôme et de la raffinerie (plus imposants en nuit cosmique).
 export const DS = NEON ? 1.52 : 1, RF = NEON ? 1.16 : 1;
+// Repères de la raffinerie (unités locales, avant l'échelle RF) : portail, entrée du brut, sortie du raffiné, fumée.
+// Mis à jour quand l'illustration peinte remplace le dessin en code.
+export const REFG = { cx: 4, cy: -50, r: 13, ix: -27, iy: -36, ox: 21, oy: -18.4, top: -104, smx: -4, smy: -99 };
 // Percée du noyau : profondeur à atteindre (un creuseur doit y être allé) et prix de la sonde thermique.
 export const CORE = { dep: DEPTH - 80, cost: ZONE.core };
 export const LAB_X = 60;                 // centre du dôme

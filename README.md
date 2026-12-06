@@ -112,6 +112,23 @@ La Prairie se joue sous un ciel de nuit cosmique :
 
 Tout est procédural et pré-rendu là où c'est possible (montagnes, sous-sol) : le coût par image reste celui de quelques images et halos. La Plage garde son ciel de jour.
 
+### Illustrations peintes
+
+Le décor et les organismes sont des illustrations peintes, animées par le code :
+
+- **Ciel** : l'image est passée en texture au shader. Le couchant est calé sur l'horizon et la nébuleuse sur le haut de l'écran, avec un fondu entre les deux. Le shader ajoute le scintillement des étoiles.
+- **Décor** : montagnes, herbe fleurie (découpée en tranches qui suivent le relief), dôme (ADN et bulles animés dans le tube), raffinerie (le plasma tourne dans le portail et le brut gravite autour).
+- **Organismes** :
+  - escargot : corps qui s'étire, coquille qui tangue ;
+  - ver et serpent : tête, anneaux et queue posés le long de leur trajet en tranches fines, donc ils se plient dans les galeries ;
+  - taupe et fourmis : quatre poses.
+- **Serpent** : 8 robes, l'émeraude d'origine et 7 recolorations calculées une fois.
+- **Objets** : minerais bruts et pièces.
+
+Les originaux sont dans `art/src`. `python3 tools/art.py` les détoure, les recadre, découpe les planches, les ramène à la bonne taille dans `img/` (WebP, environ 1 Mo en tout) et écrit `src/artlist.js` (chemins versionnés et repères). Lancez ensuite `node tools/stamp.mjs`.
+
+Les images se chargent en arrière-plan. Tant qu'une image manque, son ancien dessin en code reste affiché. L'adresse `?noart` force les dessins en code, pour comparer.
+
 ## Noyau terrestre et zones
 
 Tout au fond de la carte, sous la dernière couche, une cavité s'ouvre sur le **noyau terrestre** : plasma qui circule, couronne qui pulse, protubérances et braises qui montent. On y descend en faisant défiler le terrain jusqu'en bas.
@@ -194,7 +211,9 @@ Ajoutez `?admin` à l'adresse (par exemple https://zeynzer.github.io/Organical-/
 | `src/world.js` | Génération du sous-sol, minerais enfouis, creusage |
 | `src/game.js` | État, vers, escargots, raffinerie, vente, stimulation, objectifs, sauvegarde |
 | `src/goals.js` | Objectifs en chaîne |
-| `src/sky.js` | Ciel en shader WebGL (soleil, nuages, étoiles, lune) |
+| `src/sky.js` | Ciel en shader WebGL (soleil, nuages, étoiles, lune ; ciel peint en texture) |
+| `src/art.js`, `src/artlist.js` | Chargement des illustrations peintes, réductions nettes mises en cache, recoloration |
+| `src/chain.js` | Corps peints articulés (ver, serpent) posés le long de leur trajet |
 | `src/audio.js` | Sons synthétisés (Web Audio) |
 | `src/render.js` | Rendu de la scène (paysage, sous-sol, lumières du jour et de la nuit) |
 | `src/worm.js`, `src/snail.js`, `src/fauna.js` | Rendu procédural des organismes (ver, larve, escargot, taupe, serpent, fourmis, fourmilière) |

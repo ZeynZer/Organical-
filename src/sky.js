@@ -80,6 +80,25 @@ void main(){
   gl_FragColor=vec4(col,1.);
 }`;
 
+// Ciel peint (image) : le bas de l'image (couchant) est calé sur l'horizon, le haut (nébuleuse) sur le haut de l'écran
+// au repos ; entre les deux, fondu doux. Par-dessus : étoiles qui scintillent, lueur du couchant qui respire.
+const FST = `precision mediump float;
+uniform vec2 uRes,uTS;uniform float uT,uHor,uTop,uCam;uniform sampler2D uTex;
+float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+vec3 tx(vec2 uv){return texture2D(uTex,clamp(uv,vec2(.001),vec2(.999))).rgb;}
+void main(){
+  vec2 p=gl_FragCoord.xy;float s=max(uRes.x/uTS.x,uTop/uTS.y*.62),hy=p.y-uHor+uCam;
+  float u=(p.x-uRes.x*.5)/(uTS.x*s)+.5,vb=hy/(uTS.y*s)+.012,vt=1.-(uTop-hy)/(uTS.y*s);
+  float w=uTop>=uTS.y*s?0.:smoothstep(.3,.8,hy/uTop);
+  vec3 col=mix(tx(vec2(u,vb)),tx(vec2(u,vt)),w);
+  float l=dot(col,vec3(.3,.5,.2));
+  vec2 g=floor(p/3.);float r=h(g);
+  col*=1.+smoothstep(.6,.95,l)*.45*sin(uT*(1.3+r*2.5)+r*50.);
+  col+=vec3(.8,.9,1.)*step(.993,r)*smoothstep(.55,.1,length(fract(p/3.)-.5))*(.5+.5*sin(uT*(2.+r*3.)+r*70.))*.6*smoothstep(0.,.06,hy/uRes.y);
+  vec2 sd=vec2((p.x/uRes.x-.82)*uRes.x/uRes.y,hy/uRes.y);col+=vec3(1.,.6,.8)*exp(-length(sd)*9.)*.08*(.8+.2*sin(uT*.7));
+  gl_FragColor=vec4(col,1.);
+}`;
+
 export function createSky(cv) {
   const gl = cv.getContext('webgl', { antialias: false, alpha: false, premultipliedAlpha: false, preserveDrawingBuffer: false });
   if (!gl) return null;
@@ -89,13 +108,27 @@ export function createSky(cv) {
   gl.useProgram(pr);
   const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
   const loc = gl.getAttribLocation(pr, 'p'); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
-  const U = {}; for (const k of ['uRes', 'uT', 'uHor', 'uE', 'uCam', 'uSun', 'uMoon']) U[k] = gl.getUniformLocation(pr, k);
-  let s = 0.5;
+  let U = {}; const uni = () => { U = {}; for (const k of ['uRes', 'uT', 'uHor', 'uE', 'uCam', 'uSun', 'uMoon', 'uTS', 'uTop', 'uTex']) U[k] = gl.getUniformLocation(pr, k); }; uni();
+  let s = 0.5, img = null, cw = 0, ch = 0, dp = 1;
+  const size = () => { s = img ? Math.min(1.5, dp) : Math.min(0.75, Math.max(0.5, dp * 0.34)); cv.width = Math.round(cw * s); cv.height = Math.round(ch * s); gl.viewport(0, 0, cv.width, cv.height); };
   return {
-    resize(w, h, dpr) { s = Math.min(0.75, Math.max(0.5, dpr * 0.34)); cv.width = Math.round(w * s); cv.height = Math.round(h * s); gl.viewport(0, 0, cv.width, cv.height); },
+    resize(w, h, dpr) { cw = w; ch = h; dp = dpr; size(); },
+    // Image du ciel : remplace le ciel calculé (garde le ciel calculé si la compilation échoue).
+    setImage(im) {
+      try {
+        const p2 = gl.createProgram(); gl.attachShader(p2, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(p2, sh(gl.FRAGMENT_SHADER, FST)); gl.bindAttribLocation(p2, 0, 'p'); gl.linkProgram(p2);
+        if (!gl.getProgramParameter(p2, gl.LINK_STATUS)) return;
+        const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, im);
+        for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+        pr = p2; gl.useProgram(pr); const l2 = gl.getAttribLocation(pr, 'p'); gl.enableVertexAttribArray(l2); gl.vertexAttribPointer(l2, 2, gl.FLOAT, false, 0, 0);
+        uni(); gl.uniform1i(U.uTex, 0); img = { w: im.naturalWidth || im.width, h: im.naturalHeight || im.height }; size();
+      } catch (e) { /* ciel calculé conservé */ }
+    },
     // horY : position de l'horizon en pixels CSS depuis le haut ; sun/moon en pixels CSS.
-    draw(T, e, horY, sun, moon, cam) {
+    draw(T, e, horY, sun, moon, cam, top) {
       const H = cv.height;
+      if (img) { gl.uniform2f(U.uRes, cv.width, H); gl.uniform1f(U.uT, T); gl.uniform1f(U.uHor, H - horY * s); gl.uniform1f(U.uTop, Math.max(40, top) * s); gl.uniform1f(U.uCam, cam * 0); gl.uniform2f(U.uTS, img.w, img.h); gl.drawArrays(gl.TRIANGLES, 0, 3); return; }
       gl.uniform2f(U.uRes, cv.width, H); gl.uniform1f(U.uT, T); gl.uniform1f(U.uE, e); gl.uniform1f(U.uCam, cam);
       gl.uniform1f(U.uHor, H - horY * s); gl.uniform2f(U.uSun, sun[0] * s, H - sun[1] * s); gl.uniform2f(U.uMoon, moon[0] * s, H - moon[1] * s);
       gl.drawArrays(gl.TRIANGLES, 0, 3);

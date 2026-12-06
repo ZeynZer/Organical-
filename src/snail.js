@@ -2,6 +2,7 @@
 import { TAU, grad, lin, hash, makeCanvas } from './util.js';
 import { blitOre } from './sprites.js';
 import { CARRIER } from './config.js';
+import { art, scaled } from './art.js';
 
 const SR = 10; // rayon de la coquille
 const SHELLS = new Map(); let shell = null;
@@ -40,7 +41,23 @@ function stalk(c, o, a, T, ph) {
 export function drawSnail(c, x, y, dir, ph, T, load, K, scale = 1) {
   if (CARRIER.k === 'crabe') drawCrab(c, x, y, dir, ph, T, load, scale); else drawSnailRaw(c, x, y, dir, ph, T, load, K, scale);
 }
+// Escargot peint : corps qui s'étire et se contracte en rampant, coquille qui tangue par-dessus, brut porté sur le dos.
+const SW = 36;
+function drawSnailArt(c, x, y, dir, ph, T, load, K, scale) {
+  const B = art('escargot_corps'), S = art('escargot_coquille'); if (!B || !S) return false;
+  c.save(); c.translate(x, y); c.scale(dir * scale, scale);
+  c.fillStyle = 'rgba(0,0,0,.25)'; c.beginPath(); c.ellipse(0, 0.6, 17, 2, 0, 0, TAU); c.fill();
+  const st = 1 + Math.sin(ph) * 0.045, bh = (SW * B.h) / B.w, kx = K * scale * 1.6;
+  c.drawImage(scaled('escargot_corps', SW * kx), -SW / 2, 0.8 - bh, SW * st, bh * (2 - st));
+  const sw = SW * 0.665, sh = (sw * S.h) / S.w, bob = Math.sin(ph) * 0.4;
+  c.save(); c.translate(-SW / 2 + SW * 0.109 + sw / 2, 0.8 - bh + sh / 2 + bob); c.rotate(-0.04 + Math.sin(ph) * 0.025);
+  c.drawImage(scaled('escargot_coquille', sw * kx), -sw / 2, -sh / 2, sw, sh);
+  if (load && load.length) for (let i = 0; i < load.length; i++) { const it = load[i]; blitOre(c, 'raw', it.o, (i - (load.length - 1) / 2) * 5.2, -sh / 2 - 1.6 - (i % 2) * 1.2, 3.1, it.v); }
+  c.restore(); c.restore();
+  return true;
+}
 export function drawSnailRaw(c, x, y, dir, ph, T, load, K, scale = 1) {
+  if (drawSnailArt(c, x, y, dir, ph, T, load, K, scale)) return;
   K = Math.round(K * 4) / 4; if (!shell || shell.K !== K) { shell = SHELLS.get(K); if (!shell) bakeShell(K); }
   c.save(); c.translate(x, y); c.scale(dir * scale, scale);
   const sx = 1 + Math.sin(ph) * 0.05;

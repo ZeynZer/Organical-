@@ -1,6 +1,6 @@
 // Rendu de la scène. Le ciel est un shader WebGL derrière ce canvas (zones transparentes) ;
 // ici : paysage en couches, sous-sol, minerais, bâtiments, créatures, lumière du jour et de la nuit, effets.
-import { W, SURF, H, Y0, LAB_X, HOLES, FX, FORGE, AUTO_LVL, ANT_X, BIOMES, biomeAt, EVENTS, SKINS, BEACH, NEON, CORE_GAP, CORE_VIS, CORE, ZONE, NEXT_ZONE } from './config.js';
+import { W, SURF, H, Y0, LAB_X, HOLES, FX, REFG, RF, FORGE, AUTO_LVL, ANT_X, BIOMES, biomeAt, EVENTS, SKINS, BEACH, NEON, CORE_GAP, CORE_VIS, CORE, ZONE, NEXT_ZONE } from './config.js';
 import { TAU, clamp, rgba, lite, grad, lin, rrect, fmt, fm, seeded, hash, ease, vn, makeCanvas } from './util.js';
 import { surfAt, world, ensureComp, recompose } from './world.js';
 import { blitOre, blitGlow, blitSoft, blitCoin, getK } from './sprites.js';
@@ -10,6 +10,7 @@ import { drawSnail } from './snail.js';
 import { drawLab, drawLabLights, drawRefinery, drawRefineryLights } from './buildings.js';
 import { G, pat, wormPts, pilePos, stockValue, diggers, coreState } from './game.js';
 import { drawCore, CX as CORE_X } from './core.js';
+import { art, scaled } from './art.js';
 
 export const V = { c: null, dpr: 1, sc: 1, offX: 0, camY: 0, viewH: 0, cssW: 0, cssH: 0, cam0: 0, marks: [], hud: { x: 0, y: 0 }, sun: null, labHot: false };
 
@@ -31,7 +32,19 @@ const BACK = [], FRONT = [], DAISY = [], FLIES = [];
   if (BEACH) { DAISY.length = 0; for (let i = 0, n = 0; i < 120 && n < 22; i++) { const x = 6 + r() * (W - 12); if (HOLES.some((h) => Math.abs(x - h) < 8) || Math.abs(x - LAB_X) < 62 || Math.abs(x - FX) < 40) continue; n++; DAISY.push({ x, t: r() < 0.3 ? 'star' : 'shell', a: (r() - 0.5) * 1.2, s: 0.7 + r() * 0.6, col: [[255, 214, 200], [250, 240, 226], [255, 176, 150], [236, 196, 255]][(r() * 4) | 0] }); } }
   for (let i = 0; i < 16; i++) FLIES.push({ x: r() * W, y: 6 + r() * 40, s: r() * 10, f: 0.3 + r() * 0.5 });
 }
+// Herbe peinte : bande répétée, découpée en tranches étroites qui épousent le relief.
+const GTW = 150;
+function grassArt(c, T, xl, xr) {
+  const e = art('herbe'), cv = e && scaled('herbe', GTW * getK()); if (!cv) return false;
+  const gh = (GTW * e.h) / e.w, st = GTW / 24, sw = cv.width / 24;
+  for (let x = Math.floor(xl / st) * st; x < xr; x += st) {
+    const i = ((Math.round(x / st) % 24) + 24) % 24, y = surfAt(x + st / 2) + 7 - gh;
+    c.drawImage(cv, i * sw, 0, sw, cv.height, x, y, st + 0.35, gh);
+  }
+  return true;
+}
 function grass(c, groups, T, front) {
+  if (NEON && art('herbe')) { if (front) { groups = groups.slice(0, 2); } else return; }
   c.lineCap = 'round'; c.lineWidth = front ? 0.8 : 1.05;
   const holes = G.worms.map((w) => w.hx);
   for (const g of groups) {
@@ -45,6 +58,7 @@ function grass(c, groups, T, front) {
   }
   if (!front) return;
   if (BEACH) { for (const d of DAISY) shellAt(c, d); return; }
+  if (NEON && art('herbe')) return;
   for (const d of DAISY) {
     const by = surfAt(d.x), sw = Math.sin(T * 1.3 + d.x * 0.04) * 1.2, tx = d.x + sw, ty = by - d.h;
     c.strokeStyle = NEON ? '#1f4a44' : '#5d8a3e'; c.lineWidth = 0.6; c.beginPath(); c.moveTo(d.x, by); c.quadraticCurveTo(d.x, by - d.h * 0.5, tx, ty); c.stroke();
@@ -128,9 +142,17 @@ function bakeRange(R, i) {
 }
 function mountains(c, T, k, xl, xr, horW) {
   c.globalCompositeOperation = 'lighter';
-  blitGlow(c, [170, 110, 255], W * 0.66, horW + 20, 190, 0.3); blitGlow(c, [255, 190, 220], W * 0.66, horW + 26, 60, 0.4);
+  const gx = W * (art('montagnes') ? 0.8 : 0.66);
+  blitGlow(c, [170, 110, 255], gx, horW + 20, 190, 0.3); blitGlow(c, [255, 190, 220], gx, horW + 26, 60, 0.4);
   c.globalCompositeOperation = 'source-over';
-  RANGES.forEach((R, i) => {
+  const ma = art('montagnes');
+  if (ma) {
+    const mw = MX1 - MX0, mh = (mw * ma.h) / ma.w, cv = scaled('montagnes', mw * getK());
+    c.drawImage(cv, MX0, SURF + 6 + k * 0.22 - mh, mw, mh);
+    c.globalCompositeOperation = 'lighter';
+    c.fillStyle = lin(c, 0, SURF - 40, 0, SURF + 4, [[0, 'rgba(150,110,255,0)'], [0.7, 'rgba(170,120,255,.16)'], [1, 'rgba(150,110,255,0)']]);
+    c.fillRect(xl, SURF - 40, xr - xl, 44); c.globalCompositeOperation = 'source-over';
+  } else RANGES.forEach((R, i) => {
     const y0 = i === 2 ? SURF - 4 + k * R.k : horW + R.dy + k * R.k, B = MB[i] || (MB[i] = bakeRange(R, i));
     c.drawImage(B.cv, MX0, y0 - B.top, MX1 - MX0, B.h);
     // Brume de vallée.
@@ -431,7 +453,7 @@ export function render() {
   }
   if (G.ev.length) events(c, T, camY, viewH);
   // Labo (dôme + sous-sol), raffinerie, terriers, tas.
-  grass(c, BACK, T, false);
+  if (!(NEON && grassArt(c, T, xl, xr))) grass(c, BACK, T, false);
   const lo = surfAt(LAB_X) + 1, ro = surfAt(FX) + 1;
   drawLab(c, LAB_X, lo, T, camY, viewH, V.labHot);
   if (surfVis) drawRefinery(c, FX, ro, T, G.forge);
@@ -553,8 +575,8 @@ export function render() {
   for (const e of G.ev) if (!e.done && e.y > camY - 30 && e.y < camY + viewH + 30) pill(c, e.x, e.y - (e.k === 'geode' ? 30 : e.r + 15) + Math.sin(T * 2.2) * 1.2, e.k === 'bloc' ? `Bloc ${/^[AEIOUÉ]/.test(e.o.n) ? 'd\'' : 'de '}${e.o.n.toLowerCase()} · touchez pour aider` : EVENTS[e.k].n, true, 7.5);
   if (surfVis) {
     const sv = stockValue(), auto = FORGE(G.forgeLvl).auto;
-    if (G.forge.stock.length) pill(c, FX + 2, ro - 114 + Math.sin(T * 2.6) * (auto ? 0 : 1.2), auto ? fmt(sv) : 'Toucher pour vendre · ' + fmt(sv), false, 8, true);
-    else if (G.forge.cur || G.forge.queue.length) pill(c, FX + 2, ro - 114, 'Raffinage · ' + (G.forge.queue.length + (G.forge.cur ? 1 : 0)) + ' brut', false, 7, true);
+    if (G.forge.stock.length) pill(c, FX + 2, ro + (REFG.top - 12) * RF + Math.sin(T * 2.6) * (auto ? 0 : 1.2), auto ? fmt(sv) : 'Toucher pour vendre · ' + fmt(sv), false, 8, true);
+    else if (G.forge.cur || G.forge.queue.length) pill(c, FX + 2, ro + (REFG.top - 12) * RF, 'Raffinage · ' + (G.forge.queue.length + (G.forge.cur ? 1 : 0)) + ' brut', false, 7, true);
     if (V.labHot) pill(c, LAB_X, lo - 112 + Math.sin(T * 2.4) * 1.5, 'Entrez dans le labo', true, 8);
   }
   for (const p of G.pops) { const e = (T - p.t0) / (p.d || 1.4); c.globalAlpha = Math.max(0, 1 - e * e); c.font = `700 ${p.big === 2 ? 14 : p.big ? 12 : 9}px "Exo 2",ui-sans-serif,sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineWidth = 2.6; c.strokeStyle = 'rgba(4,14,24,.75)'; const y = p.y - ease(Math.min(1, e * 1.5)) * 16; c.strokeText(p.txt, p.x, y); c.fillStyle = p.col || '#bff3ff'; c.fillText(p.txt, p.x, y); c.globalAlpha = 1; }
