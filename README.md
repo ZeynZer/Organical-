@@ -106,11 +106,11 @@ La Prairie se joue sous un ciel de nuit cosmique :
 
 - **Ciel** (shader) : nébuleuse en volutes violettes et bleues, étoiles à aigrettes, lueur rose au ras de l'horizon.
 - **Paysage** : trois chaînes de montagnes aux crêtes éclairées et versants striés (cuites une fois en image), brume de vallée, herbe sombre, fleurs et lucioles lumineuses.
-- **Sous-sol** : terre presque noire pailletée ; les galeries deviennent des rivières bioluminescentes bleues ; grandes grappes de cristaux lumineux (violet, ambre, bleu, cyan) qui restent visibles même traversées par une galerie.
+- **Sous-sol** : la terre d'origine est conservée ; les galeries restent de la terre, parsemées de petits points de lumière bleue.
 - **Bâtiments** : dôme agrandi avec double hélice lumineuse, raffinerie à portail bleu et emblème de cristal violet, complexe souterrain sur trois étages (Générateur d'organismes, Centre de contrôle, Évolution).
 - **Interface** : verre bleu nuit, liserés néon cyan vers violet, halos.
 
-Tout est procédural et pré-rendu là où c'est possible (montagnes, grappes, sous-sol) : le coût par image reste celui de quelques images et halos. La Plage garde son ciel de jour.
+Tout est procédural et pré-rendu là où c'est possible (montagnes, sous-sol) : le coût par image reste celui de quelques images et halos. La Plage garde son ciel de jour.
 
 ## Noyau terrestre et zones
 

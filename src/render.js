@@ -197,7 +197,6 @@ world.overlay = (g, x0, y0, w, h) => {
     const L = TB[b]; if (!L) continue;
     for (let i = 0; i < L.length; i += 4) {
       const x = L[i], y = L[i + 1], m = L[i + 3], r = 5 * m; if (x + r < x0 || x - r > x0 + w || y + r < y0 || y - r > y0 + h) continue;
-      if (NEON) { blitGlow(g, [40, 110, 255], x, y, r * 2, 0.04); blitGlow(g, TCOL, x, y, r * 1.5, 0.055 * (0.85 + 0.15 * m)); continue; }
       blitGlow(g, TCOL, x, y, r, 0.088 * (0.85 + 0.15 * m));
       const cr = 0.45 * m; g.fillStyle = 'rgba(190,245,255,.35)'; g.fillRect(x - cr, y - cr, 2 * cr, 2 * cr);
     }
@@ -213,7 +212,7 @@ function trails(c, T, camY, viewH) {
     const L = TB[b]; if (!L) continue;
     for (let i = 0; i < L.length; i += 4) {
       // Impulsion : cos^12 de la phase, nulle les trois quarts du temps.
-      let p = Math.cos(L[i + 2] * (NEON ? 0.09 : 0.045) + ph0); if (p < 0.78) continue; p *= p; p *= p * p; p *= p; // ^12
+      let p = Math.cos(L[i + 2] * 0.045 + ph0); if (p < 0.78) continue; p *= p; p *= p * p; p *= p; // ^12
       const x = L[i], y = L[i + 1], m = L[i + 3], f = 0.85 + 0.15 * m;
       blitGlow(c, TCOL, x, y, (5 + p * 4) * m, Math.min(1, p * 0.385 * f));
       const r = 0.45 * m; c.fillStyle = `rgba(190,245,255,${(p * 0.6).toFixed(2)})`; c.fillRect(x - r, y - r, 2 * r, 2 * r);
@@ -321,7 +320,7 @@ export function render() {
   const { c, dpr, sc, offX, cssW, cssH } = V, camY = V.camY + (qk ? Math.sin(G.T * 63) * qk : 0), viewH = V.viewH, T = G.T, K = getK(), S = V.sun;
   c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, cssW, cssH);
   const sy = (SURF - camY) * sc, xl = -offX / sc - 2, xr = (cssW - offX) / sc + 2;
-  c.fillStyle = NEON ? '#120c10' : '#22150d'; c.fillRect(0, Math.max(0, sy + 4 * sc), cssW, cssH);
+  c.fillStyle = '#22150d'; c.fillRect(0, Math.max(0, sy + 4 * sc), cssW, cssH);
   c.setTransform(dpr * sc, 0, 0, dpr * sc, dpr * offX, -dpr * sc * camY);
   const k = camY - V.cam0, horW = SURF - 40 + k * 0.5, surfVis = camY < SURF + 30;
   if (surfVis) {

@@ -12,7 +12,6 @@ for (let x = 0; x <= W; x++) { SX.push(surfAt(x)); WB.push((vn(x * 0.025, 3.7) -
 // Calées sur les biomes : terreau, argile, grottes de cristal (marne mauve), nappe (roche bleutée), basalte.
 // Plage : sable sec, sable mouillé, grès, récif fossile (gris-vert), grotte marine, basalte.
 const LAY = BEACH ? [[0, [206, 168, 110]], [30, [168, 128, 84]], [300, [146, 108, 76]], [680, [86, 112, 116]], [950, [52, 80, 102]], [1200, [54, 42, 42]]]
-  : NEON ? [[0, [24, 18, 18]], [30, [33, 24, 22]], [300, [40, 27, 25]], [680, [36, 27, 48]], [950, [22, 29, 46]], [1200, [40, 24, 22]]]
   : [[0, [44, 30, 22]], [30, [86, 58, 40]], [300, [122, 74, 46]], [680, [104, 90, 106]], [950, [62, 76, 92]], [1200, [54, 42, 42]]];
 export function layerCol(d, x) {
   const w = d + (d > 20 ? WB[clamp(x | 0, 0, W)] : 0);
@@ -39,7 +38,7 @@ function compose(x0, y0, w, h, force) {
   const sw = Math.min(world.comp.width - sx0, Math.ceil(w * R) + 2), sh = Math.min(world.comp.height - sy0, Math.ceil(h * R) + 2); if (sw <= 0 || sh <= 0) return;
   g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(sx0, sy0, sw, sh);
   g.drawImage(world.cav, sx0, sy0, sw, sh, sx0, sy0, sw, sh); g.drawImage(world.soil, sx0, sy0, sw, sh, sx0, sy0, sw, sh);
-  g.setTransform(R, 0, 0, R, 0, -Y0 * R); if (!NEON) { g.fillStyle = darkG; g.fillRect(sx0 / R, sy0 / R + Y0, sw / R, sh / R); }
+  g.setTransform(R, 0, 0, R, 0, -Y0 * R); g.fillStyle = darkG; g.fillRect(sx0 / R, sy0 / R + Y0, sw / R, sh / R);
   // Couche fixe ajoutée par le rendu (lueurs des galeries), cuite dans l'image pour ne pas la redessiner à chaque image.
   if (world.overlay) { g.save(); g.beginPath(); g.rect(sx0 / R, sy0 / R + Y0, sw / R, sh / R); g.clip(); world.overlay(g, sx0 / R, sy0 / R + Y0, sw / R, sh / R); g.restore(); }
 }
@@ -80,9 +79,7 @@ export function genWorld(R) {
       let k = 0.74 + n * 0.46 + (m - 0.5) * 0.18; if (d < 6) k *= 0.45 + 0.55 * Math.max(0, d) / 6;
       const al = clamp((d + 2) / 2, 0, 1) * 255;
       D[o] = col[0] * k; D[o + 1] = col[1] * k; D[o + 2] = col[2] * k; D[o + 3] = al;
-      if (NEON) { const q = 0.45 + n * 0.8 + (m - 0.5) * 0.3; E[o] = 6 + 14 * q; E[o + 1] = 30 + 70 * q; E[o + 2] = 110 + 120 * q; }
-      else { E[o] = col[0] * k * 0.2 + 6; E[o + 1] = col[1] * k * 0.19 + 7; E[o + 2] = col[2] * k * 0.2 + 9; }
-      E[o + 3] = al;
+      E[o] = col[0] * k * 0.2 + 6; E[o + 1] = col[1] * k * 0.19 + 7; E[o + 2] = col[2] * k * 0.2 + 9; E[o + 3] = al;
     }
   }
   const soil = makeCanvas(W * R, h * R), cav = makeCanvas(W * R, h * R);
@@ -91,12 +88,11 @@ export function genWorld(R) {
   tc.putImageData(B, 0, 0); cx.imageSmoothingQuality = 'high'; cx.drawImage(tmp, 0, 0, cav.width, cav.height);
   // Parois de galerie : légère humidité sur la cavité.
   cx.setTransform(R, 0, 0, R, 0, -Y0 * R);
-  for (let i = 0; i < 2600; i++) { const x = R0() * W, y = SURF + R0() * (H - SURF); cx.fillStyle = NEON ? `rgba(150,235,255,${0.18 + R0() * 0.5})` : `rgba(255,220,190,${0.03 + R0() * 0.05})`; cx.fillRect(x, y, 0.6, 0.6); }
-  // Galeries bioluminescentes : courants plus clairs et paillettes dans la cavité (révélés en creusant).
+  for (let i = 0; i < 2600; i++) { const x = R0() * W, y = SURF + R0() * (H - SURF); cx.fillStyle = `rgba(255,220,190,${0.03 + R0() * 0.05})`; cx.fillRect(x, y, 0.6, 0.6); }
+  // Petits points de lumière bleue dans les galeries (révélés en creusant) : la terre reste de la terre.
   if (NEON) {
     const R3 = seeded(53); cx.globalCompositeOperation = 'lighter';
-    for (let i = 0; i < 420; i++) { let x = R3() * W, y = SURF + R3() * (H - SURF), a = R3() * TAU; cx.strokeStyle = `rgba(60,170,255,${0.03 + R3() * 0.05})`; cx.lineWidth = 1 + R3() * 2.5; cx.beginPath(); cx.moveTo(x, y); for (let s2 = 0; s2 < 8; s2++) { a += (R3() - 0.5) * 0.8; x += Math.cos(a) * 4; y += Math.sin(a) * 4; cx.lineTo(x, y); } cx.stroke(); }
-    for (let i = 0; i < 2200; i++) { const x = R3() * W, y = SURF + R3() * (H - SURF), r = 0.3 + R3() * 0.6; cx.fillStyle = R3() < 0.15 ? 'rgba(255,255,255,.9)' : `rgba(120,220,255,${0.4 + R3() * 0.5})`; cx.fillRect(x - r / 2, y - r / 2, r, r); }
+    for (let i = 0; i < 1700; i++) { const x = R3() * W, y = SURF + R3() * (H - SURF), r = 0.4 + R3() * 0.6; cx.fillStyle = R3() < 0.2 ? 'rgba(220,250,255,.9)' : `rgba(90,200,255,${0.45 + R3() * 0.5})`; cx.beginPath(); cx.arc(x, y, r, 0, TAU); cx.fill(); }
     cx.globalCompositeOperation = 'source-over';
   }
   sx.setTransform(R, 0, 0, R, 0, -Y0 * R);
@@ -140,7 +136,7 @@ export function genWorld(R) {
   sx.lineCap = 'round'; sx.lineJoin = 'round';
   while (br.length) {
     let [x, y, a, len, w] = br.pop();
-    sx.strokeStyle = NEON ? `rgba(120,96,130,${0.1 + w * 0.2})` : `rgba(208,172,122,${0.12 + w * 0.22})`; sx.lineWidth = w; sx.beginPath(); sx.moveTo(x, y);
+    sx.strokeStyle = `rgba(208,172,122,${0.12 + w * 0.22})`; sx.lineWidth = w; sx.beginPath(); sx.moveTo(x, y);
     for (let s = 0; s < len; s += 2.5) {
       a += (R0() - 0.5) * 0.55; a += (Math.PI / 2 - a) * 0.04; x += Math.cos(a) * 2.5; y += Math.sin(a) * 2.5; sx.lineTo(x, y);
       if (w > 0.25 && R0() < 0.06) br.push([x, y, a + (R0() < 0.5 ? -1 : 1) * (0.5 + R0() * 0.6), len * 0.5 * R0() + 5, w * 0.6]);
@@ -180,31 +176,8 @@ export function genWorld(R) {
   addOre(HOLES[0] - 20, SURF + 94, ORES[1], 5.2);
   // Minerais recouverts par l'étage ajouté du complexe : retirés des bandes (index conservés pour les sauvegardes).
   for (let b = 0; b < world.bands.length; b++) { const L = world.bands[b]; if (L) world.bands[b] = L.filter((i) => { const o = world.ores[i]; return !inLab(o.x, o.y - SURF, 6); }); }
-  if (NEON) {
-    crystals();
-    // Assombrissement de profondeur cuit dans la terre seule : les galeries gardent leur bleu vif.
-    const sx = world.sx, g = sx.createLinearGradient(0, SURF + 20, 0, SURF + 1600); g.addColorStop(0, 'rgba(4,3,8,0)'); g.addColorStop(0.15, 'rgba(4,3,8,.3)'); g.addColorStop(1, 'rgba(4,3,8,.62)');
-    sx.globalCompositeOperation = 'source-atop'; sx.fillStyle = g; sx.fillRect(0, SURF, W, H - SURF); sx.globalCompositeOperation = 'source-over';
-  }
 }
 
-// Nuit cosmique : grandes grappes de cristaux lumineux enchâssées dans la terre (générateur à part, décor seul).
-const BIG = [[176, 96, 255], [255, 170, 60], [70, 150, 255], [90, 230, 255], [236, 110, 255]];
-function crystals() {
-  const R = seeded(71), sx = world.sx, K = world.R;
-  for (let i = 0; i < 30; i++) {
-    const y = SURF + 60 + Math.pow(R(), 1.25) * (H - SURF - 110), x = 18 + R() * (W - 36), col = BIG[(R() * BIG.length) | 0], sc = 2.3 + R() * 1.6 + (y - SURF) / 1400, n = 8 + ((R() * 5) | 0);
-    if (inLab(x, y - SURF, 30) || Math.abs(x - FX) < 44 && y < SURF + 70) { R(); continue; }
-    // Roche éclairée autour de la grappe (dans la terre), grappe elle-même en image à part : les galeries ne l'effacent pas.
-    const g = sx.createRadialGradient(x, y - 4 * sc, 0, x, y - 4 * sc, 18 * sc); g.addColorStop(0, rgba(col, 0.26)); g.addColorStop(1, rgba(col, 0));
-    sx.fillStyle = g; sx.fillRect(x - 18 * sc, y - 22 * sc, 36 * sc, 36 * sc);
-    const bw = 30 * sc, bh = 26 * sc, cv = makeCanvas(Math.ceil(bw * K), Math.ceil(bh * K)), cg = cv.getContext('2d');
-    cg.setTransform(K, 0, 0, K, bw / 2 * K, (bh - 5 * sc) * K); cluster(cg, 0, 0, col, sc, n, R);
-    // Cœur lumineux qui transparaît dans les prismes.
-    cg.globalCompositeOperation = 'source-atop'; const gl = cg.createRadialGradient(0, -6 * sc, 0, 0, -6 * sc, 12 * sc); gl.addColorStop(0, rgba(lite(col, 0.55), 0.85)); gl.addColorStop(0.5, rgba(col, 0.35)); gl.addColorStop(1, rgba(col, 0)); cg.fillStyle = gl; cg.fillRect(-15 * sc, -21 * sc, 30 * sc, 26 * sc); cg.globalCompositeOperation = 'source-over';
-    world.deco.push({ x, y, col, s: sc * 1.15, ph: R() * 9, t: 'big', img: cv, iw: bw, ih: bh, oy: bh - 5 * sc });
-  }
-}
 // Grappe de cristaux (n prismes) posée en (x, y).
 function cluster(sx, x, y, col, sc, n, R) {
   sx.save(); sx.translate(x, y);
@@ -317,7 +290,7 @@ function biomes(sx) {
 export function carve(x, y, r) {
   const sx = world.sx;
   sx.globalCompositeOperation = 'destination-out'; sx.beginPath(); sx.arc(x, y, r, 0, TAU); sx.fill();
-  sx.globalCompositeOperation = 'source-atop'; sx.strokeStyle = NEON ? 'rgba(90,210,255,.06)' : 'rgba(16,8,4,.045)'; sx.lineWidth = NEON ? 2.4 : 1.4; sx.beginPath(); sx.arc(x, y, r + (NEON ? 1.1 : 0.7), 0, TAU); sx.stroke();
+  sx.globalCompositeOperation = 'source-atop'; sx.strokeStyle = 'rgba(16,8,4,.045)'; sx.lineWidth = 1.4; sx.beginPath(); sx.arc(x, y, r + 0.7, 0, TAU); sx.stroke();
   sx.globalCompositeOperation = 'source-over';
   markDirty(x - r - 3, y - r - 3, r * 2 + 6, r * 2 + 6);
 }
