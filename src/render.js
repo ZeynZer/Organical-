@@ -97,9 +97,9 @@ function ridge(c, y0, amp, f, ph, xl, xr, col, trees) {
 }
 // Nuit cosmique : trois chaînes de montagnes aux crêtes vives, liseré de lumière violette, brume dans les vallées.
 const RANGES = [
-  { a: 200, f: 0.016, ph: 0.6, col: [58, 60, 140], rim: [210, 170, 255], ra: 0.6, k: 0, dy: 34 },
-  { a: 130, f: 0.024, ph: 2.9, col: [36, 32, 96], rim: [255, 150, 220], ra: 0.45, k: 0.1, dy: 40 },
-  { a: 46, f: 0.04, ph: 5.1, col: [22, 17, 46], rim: [130, 150, 255], ra: 0.3, k: 0.18, dy: 0 },
+  { a: 200, f: 0.016, ph: 0.6, col: [40, 54, 126], rim: [215, 180, 255], ra: 0.6, k: 0, dy: 34 },
+  { a: 130, f: 0.024, ph: 2.9, col: [22, 32, 88], rim: [240, 170, 240], ra: 0.45, k: 0.1, dy: 40 },
+  { a: 46, f: 0.04, ph: 5.1, col: [10, 14, 40], rim: [130, 160, 255], ra: 0.3, k: 0.18, dy: 0 },
 ];
 // Chaque chaîne est cuite une fois dans sa propre image (crêtes, liseré, versants éclairés) : par image, trois drawImage.
 const MB = [], MX0 = -140, MX1 = W + 140, MK = 2.5;
@@ -107,7 +107,7 @@ function bakeRange(R, i) {
   const top = R.a + 14, h = top + 70, cv = makeCanvas((MX1 - MX0) * MK, h * MK), g = cv.getContext('2d'), pts = [];
   g.setTransform(MK, 0, 0, MK, -MX0 * MK, top * MK); // y = 0 : base de la chaîne
   for (let x = MX0; x <= MX1; x += 3) {
-    const v = Math.abs((x / W) - 0.62), dip = 0.5 + Math.min(1, v * 2.2) * 0.5;
+    const v = Math.abs((x / W) - 0.66), dip = 0.5 + Math.min(1, v * 2.2) * 0.5;
     const hh = (1 - Math.abs(Math.sin(x * R.f + R.ph))) * 0.62 + (1 - Math.abs(Math.sin(x * R.f * 2.3 + R.ph * 2))) * 0.3 + (vn(x * 0.09, i * 7) - 0.5) * 0.18;
     pts.push([x, -R.a * dip * hh]);
   }
@@ -117,7 +117,7 @@ function bakeRange(R, i) {
   g.save(); g.beginPath(); g.moveTo(MX0, 70); for (const [x, y] of pts) g.lineTo(x, y); g.lineTo(MX1, 70); g.clip();
   for (let j = 1; j < pts.length - 1; j++) {
     const [x, y] = pts[j]; if (!(y < pts[j - 1][1] && y <= pts[j + 1][1])) continue;
-    const near = Math.max(0, 1 - Math.abs(x / W - 0.62) * 1.4);
+    const near = Math.max(0, 1 - Math.abs(x / W - 0.66) * 1.4);
     for (let q = 0; q < 4; q++) { const L = 10 + hash(j, q) * 34, a2 = 2.1 + hash(q, j) * 0.5; g.strokeStyle = rgba(R.rim, (0.05 + near * 0.1) * (1 - q * 0.18)); g.lineWidth = 0.6 + hash(j, q + 9) * 1.4; g.beginPath(); g.moveTo(x - q * 1.5, y + q); g.lineTo(x + Math.cos(a2) * L, y + Math.sin(a2) * L); g.stroke(); }
     g.fillStyle = 'rgba(6,4,20,.25)'; g.beginPath(); g.moveTo(x, y); g.lineTo(x + 26, y + 40); g.lineTo(x + 6, y + 44); g.closePath(); g.fill();
   }
@@ -128,7 +128,7 @@ function bakeRange(R, i) {
 }
 function mountains(c, T, k, xl, xr, horW) {
   c.globalCompositeOperation = 'lighter';
-  blitGlow(c, [255, 110, 150], W * 0.62, horW + 20, 200, 0.34); blitGlow(c, [255, 180, 110], W * 0.62, horW + 26, 70, 0.42);
+  blitGlow(c, [170, 110, 255], W * 0.66, horW + 20, 190, 0.3); blitGlow(c, [255, 190, 220], W * 0.66, horW + 26, 60, 0.4);
   c.globalCompositeOperation = 'source-over';
   RANGES.forEach((R, i) => {
     const y0 = i === 2 ? SURF - 4 + k * R.k : horW + R.dy + k * R.k, B = MB[i] || (MB[i] = bakeRange(R, i));
@@ -139,6 +139,17 @@ function mountains(c, T, k, xl, xr, horW) {
     c.fillStyle = lin(c, 0, my - 26, 0, my + 10, [[0, 'rgba(150,110,255,0)'], [0.6, `rgba(170,120,255,${0.1 + i * 0.03})`], [1, 'rgba(150,110,255,0)']]);
     c.fillRect(xl, my - 26, xr - xl, 36); c.globalCompositeOperation = 'source-over';
   });
+  // Lumières de la vallée : points bleus et ambrés qui scintillent au pied des montagnes.
+  c.globalCompositeOperation = 'lighter';
+  for (let i = 0; i < 22; i++) { const x = W * (0.42 + hash(i, 31) * 0.5), y = horW + 36 + hash(i, 32) * 16 + k * 0.12, tw = 0.5 + 0.5 * Math.sin(T * (1 + hash(i, 33) * 2) + i * 3); const col = hash(i, 34) < 0.7 ? [110, 190, 255] : [255, 190, 110]; blitGlow(c, col, x, y, 2.6, 0.5 * tw); c.fillStyle = rgba(lite(col, 0.5), 0.9 * tw); c.fillRect(x - 0.3, y - 0.3, 0.6, 0.6); }
+  // Balise holographique en vol : anneaux superposés et faisceau de particules.
+  { const bx = W * 0.4, by = SURF - 150 + k * 0.05 + Math.sin(T * 0.9) * 2;
+    blitGlow(c, [80, 200, 255], bx, by, 26, 0.35);
+    for (let j = 0; j < 3; j++) { const rw = 12 - j * 2.5, ry = by + j * 3; c.strokeStyle = `rgba(120,230,255,${0.85 - j * 0.2})`; c.lineWidth = 0.9; c.beginPath(); c.ellipse(bx, ry, rw, rw * 0.22, 0, 0, TAU); c.stroke(); }
+    c.fillStyle = lin(c, 0, by + 6, 0, by + 46, [[0, 'rgba(90,210,255,.35)'], [1, 'rgba(90,210,255,0)']]); c.beginPath(); c.moveTo(bx - 3, by + 6); c.lineTo(bx + 3, by + 6); c.lineTo(bx + 8, by + 46); c.lineTo(bx - 8, by + 46); c.fill();
+    for (let j = 0; j < 10; j++) { const u = (T * 0.4 + j / 10) % 1, px = bx + Math.sin(j * 2.3 + T) * (2 + u * 6), py = by + 8 + u * 40; c.fillStyle = `rgba(170,240,255,${(1 - u) * 0.9})`; c.fillRect(px - 0.4, py - 0.4, 0.8, 0.8); }
+  }
+  c.globalCompositeOperation = 'source-over';
   // Lisière lumineuse du sol : herbe éclairée par en dessous.
   c.globalCompositeOperation = 'lighter'; c.lineWidth = 1.4; c.strokeStyle = 'rgba(60,200,230,.22)'; c.beginPath();
   for (let x = Math.max(xl, -20); x <= Math.min(xr, W + 20); x += 4) { const y = surfAt(x) + 0.5; x <= Math.max(xl, -20) ? c.moveTo(x, y) : c.lineTo(x, y); } c.stroke();

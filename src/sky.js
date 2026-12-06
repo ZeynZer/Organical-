@@ -46,27 +46,37 @@ const FSN = `precision mediump float;
 uniform vec2 uRes;uniform float uT,uHor,uE,uCam;uniform vec2 uSun,uMoon;
 float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
-float fbm(vec2 p){float s=0.,a=.5;for(int i=0;i<4;i++){s+=a*n(p);p=p*2.02+vec2(1.7,9.2);a*=.5;}return s;}
+float fbm(vec2 p){float s=0.,a=.5;for(int i=0;i<4;i++){s+=a*n(p);p=p*2.03+vec2(1.7,9.2);a*=.5;}return s;}
 void main(){
-  vec2 p=gl_FragCoord.xy;float y=(p.y-uHor)/uRes.y;vec2 u=vec2(p.x/uRes.y,y+uCam*.02);
-  // Dégradé : indigo profond en haut, violet, rose au ras de l'horizon.
-  vec3 col=mix(vec3(.22,.1,.42),vec3(.05,.07,.27),smoothstep(0.,.06,y));col=mix(col,vec3(.02,.025,.1),smoothstep(.12,.6,y));
-  float hc=exp(-pow((p.x/uRes.x-.6)*2.6,2.));
-  col+=vec3(1.,.42,.38)*exp(-max(y,0.)*30.)*(.3+.7*hc);col+=vec3(1.,.72,.45)*exp(-max(y,0.)*60.)*hc*.8;
-  // Nébuleuse : bande en diagonale, volutes par double déformation du bruit.
-  vec2 q=u*1.6+vec2(uT*.004,0.);vec2 w=vec2(fbm(q+vec2(0.,uT*.01)),fbm(q+vec2(5.2,1.3)));
-  float f=fbm(q+2.6*w);float band=exp(-pow((u.y-.12+(u.x-.55)*.22)*4.,2.));
-  float neb=smoothstep(.3,.9,f)*band;
-  vec3 nc=mix(vec3(.36,.16,.95),vec3(.15,.38,1.),smoothstep(.3,.8,w.x));nc=mix(nc,vec3(.95,.32,.85),smoothstep(.55,.9,w.y)*.7);
-  col+=nc*neb*1.3+nc*band*.1;
-  col+=vec3(.7,.6,1.)*pow(smoothstep(.62,1.,f),3.)*band*.9;
-  // Poussière sombre qui découpe la nébuleuse.
-  col*=1.-smoothstep(.55,.85,fbm(q*2.3+w*1.5))*band*.35;
-  // Étoiles : semis fin + quelques étoiles vives à aigrettes.
-  vec2 g=floor(p/2.);float r=h(g);float st=step(.992,r)*(.5+.5*sin(uT*(1.5+r*3.)+r*60.));
-  col+=vec3(.85,.9,1.)*st*smoothstep(.0,.12,y)*(.6+band*.6);
-  vec2 gb=floor(p/26.);vec2 cb=(gb+.5+(vec2(h(gb+7.),h(gb+3.))-.5)*.6)*26.;float rb=h(gb+11.);
-  if(rb>.86){vec2 d=(p-cb)/uRes.y*120.;float tw=.6+.4*sin(uT*2.+rb*40.);float sp=exp(-length(d)*1.6)+exp(-abs(d.x)*6.-abs(d.y)*.9)*.5+exp(-abs(d.y)*6.-abs(d.x)*.9)*.5;col+=mix(vec3(.75,.85,1.),vec3(1.,.8,1.),h(gb))*sp*tw*smoothstep(.02,.15,y);}
+  vec2 p=gl_FragCoord.xy;float ar=uRes.x/uRes.y;float x=p.x/uRes.x;float y=(p.y-uHor)/uRes.y+uCam*.02;
+  // Bleu profond saturé, plus sombre vers le zénith et sur les bords.
+  vec3 col=mix(vec3(.07,.13,.48),vec3(.0,.13,.46),smoothstep(.0,.07,y));
+  col=mix(col,vec3(.0,.05,.22),smoothstep(.08,.36,y));
+  col*=mix(1.,.3,pow(min(1.,abs(x-.5)*2.),1.8));
+  // Couchant : petit soleil blanc rosé dans la vallée, halo lavande.
+  vec2 sd=vec2((x-.66)*ar,y+.01);float r=length(sd);
+  col+=vec3(.55,.35,.95)*exp(-r*13.)*.5+vec3(1.,.75,.85)*exp(-r*45.)*.8+vec3(1.,.95,.88)*smoothstep(.009,.004,r);
+  col+=vec3(.5,.34,.9)*exp(-max(y,0.)*38.)*.4*exp(-abs(x-.66)*3.);
+  // Nébuleuse : spirale violette au-dessus du centre, bras qui descend vers le couchant.
+  vec2 u=vec2(x*ar,y),c0=vec2(.45*ar,.14),v=u-c0;float rr=length(v);
+  float ang=atan(v.y,v.x)+1.9/(rr*9.+.5)+uT*.008;vec2 sw=vec2(cos(ang),sin(ang))*rr;
+  float nf=fbm(sw*6.+vec2(3.,1.)),nf2=fbm(sw*21.+nf*3.+vec2(uT*.01,0.));
+  vec2 ab=vec2(.66*ar,.03)-c0;float t=clamp(dot(v,ab)/dot(ab,ab),0.,1.);float arm=exp(-pow(length(v-ab*t)*(16.-t*5.),2.));
+  float nm=max(exp(-pow(rr*8.,2.)),arm*.9);
+  float dens=smoothstep(.48,.95,nf*.6+nf2*.6)*nm;dens*=.55+.9*smoothstep(.35,.75,nf2);
+  vec3 nc=mix(vec3(.42,.16,1.),vec3(.85,.45,1.),smoothstep(.45,.85,nf2));
+  col+=nc*dens*1.4;
+  col+=vec3(.95,.8,1.)*pow(smoothstep(.62,.95,nf2),3.)*nm*.8;
+  // Nuages fins éclairés par en dessous près de l'horizon.
+  vec2 cq=vec2(x*ar*2.6+uT*.004,y*26.);float cl=fbm(cq+vec2(0.,fbm(cq*.6)*1.4));
+  float cm=smoothstep(.5,.78,cl)*smoothstep(.01,.03,y)*smoothstep(.12,.04,y)*exp(-abs(x-.62)*1.4);
+  vec3 cc=mix(vec3(.2,.22,.6),vec3(.92,.68,.95),exp(-abs(x-.64)*3.));
+  col=mix(col,cc,cm*.85);
+  // Étoiles : semis fin bleu-blanc, quelques éclats chauds, étoiles vives à aigrettes.
+  vec2 g=floor(p/3.);float rd=h(g);float tw=.5+.5*sin(uT*(1.5+rd*3.)+rd*60.);float sd2=length(fract(p/3.)-.5);
+  col+=mix(vec3(.75,.85,1.),vec3(1.,.7,.45),step(.8,h(g+5.)))*step(.985,rd)*smoothstep(.55,.1,sd2)*tw*smoothstep(.0,.04,y)*(1.-dens*.5);
+  vec2 gb=floor(p/24.);vec2 cb=(gb+.5+(vec2(h(gb+7.),h(gb+3.))-.5)*.6)*24.;float rb=h(gb+11.);
+  if(rb>.87){vec2 d=(p-cb)/uRes.y*130.;float tw2=.6+.4*sin(uT*2.+rb*40.);float spk=exp(-length(d)*1.7)+exp(-abs(d.x)*6.-abs(d.y)*.9)*.45+exp(-abs(d.y)*6.-abs(d.x)*.9)*.45;col+=mix(vec3(.7,.85,1.),vec3(1.,.75,.55),step(.5,h(gb)))*spk*tw2*smoothstep(.02,.08,y);}
   gl_FragColor=vec4(col,1.);
 }`;
 
