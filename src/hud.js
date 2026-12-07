@@ -2,7 +2,7 @@
 // Toutes les valeurs affichées viennent de l'état réel du jeu.
 import { ORES, FORGE, CARRIER } from './config.js';
 import { fmt, fm, clamp } from './util.js';
-import { G, rate, recRate, claimGoal, SHOP, chain, sell } from './game.js';
+import { G, rate, recRate, claimGoal, SHOP, chain, sell, backups, restoreBackup } from './game.js';
 import { GOALS, goalState } from './goals.js';
 import { sfx, setMuted, isMuted, initAudio } from './audio.js';
 import { badges, queueFiche } from './lab.js';
@@ -413,7 +413,11 @@ function sheet(kind) {
   } else {
     E.shT.textContent = 'Réglages'; E.shI.setAttribute('href', '#i-gear');
     const tg = (id, ic, t, on) => `<div class="row"><span style="display:flex;align-items:center;gap:10px"><svg class="i"><use href="#${ic}"/></svg>${t}</span><button class="tg" id="${id}" type="button" role="switch" aria-checked="${on}" aria-label="${t}"></button></div>`;
-    E.shB.innerHTML = tg('tSnd', 'i-sound', 'Son', !isMuted()) + tg('tVib', 'i-vib', 'Vibrations', vib) + '<button class="danger" id="tReset" type="button">Réinitialiser la progression</button>';
+    E.shB.innerHTML = tg('tSnd', 'i-sound', 'Son', !isMuted()) + tg('tVib', 'i-vib', 'Vibrations', vib) + bkHtml() + '<button class="danger" id="tReset" type="button">Réinitialiser la progression</button>';
+    E.shB.querySelectorAll('[data-bk]').forEach((b) => b.addEventListener('click', () => {
+      if (!b.classList.contains('arm')) { b.classList.add('arm'); b.querySelector('small').textContent = 'Toucher encore : la partie actuelle sera gardée en copie'; return; }
+      if (restoreBackup(b.dataset.bk)) location.reload();
+    }));
     $('#tSnd').addEventListener('click', (e) => { setMuted(!isMuted()); e.currentTarget.setAttribute('aria-checked', String(!isMuted())); });
     $('#tVib').addEventListener('click', (e) => { vib = !vib; try { localStorage.setItem('zl-vib', vib ? '1' : '0'); } catch (x) { /* ignore */ } e.currentTarget.setAttribute('aria-checked', String(vib)); buzz(10); });
     let armT = 0; const rb = $('#tReset');
@@ -423,5 +427,11 @@ function sheet(kind) {
     });
   }
   shOpen = true; E.sheet.classList.add('open'); E.sheet.setAttribute('aria-hidden', 'false');
+}
+// Copies de secours : parties mises de côté par une réparation et dernière partie qui a démarré sans erreur.
+function bkHtml() {
+  const l = backups().slice(0, 4); if (!l.length) return '';
+  const when = (t) => (t ? new Date(t).toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'date inconnue');
+  return '<div class="sbh">Copies de secours</div>' + l.map((b) => `<button class="bk" data-bk="${b.k}" type="button"><b>${b.auto ? 'Dernier démarrage réussi' : 'Partie mise de côté'} · ${fmt(b.m)}</b><small>${when(b.at)} · toucher pour la reprendre</small></button>`).join('');
 }
 export const onReset = (f) => (sheet.onReset = f);

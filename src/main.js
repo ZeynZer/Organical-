@@ -321,7 +321,7 @@ let off = 0;
 try { off = load(); try { sessionStorage.removeItem('zl-fix'); } catch (e2) { /* ignore */ } } catch (e) {
   let tried = true; try { tried = !!sessionStorage.getItem('zl-fix'); } catch (e2) { /* ignore */ }
   if (!ADMIN || tried) throw e;
-  try { sessionStorage.setItem('zl-fix', '1'); localStorage.setItem(KEY + '-secours', localStorage.getItem(KEY) || ''); localStorage.removeItem(KEY); } catch (e2) { /* ignore */ }
+  try { sessionStorage.setItem('zl-fix', '1'); localStorage.setItem(KEY + '-secours-' + Date.now(), localStorage.getItem(KEY) || ''); localStorage.removeItem(KEY); } catch (e2) { /* ignore */ }
   location.reload(); throw e;
 }
 initLab(() => leaveLab());

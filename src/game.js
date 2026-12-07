@@ -9,7 +9,7 @@ export const NM = 5, SPM = 3.2;  // taupe : points du corps et espacement
 export const TRM = 9.4;         // taupe : rayon de galerie
 export const NSN = 30, SPS = 2.3, TRS = 5; // serpent : points du corps, espacement, rayon de galerie
 import { GOALS, goalState, goalIdx, goalId } from './goals.js';
-import { galLoad, galSave, galTarget, ecoTick } from './eco.js';
+import { galLoad, galSave, galTarget, ecoTick, NICHES } from './eco.js';
 
 export const TR = 5.2;      // rayon de galerie
 const RIDX = 15;             // index du trou dans le chemin de repos
@@ -658,9 +658,33 @@ const ranks = (f) => { const a = []; let i = 0; for (const o of world.ores) { if
 export function save() {
   if (frozen) return;
   try { localStorage.setItem(KEY, saveData()); } catch (e) {
-    // Stockage plein : les copies de secours (réparations passées) partent d'abord, puis on réessaie.
-    try { for (let i = localStorage.length - 1; i >= 0; i--) { const k = localStorage.key(i); if (/-secours$/.test(k)) localStorage.removeItem(k); } localStorage.setItem(KEY, saveData()); } catch (e2) { /* stockage indisponible */ }
+    // Stockage plein : la copie automatique puis les plus anciennes copies de secours partent (la plus récente reste toujours).
+    try { localStorage.removeItem(KEY + '-auto'); backups().slice(1).forEach((b) => localStorage.removeItem(b.k)); localStorage.setItem(KEY, saveData()); } catch (e2) { /* stockage indisponible */ }
   }
+}
+/* ---------- Copies de secours ---------- */
+// « -secours… » : parties mises de côté par une réparation ; « -auto » : dernière partie qui a démarré sans erreur.
+// Jamais effacées par le jeu (sauf la plus ancienne quand le stockage est plein) : on peut toujours revenir en arrière.
+export function backups() {
+  const out = [];
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i); if (!(k.startsWith(KEY + '-secours') || k === KEY + '-auto')) continue;
+      let d = null; try { d = JSON.parse(localStorage.getItem(k)); } catch (e) { /* illisible */ }
+      if (d && typeof d === 'object') out.push({ k, at: +d.at || 0, m: +d.m || 0, auto: k === KEY + '-auto' });
+    }
+  } catch (e) { /* stockage indisponible */ }
+  return out.sort((a, b) => b.at - a.at);
+}
+// Remet une copie en jeu ; la partie actuelle devient elle-même une copie de secours (rien n'est perdu).
+export function restoreBackup(k) {
+  try {
+    const v = localStorage.getItem(k); if (!v) return false;
+    frozen = true; const cur = localStorage.getItem(KEY);
+    if (cur) localStorage.setItem(KEY + '-secours-' + Date.now(), cur);
+    localStorage.setItem(KEY, v); if (k !== KEY + '-auto') localStorage.removeItem(k);
+    return true;
+  } catch (e) { return false; }
 }
 function saveData() {
   {
@@ -677,39 +701,93 @@ function saveData() {
 }
 // Renvoie les gains hors ligne proposés (0 si aucun).
 export function load() {
-  let d = null;
-  try { if (location.hash === '#reset') { localStorage.removeItem(KEY); history.replaceState(null, '', location.pathname + location.search); } d = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { d = null; }
+  let d = null, raw = null;
+  try { if (location.hash === '#reset') { localStorage.removeItem(KEY); history.replaceState(null, '', location.pathname + location.search); } raw = localStorage.getItem(KEY); d = JSON.parse(raw || 'null'); } catch (e) { d = null; }
+  if (d && typeof d !== 'object') d = null;
+  // Chaque partie de la sauvegarde se charge à part : un morceau illisible (ancienne version, donnée abîmée) est ignoré
+  // au lieu de bloquer le démarrage ; la sauvegarde d'origine est alors gardée intacte en copie de secours.
+  let bad = 0; const safe = (f) => { try { f(); } catch (e) { bad++; console.warn('Sauvegarde : partie ignorée', e); } };
   // Nouvelle partie. Dans une zone débloquée, le tutoriel est déjà connu : on démarre avec un petit capital.
   if (!d) { addWorm(); addSnail(); galLoad(); if (ZONE.lvl > 1) { G.tut = -1; G.money = 250 * ZONE.lvl; } return 0; }
-  G.money = d.m || 0; G.forgeLvl = d.fl || 1;
-  if (d.pr) { G.pr.a = d.pr.a | 0; G.pr.t = d.pr.t | 0; G.pr.n = d.pr.n | 0; Object.assign(G.pr.u, d.pr.u || {}); }
-  if (d.tr) for (const sp in G.tr) Object.assign(G.tr[sp], d.tr[sp] || {});
-  else { const wl = d.wl || 1, sl = d.sl || 1; for (const k in G.tr.worm) G.tr.worm[k] = wl; for (const k in G.tr.snail) G.tr.snail[k] = sl; } // anciennes sauvegardes : un seul niveau
-  syncLv();
+  safe(() => {
+    G.money = d.m || 0; G.forgeLvl = d.fl || 1;
+  });
+  safe(() => {
+    if (d.pr) { G.pr.a = d.pr.a | 0; G.pr.t = d.pr.t | 0; G.pr.n = d.pr.n | 0; Object.assign(G.pr.u, d.pr.u || {}); }
+  });
+  safe(() => {
+    if (d.tr) for (const sp in G.tr) Object.assign(G.tr[sp], d.tr[sp] || {});
+    else { const wl = d.wl || 1, sl = d.sl || 1; for (const k in G.tr.worm) G.tr.worm[k] = wl; for (const k in G.tr.snail) G.tr.snail[k] = sl; } // anciennes sauvegardes : un seul niveau
+  });
+  safe(() => {
+    syncLv();
+  });
   // Filons reformés : recréés avant d'appliquer les minerais pris (leurs indices suivent ceux du monde généré).
-  G.xo = d.xo || []; for (const a of G.xo) addOre(a[0], a[1], ORES[a[2]] || ORES[0], a[3]); G.labSeen = !!d.ls; G.goal = 'gi' in d ? (d.gi == null ? GOALS.length : goalIdx(d.gi)) : goalIdx(null, d.g || 0);
-  Object.assign(G.st, d.st || {}); (d.d || []).forEach((k) => G.disc.add(k));
-  G.cardsSeen = d.cs ?? G.disc.size; G.tut = d.tu ?? (G.st.sales > 0 ? -1 : 0); Object.assign(G.shopN, d.sh || {}); Object.assign(G.buf, d.bf || {});
-  (d.tk || []).forEach((i) => { const o = world.ores[i]; if (o) { o.tk = 1; o.rv = 1; } });
-  (d.rv || []).forEach((i) => { const o = world.ores[i]; if (o) o.rv = 1; });
+  safe(() => {
+    G.xo = d.xo || []; for (const a of G.xo) addOre(a[0], a[1], ORES[a[2]] || ORES[0], a[3]); G.labSeen = !!d.ls; G.goal = 'gi' in d ? (d.gi == null ? GOALS.length : goalIdx(d.gi)) : goalIdx(null, d.g || 0);
+  });
+  safe(() => {
+    Object.assign(G.st, d.st || {}); (d.d || []).forEach((k) => G.disc.add(k));
+  });
+  safe(() => {
+    G.cardsSeen = d.cs ?? G.disc.size; G.tut = d.tu ?? (G.st.sales > 0 ? -1 : 0); Object.assign(G.shopN, d.sh || {}); Object.assign(G.buf, d.bf || {});
+  });
+  safe(() => {
+    (d.tk || []).forEach((i) => { const o = world.ores[i]; if (o) { o.tk = 1; o.rv = 1; } });
+  });
+  safe(() => {
+    (d.rv || []).forEach((i) => { const o = world.ores[i]; if (o) o.rv = 1; });
+  });
   const ws = d.w && d.w.length ? d.w : [{ n: 0, t: [] }];
-  ws.forEach((sw) => tunIn(addWorm(), sw));
+  safe(() => {
+    ws.forEach((sw) => tunIn(addWorm(), sw));
+  });
   const muIn = (a) => (a && MUTS[a[0]] ? { k: a[0], r: clamp(a[1] | 0, 0, RARITY.length - 1) } : null);
-  (d.lv || []).forEach((sw) => { const w = addLarva(); w.mu = muIn(sw.u); tunIn(w, sw); });
-  (d.mo || []).forEach((sw) => { const w = addMole(); w.mu = muIn(sw.u); tunIn(w, sw, TRM); });
-  (d.se || []).slice(0, MAX_SNAKES).forEach((sw) => { const w = addSnake(); w.mu = muIn(sw.u); if (Array.isArray(sw.c)) w.rb = [clamp(sw.c[0] | 0, 0, SKINS.length - 1), clamp(sw.c[1] | 0, 0, PATTERNS.length - 1)]; tunIn(w, sw, TRS); });
-  if (d.co) { const c = d.co; Object.assign(G.col, { p: +c.p || 0, q: c.q | 0, qt: +c.qt || 0, eg: Array.isArray(c.eg) ? c.eg.slice(0, 40) : [], born: c.born | 0, stock: (c.stock || []).map(io), dirt: c.dirt | 0, bx: Array.isArray(c.bx) ? c.bx : [], mined: c.mined | 0, laid: c.laid | 0, def: c.def || 'por', mush: +c.mush || 0, mtot: c.mtot | 0 });
-    // Nid d'avant la champignonnière : la salle s'insère dans le plan, la progression déjà creusée est décalée d'autant.
-    if (!c.v && G.col.p > NEST[CHAMP].a0) G.col.p += NEST[CHAMP].a1 - NEST[CHAMP].a0; }
-  G.hill = d.hl ? 1 : 0; G.hillMu = muIn(d.hm); syncAnts(); G.forge.queue.push(...(d.aload || []).map(io));
-  if (d.co && d.co.ro) { const M = { p: 'por', m: 'min', t: 'ter', n: 'nou', j: 'jar' }; G.ants.forEach((a, i) => { a.r = M[d.co.ro[i]] || 'por'; }); }
-  colLoad();
-  G.gal.l = Math.max(1, d.gl | 0); G.gal.t = Array.isArray(d.gt) ? d.gt : []; if (Array.isArray(d.cp)) { G.cmp.l = d.cp[0] | 0; G.cmp.acc = +d.cp[1] || 0; G.cmp.tot = +d.cp[2] || 0; }
-  galLoad();
-  for (let i = 0; i < Math.min(MAX_SNAILS, Math.max(1, d.sn || 1)); i++) addSnail();
-  (d.pl || []).forEach((p, i) => { if (G.piles[i]) G.piles[i] = p.map(io); });
-  (d.sload || []).forEach((l) => G.forge.queue.push(...l.map(io)));
-  G.forge.queue.push(...(d.fq || []).map(io)); G.forge.stock = (d.fs || []).map(io);
+  safe(() => {
+    (d.lv || []).forEach((sw) => { const w = addLarva(); w.mu = muIn(sw.u); tunIn(w, sw); });
+  });
+  safe(() => {
+    (d.mo || []).forEach((sw) => { const w = addMole(); w.mu = muIn(sw.u); tunIn(w, sw, TRM); });
+  });
+  safe(() => {
+    (d.se || []).slice(0, MAX_SNAKES).forEach((sw) => { const w = addSnake(); w.mu = muIn(sw.u); if (Array.isArray(sw.c)) w.rb = [clamp(sw.c[0] | 0, 0, SKINS.length - 1), clamp(sw.c[1] | 0, 0, PATTERNS.length - 1)]; tunIn(w, sw, TRS); });
+  });
+  safe(() => {
+    if (d.co) { const c = d.co; Object.assign(G.col, { p: +c.p || 0, q: c.q | 0, qt: +c.qt || 0, eg: Array.isArray(c.eg) ? c.eg.slice(0, 40) : [], born: c.born | 0, stock: (c.stock || []).map(io), dirt: c.dirt | 0, bx: Array.isArray(c.bx) ? c.bx : [], mined: c.mined | 0, laid: c.laid | 0, def: c.def || 'por', mush: +c.mush || 0, mtot: c.mtot | 0 });
+      // Nid d'avant la champignonnière : la salle s'insère dans le plan, la progression déjà creusée est décalée d'autant.
+      if (!c.v && G.col.p > NEST[CHAMP].a0) G.col.p += NEST[CHAMP].a1 - NEST[CHAMP].a0; }
+  });
+  safe(() => {
+    G.hill = d.hl ? 1 : 0; G.hillMu = muIn(d.hm); syncAnts(); G.forge.queue.push(...(d.aload || []).map(io));
+  });
+  safe(() => {
+    if (d.co && d.co.ro) { const M = { p: 'por', m: 'min', t: 'ter', n: 'nou', j: 'jar' }; G.ants.forEach((a, i) => { a.r = M[d.co.ro[i]] || 'por'; }); }
+  });
+  safe(() => {
+    colLoad();
+  });
+  safe(() => {
+    G.gal.l = Math.max(1, d.gl | 0); G.gal.t = Array.isArray(d.gt) ? d.gt : []; if (Array.isArray(d.cp)) { G.cmp.l = d.cp[0] | 0; G.cmp.acc = +d.cp[1] || 0; G.cmp.tot = +d.cp[2] || 0; }
+  });
+  safe(() => {
+    galLoad();
+  });
+  safe(() => {
+    for (let i = 0; i < Math.min(MAX_SNAILS, Math.max(1, d.sn || 1)); i++) addSnail();
+  });
+  safe(() => {
+    (d.pl || []).forEach((p, i) => { if (G.piles[i]) G.piles[i] = p.map(io); });
+  });
+  safe(() => {
+    (d.sload || []).forEach((l) => G.forge.queue.push(...l.map(io)));
+  });
+  safe(() => {
+    G.forge.queue.push(...(d.fq || []).map(io)); G.forge.stock = (d.fs || []).map(io);
+  });
+  if (bad && raw) try { localStorage.setItem(KEY + '-secours-' + Date.now(), raw); } catch (e) { /* ignore */ }
+  else if (raw) try { localStorage.setItem(KEY + '-auto', raw); } catch (e) { /* stockage plein : pas de copie */ }
+  if (!G.worms.length) addWorm(); if (!G.snails.length) addSnail(); if (!NICHES[0].ore) safe(galLoad);
+  G.loadBad = bad;
   // Hors ligne : seulement si la chaîne tourne seule (vers et vente autonomes), à 40 % du rythme, 2 h max.
   const away = (Date.now() - (d.at || Date.now())) / 1000;
   if (away > 90 && G.wormLvl >= AUTO_LVL && FORGE(G.forgeLvl).auto && d.r > 0) return Math.round((d.r / 60) * Math.min(away, 7200) * 0.4);
