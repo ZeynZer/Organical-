@@ -12,7 +12,7 @@ import { loadArt, onArt, art } from './art.js';
 import { initAudio, sfx, ambient } from './audio.js';
 import { initLab, openLab, closeLab, isOpen, tickLab, setTab } from './lab.js';
 import { initTuto, tickTuto, noteDrag, restartTuto } from './tuto.js';
-import { initHud, hudFrame, setNav, toast, gain, buzz, onClaimCoins, onReset } from './hud.js';
+import { initHud, hudFrame, setNav, toast, gain, buzz, onClaimCoins, onReset, openColony } from './hud.js';
 
 const $ = (s) => document.querySelector(s);
 const top = $('header.top'), toastsEl = $('#toasts'), cv = $('#cv'), skyCv = $('#sky'), fpsEl = $('#fps'), fx = $('#zfx'), stats = $('.stats'), nav = $('#nav');
@@ -108,6 +108,8 @@ function tap(px, py) {
   for (const w of diggers()) { if (w.st === 'rest') continue; for (const q of wormPts(w)) { const d = Math.hypot(q[0] - wx, q[1] - wy); if (d < bd) { bd = d; best = () => boostWorm(w); } } }
   for (const s of G.snails) { const d = Math.hypot(s.x - wx, surfAt(s.x) - 9 - wy); if (d < bd + 6) { bd = d - 6; best = () => boostSnail(s); } }
   if (G.hill) { const d = Math.hypot(ANT_X - wx, surfAt(ANT_X) - 5 - wy); if (d < bd + 10) { bd = d - 10; best = () => boostAnts(); } }
+  // Fourmi touchée (en surface ou dans le nid) : ouvre la colonie avec elle sélectionnée. Prioritaire sur la fourmilière.
+  if (G.hill) { let ab = null, ad = Math.max(7, tol * 0.8); for (const a of G.ants) { const ax = a.ug ? a.px : a.x, ay = a.ug ? a.py : surfAt(a.x) - 1.5, d = Math.hypot(ax - wx, ay - wy); if (d < ad) { ad = d; ab = a; } } if (ab) { buzz(8); sfx.tap(); openColony(ab.i); return; } }
   if (best) { best(); buzz(6); return; }
   const bl = surfAt(LAB_X);
   if ((Math.abs(wx - LAB_X) < 58 * DS && wy > bl - (NEON && art('dome') ? 118 : 96) * DS && wy < bl + 6) || (wx > LAB_UG.x0 && wx < LAB_UG.x1 && wy > bl && wy < bl + LAB_UG.d)) { if (wy > bl + 4) camT = clampCam(restCam()); enterLab('org'); return; }
@@ -184,6 +186,9 @@ G.emit = (ev, a) => {
     case 'event': sfx.event(); buzz([10, 50, 10]); toast((L) => { const e = L[L.length - 1], E = EVENTS[e.k]; return `<svg class="i" style="color:rgb(${(e.k === 'bloc' ? e.o.c : E.c).join(',')});width:24px;height:24px"><use href="#${E.ic}"/></svg><div><b>${E.n}${e.k === 'bloc' ? ' · ' + e.o.n : ''}</b><span>${fm(e.y - surfAt(e.x))} · ${E.d}</span></div>`; }, 'ev', a); break;
     case 'evdone': sfx.claim(); buzz([20, 40, 20]); toast((L) => { const r = L[L.length - 1], E = EVENTS[r.e.k]; return `<svg class="i" style="color:rgb(${E.c.join(',')});width:24px;height:24px"><use href="#i-check"/></svg><div><b>${E.n} : réussi</b><span>${r.txt}</span></div>`; }, 'evd', a); break;
     case 'evhit': sfx.hit(); break;
+    case 'nest': if (a.room) { sfx.claim(); buzz([10, 30, 10]); toast(`<svg class="i" style="color:#ffc890;width:24px;height:24px"><use href="#i-depth"/></svg><div><b>Nouvelle salle : ${a.room.n}</b><span>${a.room.k === 'roy' ? 'Une reine peut s\'y installer et pondre.' : a.room.k === 'nur' ? 'Les nourrices y soigneront le couvain.' : a.room.k === 'gre' ? 'La réserve de la fourmilière s\'agrandit.' : `+${a.room.cap} places dans la colonie.`}</span></div>`); } break;
+    case 'queen': sfx.evolve(); buzz([20, 40, 20, 40, 60]); toast(`<svg class="i" style="color:#ff96c8;width:24px;height:24px"><use href="#i-star"/></svg><div><b>${a === 1 ? 'La reine est installée' : 'Reine plus féconde'}</b><span>${a === 1 ? 'Elle pond dans la pouponnière : chaque œuf deviendra une ouvrière.' : 'Elle pond plus souvent.'}</span></div>`); break;
+    case 'hatch': sfx.find(); break;
     case 'shop': sfx.evolve(); toast(`<svg class="i" style="color:var(--cy);width:24px;height:24px"><use href="#${a === 'bio' ? 'i-leaf' : 'i-bolt'}"/></svg><div><b>${SHOP[a].n} activé</b><span>${SHOP[a].d}</span></div>`); break;
   }
 };

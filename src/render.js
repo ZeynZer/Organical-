@@ -10,9 +10,72 @@ import { drawSnail } from './snail.js';
 import { drawLab, drawLabLights, drawRefinery, drawRefineryLights } from './buildings.js';
 import { G, pat, wormPts, pilePos, stockValue, diggers, coreState, HV } from './game.js';
 import { drawCore, CX as CORE_X } from './core.js';
-import { art, scaled } from './art.js';
+import { art, scaled, put } from './art.js';
+import { NEST, ROLES, ROYAL, NURSERY, dug, colStockPos } from './colony.js';
 
 export const V = { c: null, dpr: 1, sc: 1, offX: 0, camY: 0, viewH: 0, cssW: 0, cssH: 0, cam0: 0, marks: [], hud: { x: 0, y: 0 }, sun: null, labHot: false };
+
+/* ---------- Nid des fourmis ---------- */
+// Pastille de rôle au-dessus de chaque fourmi, anneau autour de celle qu'on a sélectionnée.
+function antMark(c, a, x, y, T) {
+  const col = ROLES[a.r || 'por'].c;
+  c.fillStyle = rgba(col, 0.95); c.beginPath(); c.arc(x, y, 0.95, 0, TAU); c.fill();
+  if (G.col.sel === a.i) { c.strokeStyle = rgba(col, 0.6 + 0.4 * Math.sin(T * 6)); c.lineWidth = 0.6; c.beginPath(); c.arc(x, y + 5, 6.5, 0, TAU); c.stroke(); }
+}
+// Couvain (œuf, larve, cocon), reine dans sa chambre, noms des salles, fourmis dans les galeries.
+function drawNest(c, T) {
+  // Galeries du nid et des mineuses : intérieur tiède, pour que les fourmis sombres s'y détachent.
+  c.lineCap = 'round'; c.lineJoin = 'round'; c.strokeStyle = 'rgba(176,112,62,.24)'; c.lineWidth = 5.4; c.beginPath();
+  const P = G.col.p;
+  for (const n of NEST) { if (!n.i || P <= n.a0) continue; const q = NEST[n.p], f = Math.min(1, (P - n.a0) / n.lg); c.moveTo(q.X, q.Y); c.lineTo(q.X + (n.X - q.X) * f, q.Y + (n.Y - q.Y) * f); }
+  c.stroke(); c.lineWidth = 3.8; c.strokeStyle = 'rgba(176,112,62,.18)'; c.beginPath();
+  for (const b of G.col.bx) { c.moveTo(b[0], b[1]); c.lineTo(b[2], b[3]); }
+  c.stroke();
+  c.textAlign = 'center'; c.textBaseline = 'middle';
+  // Salles : sol tiède et lueur douce pour qu'on les repère, puis leur nom.
+  for (const n of NEST) if (n.room && dug(n.i)) {
+    const { rx, ry } = n.room, g = c.createRadialGradient(n.X, n.Y + ry * 0.2, 1, n.X, n.Y, rx);
+    g.addColorStop(0, n.room.k === 'roy' ? 'rgba(255,170,120,.22)' : n.room.k === 'nur' ? 'rgba(255,170,210,.18)' : 'rgba(255,200,140,.14)'); g.addColorStop(1, 'rgba(255,190,130,0)');
+    c.fillStyle = g; c.beginPath(); c.ellipse(n.X, n.Y, rx, ry, 0, 0, TAU); c.fill();
+    c.fillStyle = 'rgba(122,82,48,.55)'; c.beginPath(); c.ellipse(n.X, n.Y + ry * 0.82, rx * 0.86, ry * 0.2, 0, 0, TAU); c.fill();
+  }
+  c.font = '700 5px "Exo 2",ui-sans-serif,sans-serif'; c.lineWidth = 1.6; c.strokeStyle = 'rgba(20,10,4,.7)'; c.lineJoin = 'round';
+  for (const n of NEST) if (n.room && dug(n.i)) { const y = n.Y - n.room.ry - 3.4; c.strokeText(n.room.n, n.X, y); c.fillStyle = 'rgba(255,226,190,.85)'; c.fillText(n.room.n, n.X, y); }
+  if (dug(NURSERY)) {
+    const n = NEST[NURSERY], fy = n.Y + n.room.ry * 0.62;
+    G.col.eg.forEach((e, k) => {
+      const x = n.X + ((k % 8) - 3.5) * 3.4, y = fy - Math.floor(k / 8) * 2.4;
+      if (e < 0.4) { c.fillStyle = '#f4f1e6'; c.beginPath(); c.ellipse(x, y - 0.8, 0.9, 1.25, 0.3, 0, TAU); c.fill(); }
+      else if (e < 0.75) { c.strokeStyle = '#f6efe0'; c.lineWidth = 1.1; c.lineCap = 'round'; c.beginPath(); c.arc(x, y - 1.2, 1.2, 0.4 + Math.sin(T * 2 + k) * 0.2, 4.6); c.stroke(); }
+      else { c.fillStyle = '#d9b98a'; c.beginPath(); c.ellipse(x, y - 1, 1.15, 1.9, 0.15, 0, TAU); c.fill(); c.fillStyle = 'rgba(120,80,40,.5)'; c.fillRect(x - 1, y - 1.2, 2, 0.35); }
+    });
+  }
+  if (dug(ROYAL) && G.col.q) {
+    const n = NEST[ROYAL], x = n.X, y = n.Y + n.room.ry * 0.7, br = 1 + Math.sin(T * 1.7) * 0.04, lay = G.col.qt < 1.2;
+    if (art('reine')) put(c, 'reine', x, y, 26, getK(), 0.5, 1);
+    else {
+      // Reine : gastre énorme et luisant derrière une fourmi agrandie.
+      c.save(); c.translate(x, y);
+      const g = c.createRadialGradient(-9, -5, 0.5, -8, -4, 8); g.addColorStop(0, '#8a4a26'); g.addColorStop(0.55, '#4a2210'); g.addColorStop(1, '#1a0904');
+      c.fillStyle = g; c.beginPath(); c.ellipse(-8, -4, 7.5 * br, 4.8 * br, -0.08, 0, TAU); c.fill();
+      c.strokeStyle = 'rgba(255,220,180,.18)'; c.lineWidth = 0.4; for (let k = -2; k <= 2; k++) { c.beginPath(); c.ellipse(-8 + k * 2.4, -4, 0.6, 4.4 * br, 0, 0, TAU); c.stroke(); }
+      c.fillStyle = 'rgba(255,230,200,.35)'; c.beginPath(); c.ellipse(-10, -7, 3, 1, -0.3, 0, TAU); c.fill();
+      c.restore();
+      drawAnt(c, x + 1.5, y, 1, T * 0.8, 3.4);
+    }
+    if (lay) { c.globalCompositeOperation = 'lighter'; blitGlow(c, [255, 236, 200], x - 15, y - 2, 6, 0.6 * (1 - G.col.qt / 1.2)); c.globalCompositeOperation = 'source-over'; }
+  }
+  for (const a of G.ants) {
+    if (!a.ug) continue;
+    const L = Math.cos(a.ang) < 0;
+    c.save(); c.translate(a.px, a.py); c.rotate(L ? a.ang + Math.PI : a.ang);
+    drawAnt(c, 0, 2.4, L ? -1 : 1, a.ph, 2.1);
+    if (a.c) blitOre(c, 'raw', a.c.o, (L ? -1 : 1) * 5, -2.8, 2.3, a.c.v);
+    if (a.dirt) { c.fillStyle = '#7a5434'; c.beginPath(); c.arc((L ? -1 : 1) * 5, -2.4, 1.6, 0, TAU); c.fill(); }
+    c.restore();
+    antMark(c, a, a.px, a.py - 5, T);
+  }
+}
 
 /* Herbe : brins regroupés par teinte pour peu d'appels de dessin. */
 const BACK = [], FRONT = [], DAISY = [], FLIES = [];
@@ -493,6 +556,7 @@ export function render() {
     const p = G.piles[w.i];
     for (let k2 = 0; k2 < p.length; k2++) { const [px, py] = pilePos(w.i, k2); blitOre(c, 'raw', p[k2].o, px, py, 3.4, p[k2].v); }
   }
+  if (G.hill) drawNest(c, T);
   // Vers.
   const wauto = G.wormLvl >= AUTO_LVL;
   for (const w of G.larvae) {
@@ -530,11 +594,20 @@ export function render() {
     for (let i = 1; i < G.slime.length; i++) { const a = G.slime[i - 1], b2 = G.slime[i]; if (Math.abs(a.x - b2.x) > 4) continue; const al = Math.max(0, 1 - (T - b2.t) / 9) * 0.5; c.strokeStyle = `rgba(235,245,255,${al})`; c.beginPath(); c.moveTo(a.x, a.y); c.lineTo(b2.x, b2.y); c.stroke(); }
   }
   if (G.hill) {
-    drawHill(c, ANT_X, surfAt(ANT_X) + 0.8, T, G.ants.some((a) => a.boost > 0) ? 1 : 0);
+    // La fourmilière grossit avec la terre que les terrassières remontent du nid.
+    const hs = 1 + Math.min(0.5, G.col.dirt * 0.004), hy = surfAt(ANT_X) + 0.8;
+    c.save(); c.translate(ANT_X, hy); c.scale(hs, hs); drawHill(c, 0, 0, T, G.ants.some((a) => a.boost > 0) ? 1 : 0); c.restore();
+    // Réserve : le minerai remonté par les mineuses attend les porteuses à côté de la fourmilière.
+    const sx = colStockPos();
+    for (let k = 0; k < Math.min(12, G.col.stock.length); k++) { const it = G.col.stock[k], x = sx + (k % 4) * 2.6 - 3 + (Math.floor(k / 4) % 2) * 1.3; blitOre(c, 'raw', it.o, x, surfAt(x) - 1.6 - Math.floor(k / 4) * 2, 1.9, it.v); }
     for (const a of G.ants) {
+      if (a.ug) continue;
       const y = surfAt(a.x) + 0.4;
       drawAnt(c, a.x, y, a.dir, a.ph, 2);
       if (a.it && a.st !== 'take') blitOre(c, 'raw', a.it.o, a.x + a.dir * 5, y - 6.6, 2.3, a.it.v);
+      if (a.c) blitOre(c, 'raw', a.c.o, a.x + a.dir * 5, y - 6.6, 2.3, a.c.v);
+      if (a.dirt) { c.fillStyle = '#7a5434'; c.beginPath(); c.arc(a.x + a.dir * 5, y - 6, 1.5, 0, TAU); c.fill(); }
+      antMark(c, a, a.x, y - 9.5, T);
     }
   }
   for (const s of G.snails) {

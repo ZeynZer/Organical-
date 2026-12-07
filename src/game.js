@@ -2,12 +2,13 @@
 import { RF, REFG, W, SURF, HOLES, HOPPER_X, FX, ORES, WORM, SNAIL, LARVA, TAUPE, SERPENT, ANT, ANT_X, FORGE, COST, PILE_MAX, BOOST, LAB_UG, LAB_X, TRAITS, FUSIONS, HUMUS, MAX_SNAILS, MAX_LARVAE, MAX_MOLES, MAX_SNAKES, SKINS, PATTERNS, AUTO_LVL, BIOMES, biomeAt, tierOf, DEPTH, RARITY, MUTS, RESEQ, PRESTIGE, GENOME, geneCost, EVENTS, FOSSILS, ZONE, NEXT_ZONE, CORE, CARRIER, zoneMeta, saveMeta } from './config.js';
 import { surfAt, world, carve, nearOres, layerCol, inLab, addOre, pickOre } from './world.js';
 import { TAU, clamp, rnd, angD, lite, rgba, fmt } from './util.js';
+import { colTick, colLoad, newAnt, colStockPos } from './colony.js';
 import { N, SP } from './worm.js';
 export const NL = 11, SPL = 2.7; // larve : segments et espacement
 export const NM = 5, SPM = 3.2;  // taupe : points du corps et espacement
 export const TRM = 9.4;         // taupe : rayon de galerie
 export const NSN = 30, SPS = 2.3, TRS = 5; // serpent : points du corps, espacement, rayon de galerie
-import { GOALS, goalState } from './goals.js';
+import { GOALS, goalState, goalIdx, goalId } from './goals.js';
 
 export const TR = 5.2;      // rayon de galerie
 const RIDX = 15;             // index du trou dans le chemin de repos
@@ -22,6 +23,8 @@ export const G = {
   tr: { worm: { dig: 1, dep: 1, len: 1, sense: 1 }, snail: { spd: 1, cap: 1 }, larve: { dig: 1, dep: 1, cap: 1 }, taupe: { dig: 1, dep: 1, vein: 1 }, serpent: { dig: 1, dep: 1, vein: 1 }, fourmi: { spd: 1, cnt: 1 } },
   larvae: [], moles: [], snakes: [], ants: [], hill: 0, fl: { tr: [], rf: [] }, xo: [], regT: 6, larveLvl: 1, taupeLvl: 1, serpentLvl: 1, fourmiLvl: 1,
   pr: { a: 0, t: 0, n: 0, u: { vit: 0, val: 0, mut: 0, cap: 0 } }, hillMu: null, ev: [], evT: 50,
+  // Colonie de fourmis (colony.js) : progression du nid, reine, couvain, réserve de la fourmilière, galeries des mineuses.
+  col: { p: 0, q: 0, qt: 0, eg: [], born: 0, stock: [], res: 0, dirt: 0, bx: [], mined: 0, laid: 0, def: 'por' },
   emit: () => {},
 };
 
@@ -248,6 +251,12 @@ function discFx(o) {
   G.pops.push({ x: o.x, y: o.y - 12, txt: o.o.n + ' · ' + fmt(o.o.v), t0: G.T, d: 2 + t * 0.4, big: t ? 2 : 1, col: rgba(lite(o.o.c, 0.35), 1) });
   G.emit('discover', o.o);
 }
+// Minerai extrait par une mineuse : gerbe, anneau, découverte éventuelle.
+export function foundOre(o) {
+  for (let i = 0; i < 8; i++) { const a = rnd() * TAU, v = 8 + rnd() * 18; G.parts.push({ x: o.x, y: o.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, l: 0.5, ml: 0.5, col: lite(o.o.c, 0.5), s: 0.6 + rnd() * 0.6, g: 0, sp: 1 }); }
+  G.rings.push({ x: o.x, y: o.y, t0: G.T, d: 0.6, r: 12, col: lite(o.o.c, 0.35) });
+  if (!G.disc.has(o.o.k)) discFx(o); else G.emit('find', o.o);
+}
 function dust(x, y, n) { for (let i = 0; i < n; i++) G.parts.push({ x: x + (rnd() - 0.5) * 3, y, vx: (rnd() - 0.5) * 16, vy: -4 - rnd() * 8, l: 0.4, ml: 0.4, col: [120, 90, 64], s: 0.5 + rnd() * 0.5, g: 40 }); }
 
 /* ---------- Escargots ---------- */
@@ -292,8 +301,8 @@ function updSnail(s, dt) {
 // Une file d'ouvrières : chacune réserve un brut sur un tas, le porte au convoyeur, puis repart.
 export function syncAnts() {
   if (!G.hill) { G.ants.length = 0; return; }
-  const n = antSt().n;
-  while (G.ants.length < n) { const i = G.ants.length; G.ants.push({ i, x: ANT_X + 8, dir: 1, st: 'idle', hole: -1, it: null, ph: rnd() * 6, t: i * 0.45, off: (rnd() - 0.5) * 5, boost: 0 }); }
+  const n = antSt().n + G.col.born;
+  while (G.ants.length < n) G.ants.push(newAnt(G.ants.length));
 }
 export function boostAnts() { let any = false; for (const a of G.ants) { if (a.boost <= 0) any = true; a.boost = BOOST.t; } if (any) G.st.boosts++; G.emit('boost', G.ants[0]); return G.ants.length > 0; }
 function updAnt(a, dt) {
@@ -303,9 +312,17 @@ function updAnt(a, dt) {
   if (a.st === 'idle') {
     let best = -1, bv = -1e9;
     G.piles.forEach((p, i) => { const av = p.length - G.res[i]; if (av > 0) { const v = Math.min(av, 3) * 60 - Math.abs(HOLES[i] + 8 - a.x); if (v > bv) { bv = v; best = i; } } });
-    if (best >= 0) { G.res[best]++; a.hole = best; a.st = 'go'; }
+    // Réserve de la fourmilière (minerai remonté par les mineuses), prioritaire quand elle se remplit.
+    const sv = G.col.stock.length - G.col.res; if (sv > 0) { const v = Math.min(sv, 3) * 60 + G.col.stock.length * 8 - Math.abs(colStockPos() - a.x); if (v > bv) { bv = v; best = -2; } }
+    if (best === -2) { G.col.res++; a.hole = -2; a.st = 'go'; }
+    else if (best >= 0) { G.res[best]++; a.hole = best; a.st = 'go'; }
     else if (move(ANT_X + 8 + a.off)) a.dir = -1;
-  } else if (a.st === 'go') { if (move(HOLES[a.hole] + 9 + a.off * 0.6)) { a.st = 'take'; a.t = 0.25; } }
+  } else if (a.st === 'go') { if (move((a.hole === -2 ? colStockPos() + 2 : HOLES[a.hole] + 9) + a.off * 0.6)) { a.st = 'take'; a.t = 0.25; } }
+  else if (a.st === 'take' && a.hole === -2) {
+    G.col.res--; const it = G.col.stock.pop();
+    if (it) { a.it = it; G.fly.push({ x0: colStockPos(), y0: surfAt(colStockPos()) - 3, x1: a.x, y1: surfAt(a.x) - 4, t0: G.T, d: 0.25, it, kind: 'raw', r: 1.9, h: 5, cb: () => {} }); a.t = 0.25; a.st = 'back'; }
+    else a.st = 'idle';
+  }
   else if (a.st === 'take') {
     const p = G.piles[a.hole]; G.res[a.hole]--;
     if (p.length) { const k = p.length - 1, it = p.pop(), [px, py] = pilePos(a.hole, k); a.it = it; G.fly.push({ x0: px, y0: py, x1: a.x, y1: surfAt(a.x) - 4, t0: G.T, d: 0.25, it, kind: 'raw', r: 1.9, h: 5, cb: () => {} }); a.t = 0.25; a.st = 'back'; }
@@ -481,7 +498,7 @@ export function rebirth() {
   const g = adnGain(); if (g < 1) return false;
   const pr = { a: G.pr.a + g, t: G.pr.t + g, n: G.pr.n + 1, u: { ...G.pr.u } }, L = geneLvl('cap');
   try {
-    localStorage.setItem(KEY, JSON.stringify({ at: Date.now(), m: 1000 * L * L, pr, st: { ...G.st, run: 0 }, d: [...G.disc], g: G.goal, tu: -1, ls: true, cs: G.cardsSeen }));
+    localStorage.setItem(KEY, JSON.stringify({ at: Date.now(), m: 1000 * L * L, pr, st: { ...G.st, run: 0 }, d: [...G.disc], g: G.goal, gi: goalId(G.goal), tu: -1, ls: true, cs: G.cardsSeen }));
   } catch (e) { return false; }
   frozen = true; return g;
 }
@@ -585,7 +602,8 @@ export function update(dt) {
   for (const w of G.snakes) updWorm(w, dt);
   regrow(dt); updEvents(dt);
   for (const s of G.snails) updSnail(s, dt);
-  for (const a of G.ants) updAnt(a, dt);
+  for (const a of G.ants) if ((a.r || 'por') === 'por' && !(a.q && a.q.length) && !a.ug) updAnt(a, dt);
+  colTick(dt);
   updForge(dt);
   for (let i = G.fly.length - 1; i >= 0; i--) if (G.T - G.fly[i].t0 >= G.fly[i].d) { const f = G.fly.splice(i, 1)[0]; f.cb && f.cb(); }
   for (let i = G.parts.length - 1; i >= 0; i--) { const p = G.parts[i]; p.l -= dt; if (p.l <= 0) { G.parts.splice(i, 1); continue; } p.vy += p.g * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= 0.96; }
@@ -622,10 +640,11 @@ export function save() {
   try {
     const f = G.forge;
     localStorage.setItem(KEY, JSON.stringify({
-      at: Date.now(), r: rate(), m: G.money, wl: G.wormLvl, sl: G.snailLvl, fl: G.forgeLvl, ls: G.labSeen, g: G.goal, st: G.st, cs: G.cardsSeen, tu: G.tut, sh: G.shopN, bf: G.buf, d: [...G.disc], sn: G.snails.length,
-      w: G.worms.map(tunOut), lv: G.larvae.map(tunOut), mo: G.moles.map(tunOut), se: G.snakes.map(tunOut), hl: G.hill, hm: G.hillMu && [G.hillMu.k, G.hillMu.r], pr: G.pr, tr: G.tr, xo: G.xo,
+      at: Date.now(), r: rate(), m: G.money, wl: G.wormLvl, sl: G.snailLvl, fl: G.forgeLvl, ls: G.labSeen, g: G.goal, gi: goalId(G.goal), st: G.st, cs: G.cardsSeen, tu: G.tut, sh: G.shopN, bf: G.buf, d: [...G.disc], sn: G.snails.length,
+      w: G.worms.map(tunOut), lv: G.larvae.map(tunOut), mo: G.moles.map(tunOut), se: G.snakes.map(tunOut), hl: G.hill, hm: G.hillMu && [G.hillMu.k, G.hillMu.r],
+      co: { ...G.col, res: 0, stock: G.col.stock.map(oi), ro: G.ants.map((a) => (a.r || 'por')[0]) }, pr: G.pr, tr: G.tr, xo: G.xo,
       pl: G.piles.map((p) => p.map(oi)), fq: [...(f.cur ? [f.cur] : []), ...f.queue].map(oi), fs: f.stock.map(oi),
-      sload: G.snails.map((s) => s.load.map(oi)), aload: G.ants.filter((a) => a.it).map((a) => oi(a.it)),
+      sload: G.snails.map((s) => s.load.map(oi)), aload: G.ants.filter((a) => a.it || a.c).map((a) => oi(a.it || a.c)),
       tk: world.ores.reduce((a, o, i) => (o.tk && a.push(i), a), []), rv: world.ores.reduce((a, o, i) => (o.rv && !o.tk && a.push(i), a), []),
     }));
   } catch (e) { /* stockage indisponible */ }
@@ -642,7 +661,7 @@ export function load() {
   else { const wl = d.wl || 1, sl = d.sl || 1; for (const k in G.tr.worm) G.tr.worm[k] = wl; for (const k in G.tr.snail) G.tr.snail[k] = sl; } // anciennes sauvegardes : un seul niveau
   syncLv();
   // Filons reformés : recréés avant d'appliquer les minerais pris (leurs indices suivent ceux du monde généré).
-  G.xo = d.xo || []; for (const a of G.xo) addOre(a[0], a[1], ORES[a[2]] || ORES[0], a[3]); G.labSeen = !!d.ls; G.goal = d.g || 0;
+  G.xo = d.xo || []; for (const a of G.xo) addOre(a[0], a[1], ORES[a[2]] || ORES[0], a[3]); G.labSeen = !!d.ls; G.goal = 'gi' in d ? (d.gi == null ? GOALS.length : goalIdx(d.gi)) : goalIdx(null, d.g || 0);
   Object.assign(G.st, d.st || {}); (d.d || []).forEach((k) => G.disc.add(k));
   G.cardsSeen = d.cs ?? G.disc.size; G.tut = d.tu ?? (G.st.sales > 0 ? -1 : 0); Object.assign(G.shopN, d.sh || {}); Object.assign(G.buf, d.bf || {});
   (d.tk || []).forEach((i) => { const o = world.ores[i]; if (o) { o.tk = 1; o.rv = 1; } });
@@ -653,7 +672,10 @@ export function load() {
   (d.lv || []).forEach((sw) => { const w = addLarva(); w.mu = muIn(sw.u); tunIn(w, sw); });
   (d.mo || []).forEach((sw) => { const w = addMole(); w.mu = muIn(sw.u); tunIn(w, sw, TRM); });
   (d.se || []).slice(0, MAX_SNAKES).forEach((sw) => { const w = addSnake(); w.mu = muIn(sw.u); if (Array.isArray(sw.c)) w.rb = [clamp(sw.c[0] | 0, 0, SKINS.length - 1), clamp(sw.c[1] | 0, 0, PATTERNS.length - 1)]; tunIn(w, sw, TRS); });
+  if (d.co) { const c = d.co; Object.assign(G.col, { p: +c.p || 0, q: c.q | 0, qt: +c.qt || 0, eg: Array.isArray(c.eg) ? c.eg.slice(0, 40) : [], born: c.born | 0, stock: (c.stock || []).map(io), dirt: c.dirt | 0, bx: Array.isArray(c.bx) ? c.bx : [], mined: c.mined | 0, laid: c.laid | 0, def: c.def || 'por' }); }
   G.hill = d.hl ? 1 : 0; G.hillMu = muIn(d.hm); syncAnts(); G.forge.queue.push(...(d.aload || []).map(io));
+  if (d.co && d.co.ro) { const M = { p: 'por', m: 'min', t: 'ter', n: 'nou' }; G.ants.forEach((a, i) => { a.r = M[d.co.ro[i]] || 'por'; }); }
+  colLoad();
   for (let i = 0; i < Math.min(MAX_SNAILS, Math.max(1, d.sn || 1)); i++) addSnail();
   (d.pl || []).forEach((p, i) => { if (G.piles[i]) G.piles[i] = p.map(io); });
   (d.sload || []).forEach((l) => G.forge.queue.push(...l.map(io)));

@@ -11,7 +11,7 @@ Tycoon minier mobile : des organismes creusent, transportent et font prospérer 
 5. **Fiches d'organismes** : chaque organisme a sa fiche, avec un terrarium animé et ses caractéristiques à améliorer une par une (ver : Creusage, Profondeur, Endurance, Flair ; escargot : Vitesse, Charge ; larve : Mandibules, Profondeur, Charge).
 6. **Labo génétique** : maintenez le bouton pour fusionner l'ADN de deux organismes :
    - **Larve de hanneton** (ver + ver, 2 maximum) : creuse plus profond, ramène plusieurs minerais par sortie et les livre elle-même au labo.
-   - **Fourmis** (larve + escargot) : une fourmilière près du dôme ; une file d'ouvrières porte le brut des terriers à la raffinerie, un minerai chacune. Touchez la fourmilière pour accélérer toute la file.
+   - **Fourmis** (larve + escargot) : une fourmilière près du dôme ; une file d'ouvrières porte le brut des terriers à la raffinerie, un minerai chacune. Touchez la fourmilière pour accélérer toute la file, ou une fourmi pour lui donner un rôle (voir Colonie de fourmis).
    - **Taupe** (ver + larve, 2 maximum) : terrier sous le complexe, creuse vite et très profond, et récolte tout le filon autour de chaque minerai trouvé. Dessin détaillé : velours à reflets, groin rose qui renifle, pattes-pelles à cinq griffes qui creusent en brasse, mottes de terre repoussées.
    - **Serpent** (taupe + larve, 3 maximum, 500 k€ puis 3,5 M€ et 18 M€) : le creuseur ultime. Il dort enroulé dans un nid sous le champ des vers, file à 130 cm/s dans des galeries étroites, descend jusqu'aux roches volcaniques (9,20 m au départ, jusqu'à 16 m), ne remonte que la gueule pleine (6 minerais, +2 par niveau de Mâchoires) et engloutit tout le filon autour de chaque minerai. Le butin avalé brille sous ses écailles. Robe personnalisable gratuitement dans sa fiche : 8 couleurs (dont Obsidienne irisée) et 4 motifs (losanges, anneaux, taches, uni), sauvegardés par serpent.
 
@@ -55,6 +55,27 @@ Le sous-sol traverse cinq biomes, chacun avec sa couleur de roche, son décor et
 Le décor est dessiné une seule fois dans la texture du sol ; seules les lueurs et un nombre fixe de particules sont animés à chaque image.
 
 La première découverte d'un minerai est mise en scène selon sa rareté. Il y a trois paliers : commun (fer, cuivre, argent), rare (quartz, or) et précieux (améthyste, opale). Chaque découverte déclenche un éclair, des rayons, une double onde, une gerbe d'étincelles, une étiquette avec la valeur, et un accord plus ample selon la rareté. Les minerais rares déjà connus affichent aussi leur nom quand on les trouve.
+
+## Colonie de fourmis
+
+Sous la fourmilière, les ouvrières creusent un nid : galeries et salles le long du labo, jusqu'à 9 m. Toucher une fourmi (en surface ou dans le nid) ouvre le panneau Colonie, aussi accessible depuis la fiche Fourmis du labo.
+
+| Rôle | Travail |
+|---|---|
+| Porteuse | Porte le brut des terriers et de la réserve de la fourmilière jusqu'à la raffinerie (rôle par défaut). |
+| Mineuse | Descend dans le nid, perce sa propre galerie vers le minerai le plus proche et le remonte dans la réserve. Portée : 0,64 m depuis le nid, plus avec le niveau des fourmis. |
+| Terrassière | Agrandit le nid en suivant le plan et remonte la terre sur la fourmilière, qui grossit. |
+| Nourrice | Soigne le couvain dans la pouponnière : les œufs éclosent jusqu'à cinq fois plus vite. |
+
+Le panneau permet de choisir le rôle de la fourmi touchée, de répartir les rôles (−/+), de suivre l'avancée du nid et de choisir le rôle des nouvelles-nées.
+
+- **Salles** : salle des ouvrières (I, II, III), pouponnière, grenier (réserve de 12 à 36 minerais), chambre royale, grand dortoir. Chaque salle donne des places pour les fourmis nées dans la colonie.
+- **Reine** : une fois la chambre royale creusée (vers 5 m), elle s'installe pour 20 000 € et pond dans la pouponnière ; chaque œuf devient larve, cocon, puis ouvrière. Dix niveaux de fécondité.
+- Le nid, les galeries des mineuses, les rôles, le couvain et la reine sont sauvegardés.
+
+## Missions
+
+54 missions en petites marches régulières, des premiers minerais au serpent, dont onze pour la colonie (terrassière, première salle, mineuse, pouponnière, chambre royale, reine, nourrices, naissances, nid achevé). La sauvegarde retient l'identifiant de la mission en cours : les anciennes parties reprennent à la bonne mission.
 
 ## Mutations
 
@@ -235,6 +256,7 @@ Ajoutez `?admin` à l'adresse (par exemple https://zeynzer.github.io/Organical-/
 | `src/zones.js` | Panneau Zones : objectif, maintien pour percer, carrousel des zones, voyage |
 | `src/lab3d.js` | Labo en 3D : salle, six postes, caméra, gestes, feuille à trois hauteurs |
 | `src/tuto.js` | Tutoriel guidé (projecteur, bulles, suivi caméra) |
+| `src/colony.js` | Colonie de fourmis : plan du nid, rôles, trajets souterrains, reine et couvain |
 | `src/hud.js` | Compteurs, mission, navigation, statistiques, missions, réglages, notifications |
 | `src/main.js` | Démarrage, caméra verticale, zoom d'entrée dans le labo, loupe, mode admin, boucle |
 
