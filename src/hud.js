@@ -6,7 +6,8 @@ import { G, rate, recRate, claimGoal, SHOP, chain, sell } from './game.js';
 import { GOALS, goalState } from './goals.js';
 import { sfx, setMuted, isMuted, initAudio } from './audio.js';
 import { badges, queueFiche } from './lab.js';
-import { ROLES, RK, NEST, NEST_LEN, ROYAL, NURSERY, QUEEN, dug, curStep, nestDepth, bornCap, popCap, stockCap, roleCount, nurses, setRole, shiftRole, queenPrice, buyQueen } from './colony.js';
+import { GAL, galOre, galPrice, buyGal, galReady, CMP, cmpRate, cmpPrice, buyCmp, mouths } from './eco.js';
+import { CHAMP, mushRate, ROLES, RK, NEST, NEST_LEN, ROYAL, NURSERY, QUEEN, dug, curStep, nestDepth, bornCap, popCap, stockCap, roleCount, nurses, setRole, shiftRole, queenPrice, buyQueen } from './colony.js';
 
 const $ = (s) => document.querySelector(s);
 const nf1 = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1, minimumFractionDigits: 1 });
@@ -32,6 +33,7 @@ export function initHud(o) {
   // Actions du panneau de production (délégation : le contenu est redessiné en continu).
   E.shB.addEventListener('click', (e) => {
     if (shKind === 'colony') { colClick(e); return; }
+    if (shKind === 'eco') { ecoClick(e); return; }
     const b = e.target.closest('[data-go]'); if (!b || shKind !== 'chain') return; buzz(8);
     const g = b.dataset.go;
     if (g === 'sell') { if (!sell()) sfx.nope(); return; }
@@ -174,6 +176,7 @@ export function hudFrame(dt) {
   const ch = chain(); warnT = ch.neck === 'dig' ? 0 : warnT + 0.25; E.recC.classList.toggle('warn', warnT > 4);
   if (shOpen && shKind === 'chain') chainBody(ch);
   if (shOpen && shKind === 'colony' && (colT = (colT + 1) % 15) === 0) colBody();
+  if (shOpen && shKind === 'eco' && (colT = (colT + 1) % 15) === 0) ecoBody();
   const bd = badges(); bd.lab = bd.org + bd.ins + bd.col;
   for (const b of E.nbs) { const i = b.querySelector('i'); if (!i) continue; const n = bd[b.dataset.go] || 0; i.textContent = n; i.classList.toggle('show', n > 0); }
 }
@@ -270,6 +273,7 @@ function antStatus(a) {
   if (r === 'por') return a.it ? 'Porte du brut vers la raffinerie' : a.st === 'go' ? 'Va chercher du brut' : a.ug ? 'Remonte à la surface' : 'Attend du brut à porter';
   if (r === 'min') return a.c ? `Remonte ${a.c.o.n.toLowerCase()}` : a.tg ? `Va extraire ${a.tg.o.n.toLowerCase()}` : 'Cherche un filon près du nid';
   if (r === 'ter') return !curStep() || curStep() < 0 ? 'Le nid est terminé' : a.dirt ? 'Remonte de la terre' : q.some((s) => s.k === 'dig') ? 'Creuse le nid' : 'Va au front de taille';
+  if (r === 'jar') return !dug(CHAMP) ? 'Attend que la champignonnière soit creusée' : a.ug && a.at === CHAMP ? 'Cultive les champignons' : 'Descend à la champignonnière';
   return !dug(NURSERY) ? 'Attend que la pouponnière soit creusée' : a.ug && a.at === NURSERY ? 'Soigne le couvain' : 'Descend à la pouponnière';
 }
 function colBody() {
@@ -283,7 +287,7 @@ function colBody() {
   h += `<div class="sbh">Répartition · ${G.ants.length} / ${popCap()} fourmis</div>`;
   h += RK.map((k) => `<div class="crow" style="--rc:${ROLES[k].c.join(',')}"><i></i><div><b>${ROLES[k].pl}</b><small>${ROLES[k].d}</small></div><button type="button" class="pm" data-sh="${k}:-1" aria-label="Une ${ROLES[k].n.toLowerCase()} de moins"${k === 'por' || !roleCount(k) ? ' disabled' : ''}>−</button><b class="cn">${roleCount(k)}</b><button type="button" class="pm" data-sh="${k}:1" aria-label="Une ${ROLES[k].n.toLowerCase()} de plus"${G.ants.length < 2 ? ' disabled' : ''}>+</button></div>`).join('');
   const pct = Math.round((c.p / NEST_LEN) * 100), ter = roleCount('ter');
-  h += `<div class="sbh">Le nid · ${fm(nestDepth())} de profondeur</div><div class="nest"><div class="bar"><i style="width:${pct}%"></i></div><small>${cs < 0 ? 'Nid terminé : toutes les salles sont creusées.' : `${pct} % creusé · prochaine salle : <b>${nx ? nx.room.n : ''}</b>${nx ? ` (${nx.room.k === 'roy' ? 'accueille la reine' : nx.room.k === 'nur' ? 'couvain et nourrices' : nx.room.k === 'gre' ? 'réserve agrandie' : 'logement'}, +${nx.room.cap} places)` : ''}`}</small>${cs > 0 && !ter ? '<p class="hint">Personne ne creuse : affectez des terrassières.</p>' : ''}<div class="rooms">${NEST.filter((n) => n.room).map((n) => `<span class="${dug(n.i) ? 'ok' : ''}">${n.room.n}</span>`).join('')}</div></div>`;
+  h += `<div class="sbh">Le nid · ${fm(nestDepth())} de profondeur</div><div class="nest"><div class="bar"><i style="width:${pct}%"></i></div><small>${cs < 0 ? 'Nid terminé : toutes les salles sont creusées.' : `${pct} % creusé · prochaine salle : <b>${nx ? nx.room.n : ''}</b>${nx ? ` (${nx.room.k === 'roy' ? 'accueille la reine' : nx.room.k === 'nur' ? 'couvain et nourrices' : nx.room.k === 'gre' ? 'réserve agrandie' : nx.room.k === 'cha' ? 'cultures des jardinières' : 'logement'}, +${nx.room.cap} places)` : ''}`}</small>${cs > 0 && !ter ? '<p class="hint">Personne ne creuse : affectez des terrassières.</p>' : ''}<div class="rooms">${NEST.filter((n) => n.room).map((n) => `<span class="${dug(n.i) ? 'ok' : ''}">${n.room.n}</span>`).join('')}</div></div>`;
   h += `<div class="sbh">Reine</div><div class="queen">`;
   if (!dug(ROYAL)) h += `<p>La chambre royale se creuse à ${fm(NEST[ROYAL].d)}. Une fois prête, une reine peut s'y installer et pondre de nouvelles ouvrières.</p>`;
   else if (!c.q) { const p = queenPrice(); h += `<p>La chambre royale est prête. La reine pond dans la pouponnière : chaque œuf devient une ouvrière.</p><button type="button" class="cta" data-q="1"${G.money < p ? ' disabled' : ''}><span>Installer une reine</span><b>${fmt(p)}</b></button>`; }
@@ -299,6 +303,7 @@ function colBody() {
   }
   h += '</div>';
   h += `<div class="sbh">Nouvelles-nées</div><div class="rls def">${RK.map((k) => `<button type="button" data-def="${k}" aria-pressed="${k === (c.def || 'por')}" style="--rc:${ROLES[k].c.join(',')}"><i></i>${ROLES[k].pl}</button>`).join('')}</div>`;
+  if (dug(CHAMP) || roleCount('jar')) h += `<div class="sbh">Champignonnière</div><div class="queen"><div class="row"><span>Jardinières au travail</span><b>${G.ants.filter((q) => q.r === 'jar' && q.ug && q.at === CHAMP).length} / ${roleCount('jar')}</b></div><div class="row"><span>Récolte</span><b>${nf1.format(mushRate() * 60)} € / min</b></div>${dug(CHAMP) ? '' : '<p class="hint">La champignonnière n\'est pas encore creusée.</p>'}</div>`;
   h += `<p class="mn">Réserve de la fourmilière : ${c.stock.length} / ${stockCap()} minerais · ${nf0.format(c.mined)} extraits par les mineuses.</p>`;
   if (h !== colKey) { colKey = h; E.shB.innerHTML = h; }
 }
@@ -312,6 +317,39 @@ function colClick(e) {
   colKey = ''; colBody();
 }
 
+/* ---------- Galerie de la raffinerie et revenus de fond ---------- */
+export function openEco() { sheet('eco'); }
+function ecoBody() {
+  const l = G.gal.l, o = galOre(), p = galPrice(), [ra, rb] = galReady(), nxt = l < 7 ? GAL.ore(l + 1) : null;
+  let h = `<div class="sbh">Galerie de la raffinerie · niveau ${l}</div><div class="queen">`;
+  h += `<div class="row"><span>Minerai des niches</span><b><i class="sw" style="--c:rgb(${o.c.join(',')})"></i> ${o.n} · ${fmt(o.v)} pièce</b></div>`;
+  h += `<div class="row"><span>Repousse</span><b>${Math.round(GAL.grow(l))} s par niche</b></div>`;
+  h += `<div class="row"><span>Niches prêtes</span><b>${ra} / ${rb} à portée</b></div>`;
+  h += '<p>Quand un creuseur ne flaire aucun minerai, il file vers la niche libre la plus proche. Plus il descend profond, plus il en atteint.</p>';
+  h += p == null ? '<button type="button" class="evo" disabled><span>Galerie au maximum</span></button>' : `<button type="button" class="${nxt ? 'cta' : 'evo'}" data-e="gal"${G.money < p ? ' disabled' : ''}><span>${nxt ? `Filon de ${nxt.n.toLowerCase()}` : 'Repousse plus rapide'}</span><b>${fmt(p)}</b></button>`;
+  h += '</div>';
+  const c = G.cmp, cp = cmpPrice();
+  h += `<div class="sbh">Lombricompost${c.l ? ` · niveau ${c.l}` : ''}</div><div class="queen">`;
+  if (!c.l) h += `<p>Vos creuseurs digèrent la terre : un composteur récupère leur engrais et le vend tout seul, même quand ils se reposent.</p><button type="button" class="cta" data-e="cmp"${G.money < cp ? ' disabled' : ''}><span>Installer le composteur</span><b>${fmt(cp)}</b></button>`;
+  else {
+    h += `<div class="row"><span>Production</span><b>${nf1.format(cmpRate() * 60)} € / min</b></div>`;
+    h += `<div class="row"><span>Bouches à nourrir</span><b>${mouths()}</b></div><p>Un ver compte pour 1, une larve 2, une taupe 3, un serpent 6.</p>`;
+    h += `<div class="row"><span>Vendu au total</span><b>${fmt(c.tot)}</b></div>`;
+    h += cp == null ? '<button type="button" class="evo" disabled><span>Digestion maximale</span></button>' : `<button type="button" class="evo" data-e="cmp"${G.money < cp ? ' disabled' : ''}><span>Digestion +1 (+50 %)</span><b>${fmt(cp)}</b></button>`;
+  }
+  h += '</div>';
+  if (G.hill) h += `<div class="sbh">Champignonnière</div><div class="queen"><div class="row"><span>Récolte des jardinières</span><b>${nf1.format(mushRate() * 60)} € / min</b></div><button type="button" class="evo" data-e="col"><span>Gérer la colonie</span></button></div>`;
+  if (h !== colKey) { colKey = h; E.shB.innerHTML = h; }
+}
+function ecoClick(e) {
+  const b = e.target.closest('button'); if (!b || b.disabled) return; buzz(8); sfx.tap();
+  const k = b.dataset.e;
+  if (k === 'gal') { if (buyGal()) buzz([10, 30, 10]); else sfx.nope(); }
+  else if (k === 'cmp') { if (buyCmp()) buzz([10, 30, 10]); else sfx.nope(); }
+  else if (k === 'col') { openColony(null); return; }
+  colKey = ''; ecoBody();
+}
+
 /* ---------- Feuilles ---------- */
 let shOpen = false, shKind = '';
 function closeSheet() { if (!shOpen) return; shOpen = false; G.col.sel = null; E.sheet.classList.remove('open'); E.sheet.setAttribute('aria-hidden', 'true'); }
@@ -320,6 +358,7 @@ function sheet(kind) {
   const row = (a, b) => `<div class="row"><span>${a}</span><b>${b}</b></div>`;
   shKind = kind;
   if (kind === 'chain') { E.shT.textContent = 'Chaîne de production'; E.shI.setAttribute('href', '#i-flow'); E.shB.innerHTML = ''; chainBody(chain()); }
+  else if (kind === 'eco') { E.shT.textContent = 'Galerie et revenus'; E.shI.setAttribute('href', '#i-depth'); colKey = ''; ecoBody(); }
   else if (kind === 'colony') { E.shT.textContent = 'Colonie de fourmis'; E.shI.setAttribute('href', '#i-org'); colKey = ''; colBody(); }
   else if (kind === 'stats') {
     E.shT.textContent = 'Statistiques'; E.shI.setAttribute('href', '#i-stats');

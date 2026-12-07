@@ -5,7 +5,7 @@
 // Nourrice : soigne le couvain dans la pouponnière ; sans elles, œufs et larves se développent très lentement.
 // Reine : installée dans la chambre royale, elle pond ; chaque œuf devient une nouvelle ouvrière.
 import { ANT_X, SURF } from './config.js';
-import { G, antSt, foundOre, SHOP, spdMult } from './game.js';
+import { G, antSt, foundOre, SHOP, spdMult, earnP } from './game.js';
 import { surfAt, carve, nearOres, layerCol, inLab } from './world.js';
 import { rnd } from './util.js';
 
@@ -15,6 +15,7 @@ export const ROLES = {
   min: { n: 'Mineuse', pl: 'Mineuses', d: 'Perce des galeries depuis le nid et remonte le minerai qu\'elle trouve.', c: [110, 230, 255] },
   ter: { n: 'Terrassière', pl: 'Terrassières', d: 'Agrandit le nid : nouvelles galeries et nouvelles salles, plus profond.', c: [214, 150, 96] },
   nou: { n: 'Nourrice', pl: 'Nourrices', d: 'Soigne le couvain : les œufs de la reine éclosent bien plus vite.', c: [255, 150, 200] },
+  jar: { n: 'Jardinière', pl: 'Jardinières', d: 'Cultive les champignons de la champignonnière, vendus tout seuls.', c: [160, 230, 110] },
 };
 export const RK = Object.keys(ROLES);
 
@@ -28,18 +29,19 @@ export const NEST = [
   { p: 3, x: 128, d: 216, room: { n: 'Salle des ouvrières', k: 'ouv', rx: 15, ry: 6.5, cap: 6 } },
   { p: 3, x: 168, d: 272 },
   { p: 5, x: 120, d: 292, room: { n: 'Pouponnière', k: 'nur', rx: 17, ry: 7, cap: 4 } },
+  { p: 5, x: 206, d: 302, room: { n: 'Champignonnière', k: 'cha', rx: 16, ry: 6.5, cap: 2 } },
   { p: 5, x: 160, d: 352 },
-  { p: 7, x: 148, d: 412 },
-  { p: 8, x: 198, d: 432, room: { n: 'Grenier', k: 'gre', rx: 14, ry: 6, cap: 4 } },
-  { p: 8, x: 136, d: 470 },
-  { p: 10, x: 88, d: 494, room: { n: 'Chambre royale', k: 'roy', rx: 21, ry: 8.5, cap: 4 } },
-  { p: 10, x: 152, d: 560 },
-  { p: 12, x: 202, d: 584, room: { n: 'Salle des ouvrières II', k: 'ouv', rx: 16, ry: 6.5, cap: 8 } },
-  { p: 12, x: 132, d: 660 },
-  { p: 14, x: 150, d: 760 },
-  { p: 15, x: 98, d: 782, room: { n: 'Salle des ouvrières III', k: 'ouv', rx: 17, ry: 7, cap: 10 } },
-  { p: 15, x: 166, d: 880 },
-  { p: 17, x: 216, d: 902, room: { n: 'Grand dortoir', k: 'ouv', rx: 20, ry: 8, cap: 12 } },
+  { p: 8, x: 148, d: 412 },
+  { p: 9, x: 198, d: 432, room: { n: 'Grenier', k: 'gre', rx: 14, ry: 6, cap: 4 } },
+  { p: 9, x: 136, d: 470 },
+  { p: 11, x: 88, d: 494, room: { n: 'Chambre royale', k: 'roy', rx: 21, ry: 8.5, cap: 4 } },
+  { p: 11, x: 152, d: 560 },
+  { p: 13, x: 202, d: 584, room: { n: 'Salle des ouvrières II', k: 'ouv', rx: 16, ry: 6.5, cap: 8 } },
+  { p: 13, x: 132, d: 660 },
+  { p: 15, x: 150, d: 760 },
+  { p: 16, x: 98, d: 782, room: { n: 'Salle des ouvrières III', k: 'ouv', rx: 17, ry: 7, cap: 10 } },
+  { p: 16, x: 166, d: 880 },
+  { p: 18, x: 216, d: 902, room: { n: 'Grand dortoir', k: 'ouv', rx: 20, ry: 8, cap: 12 } },
 ];
 const GR = 3.1; // rayon des galeries du nid
 let acc = 0;
@@ -50,7 +52,11 @@ for (const [i, n] of NEST.entries()) {
   n.a0 = acc; acc += n.lg + n.lr; n.a1 = acc;
 }
 export const NEST_LEN = acc;
-export const ROYAL = NEST.findIndex((n) => n.room && n.room.k === 'roy'), NURSERY = NEST.findIndex((n) => n.room && n.room.k === 'nur'), GRENIER = NEST.findIndex((n) => n.room && n.room.k === 'gre');
+export const ROYAL = NEST.findIndex((n) => n.room && n.room.k === 'roy'), NURSERY = NEST.findIndex((n) => n.room && n.room.k === 'nur'), GRENIER = NEST.findIndex((n) => n.room && n.room.k === 'gre'), CHAMP = NEST.findIndex((n) => n.room && n.room.k === 'cha');
+// Champignons : revenu par jardinière au travail (et par seconde), selon le niveau des fourmis.
+export const MUSH = { rate: () => 0.5 * Math.pow(1.3, (G.fourmiLvl || 1) - 1), max: 10 };
+export const gardeners = () => G.ants.reduce((s, a) => s + (a.r === 'jar' && a.ug && a.at === CHAMP ? 1 : 0), 0);
+export const mushRate = () => Math.min(MUSH.max, gardeners()) * MUSH.rate() * (G.buf.bio > 0 ? 1.5 : 1);
 export const QUEEN = { cost: 20000, up: (q) => Math.round(14000 * Math.pow(1.85, q - 1)), lay: (q) => 36 / (1 + 0.3 * (q - 1)), max: 10 };
 const HATCH = 70, DIG = 0.5, HILL_STOCK = ANT_X + 15;
 
@@ -146,11 +152,12 @@ function brain(a) {
     a.q.push({ k: 's', x: ANT_X + (rnd() - 0.5) * 6 }, { k: 'f', f: () => { if (a.dirt) { a.dirt = 0; G.col.dirt++; } } }, { k: 'w', t: 0.3 });
     return;
   }
-  if (r === 'nou') {
-    if (!dug(NURSERY)) { wander(a); return; }
-    if (a.at !== NURSERY || !a.ug) { goNode(a, NURSERY); return; }
-    const n = NEST[NURSERY], x = n.X + (rnd() - 0.5) * (n.room.rx * 1.5), y = n.Y + n.room.ry * 0.55;
-    a.q.push({ k: 'p', pts: [[a.px, a.py], [x, y]], to: NURSERY }, { k: 'w', t: 1.5 + rnd() * 3 });
+  if (r === 'nou' || r === 'jar') {
+    const R = r === 'nou' ? NURSERY : CHAMP;
+    if (!dug(R)) { wander(a); return; }
+    if (a.at !== R || !a.ug) { goNode(a, R); return; }
+    const n = NEST[R], x = n.X + (rnd() - 0.5) * (n.room.rx * 1.5), y = n.Y + n.room.ry * 0.55;
+    a.q.push({ k: 'p', pts: [[a.px, a.py], [x, y]], to: R }, { k: 'w', t: 1.5 + rnd() * 3 });
     return;
   }
   if (r === 'min') {
@@ -281,7 +288,11 @@ export function colTick(dt) {
     run(a, dt, st.spd * bio * (a.boost > 0 ? 1.6 : 1));
   }
   brood(dt);
+  // Champignonnière : la récolte des jardinières est vendue toutes les 6 s.
+  G.col.mush = (G.col.mush || 0) + mushRate() * dt;
+  if ((mushT += dt) >= 6) { mushT = 0; const v = Math.floor(G.col.mush); if (v >= 1) { G.col.mush -= v; G.col.mtot = (G.col.mtot || 0) + v; const n = NEST[CHAMP]; earnP(v, n.X, n.Y - n.room.ry - 8, '#c8f08a', 'Champignons'); } }
 }
+let mushT = 0;
 // Après chargement : recreuse le nid et les galeries des mineuses.
 export function colLoad() {
   carved = 0; carveTo(G.col.p);

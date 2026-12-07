@@ -90,19 +90,19 @@ export const ANT = (t) => ({ spd: 15 * (1 + 0.18 * (t.spd - 1)), n: Math.min(40,
 // Fiches : caractéristiques améliorables, prix de base et croissance.
 export const TRAITS = {
   worm: [
-    { k: 'dig', n: 'Creusage', d: 'Vitesse de creusage et de déplacement', ic: 'i-bolt', b: 10, g: 1.5 },
-    { k: 'dep', n: 'Profondeur', d: 'Profondeur maximale atteinte', ic: 'i-depth', b: 12, g: 1.55 },
-    { k: 'len', n: 'Endurance', d: 'Longueur de galerie par sortie', ic: 'i-org', b: 10, g: 1.5 },
-    { k: 'sense', n: 'Flair', d: 'Distance de détection des minerais', ic: 'i-gem', b: 8, g: 1.45 },
+    { k: 'dig', n: 'Creusage', d: 'Vitesse de creusage et de déplacement', ic: 'i-bolt', b: 10, g: 1.42 },
+    { k: 'dep', n: 'Profondeur', d: 'Profondeur maximale atteinte', ic: 'i-depth', b: 12, g: 1.44 },
+    { k: 'len', n: 'Endurance', d: 'Longueur de galerie par sortie', ic: 'i-org', b: 10, g: 1.42 },
+    { k: 'sense', n: 'Flair', d: 'Distance de détection des minerais', ic: 'i-gem', b: 8, g: 1.4 },
   ],
   snail: [
-    { k: 'spd', n: 'Vitesse', d: 'Allure sur le terrain', ic: 'i-bolt', b: 16, g: 1.55 },
-    { k: 'cap', n: 'Charge', d: 'Brut porté par voyage', ic: 'i-shop', b: 24, g: 1.75 },
+    { k: 'spd', n: 'Vitesse', d: 'Allure sur le terrain', ic: 'i-bolt', b: 16, g: 1.45 },
+    { k: 'cap', n: 'Charge', d: 'Brut porté par voyage', ic: 'i-shop', b: 24, g: 1.6 },
   ],
   larve: [
-    { k: 'dig', n: 'Mandibules', d: 'Vitesse de creusage et longueur de galerie', ic: 'i-bolt', b: 300, g: 1.6 },
-    { k: 'dep', n: 'Profondeur', d: 'Profondeur maximale atteinte', ic: 'i-depth', b: 350, g: 1.6 },
-    { k: 'cap', n: 'Charge', d: 'Minerais ramenés par sortie', ic: 'i-gem', b: 500, g: 1.8 },
+    { k: 'dig', n: 'Mandibules', d: 'Vitesse de creusage et longueur de galerie', ic: 'i-bolt', b: 300, g: 1.5 },
+    { k: 'dep', n: 'Profondeur', d: 'Profondeur maximale atteinte', ic: 'i-depth', b: 350, g: 1.5 },
+    { k: 'cap', n: 'Charge', d: 'Minerais ramenés par sortie', ic: 'i-gem', b: 500, g: 1.65 },
   ],
   taupe: [
     { k: 'dig', n: 'Griffes', d: 'Vitesse de creusage et longueur de galerie', ic: 'i-bolt', b: 2500, g: 1.6 },

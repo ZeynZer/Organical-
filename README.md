@@ -56,6 +56,15 @@ Le décor est dessiné une seule fois dans la texture du sol ; seules les lueurs
 
 La première découverte d'un minerai est mise en scène selon sa rareté. Il y a trois paliers : commun (fer, cuivre, argent), rare (quartz, or) et précieux (améthyste, opale). Chaque découverte déclenche un éclair, des rayons, une double onde, une gerbe d'étincelles, une étiquette avec la valeur, et un accord plus ample selon la rareté. Les minerais rares déjà connus affichent aussi leur nom quand on les trouve.
 
+## Galerie de la raffinerie et revenus de fond
+
+- **Galerie** : un puits étayé longe le bord droit du monde, du pied de la raffinerie jusqu'au fond, avec une niche tous les 0,38 m. Chaque niche porte un minerai qui repousse 32 s après la récolte. Quand un creuseur ne flaire aucun minerai autour de lui, il file vers la niche libre la plus proche qu'il peut atteindre : il ne revient jamais bredouille. Le niveau de la galerie fixe le minerai (fer, cuivre, argent, quartz, or, améthyste, opale), puis accélère la repousse (12 niveaux). Toucher le puits ouvre le panneau Galerie et revenus.
+- **Repousse des filons** : les poches vidées se reforment sans limite, plus vite quand la colonie compte beaucoup de creuseurs.
+- **Lombricompost** : une fois le composteur installé, chaque creuseur produit un engrais vendu tout seul toutes les 6 s (ver 1, larve 2, taupe 3, serpent 6 bouches), même au repos. 30 niveaux de digestion, +50 % chacun.
+- **Champignonnière** : salle du nid où les jardinières cultivent des champignons vendus tout seuls.
+- Ces revenus comptent dans le rythme €/s affiché.
+- Mesure (partie automatique accélérée qui vend, envoie les vers et achète) : 1 000 € gagnés vers 10 min, 100 000 € vers 1 h, 1 M€ vers 2 h ; une amélioration de profondeur coûte environ 1 à 2 minutes de revenus tout au long de la partie.
+
 ## Colonie de fourmis
 
 Sous la fourmilière, les ouvrières creusent un nid : galeries et salles le long du labo, jusqu'à 9 m. Toucher une fourmi (en surface ou dans le nid) ouvre le panneau Colonie, aussi accessible depuis la fiche Fourmis du labo.
@@ -66,16 +75,17 @@ Sous la fourmilière, les ouvrières creusent un nid : galeries et salles le lon
 | Mineuse | Descend dans le nid, perce sa propre galerie vers le minerai le plus proche et le remonte dans la réserve. Portée : 0,64 m depuis le nid, plus avec le niveau des fourmis. |
 | Terrassière | Agrandit le nid en suivant le plan et remonte la terre sur la fourmilière, qui grossit. |
 | Nourrice | Soigne le couvain dans la pouponnière : les œufs éclosent jusqu'à cinq fois plus vite. |
+| Jardinière | Cultive les champignons de la champignonnière (revenu de fond). |
 
 Le panneau permet de choisir le rôle de la fourmi touchée, de répartir les rôles (−/+), de suivre l'avancée du nid et de choisir le rôle des nouvelles-nées.
 
-- **Salles** : salle des ouvrières (I, II, III), pouponnière, grenier (réserve de 12 à 36 minerais), chambre royale, grand dortoir. Chaque salle donne des places pour les fourmis nées dans la colonie.
+- **Salles** : salle des ouvrières (I, II, III), pouponnière, champignonnière, grenier (réserve de 12 à 36 minerais), chambre royale, grand dortoir. Chaque salle donne des places pour les fourmis nées dans la colonie.
 - **Reine** : une fois la chambre royale creusée (vers 5 m), elle s'installe pour 20 000 € et pond dans la pouponnière ; chaque œuf devient larve, cocon, puis ouvrière. Dix niveaux de fécondité.
 - Le nid, les galeries des mineuses, les rôles, le couvain et la reine sont sauvegardés.
 
 ## Missions
 
-54 missions en petites marches régulières, des premiers minerais au serpent, dont onze pour la colonie (terrassière, première salle, mineuse, pouponnière, chambre royale, reine, nourrices, naissances, nid achevé). La sauvegarde retient l'identifiant de la mission en cours : les anciennes parties reprennent à la bonne mission.
+66 missions en petites marches régulières, des premiers minerais au serpent : treize pour la colonie (terrassière, première salle, mineuse, pouponnière, champignonnière, jardinières, chambre royale, reine, nourrices, naissances, nid achevé) et dix pour la galerie et le composteur. La sauvegarde retient l'identifiant de la mission en cours : les anciennes parties reprennent à la bonne mission.
 
 ## Mutations
 
@@ -256,6 +266,7 @@ Ajoutez `?admin` à l'adresse (par exemple https://zeynzer.github.io/Organical-/
 | `src/zones.js` | Panneau Zones : objectif, maintien pour percer, carrousel des zones, voyage |
 | `src/lab3d.js` | Labo en 3D : salle, six postes, caméra, gestes, feuille à trois hauteurs |
 | `src/tuto.js` | Tutoriel guidé (projecteur, bulles, suivi caméra) |
+| `src/eco.js` | Galerie de la raffinerie (niches qui repoussent) et lombricompost |
 | `src/colony.js` | Colonie de fourmis : plan du nid, rôles, trajets souterrains, reine et couvain |
 | `src/hud.js` | Compteurs, mission, navigation, statistiques, missions, réglages, notifications |
 | `src/main.js` | Démarrage, caméra verticale, zoom d'entrée dans le labo, loupe, mode admin, boucle |

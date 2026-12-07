@@ -2,13 +2,14 @@
 import { RF, REFG, W, SURF, HOLES, HOPPER_X, FX, ORES, WORM, SNAIL, LARVA, TAUPE, SERPENT, ANT, ANT_X, FORGE, COST, PILE_MAX, BOOST, LAB_UG, LAB_X, TRAITS, FUSIONS, HUMUS, MAX_SNAILS, MAX_LARVAE, MAX_MOLES, MAX_SNAKES, SKINS, PATTERNS, AUTO_LVL, BIOMES, biomeAt, tierOf, DEPTH, RARITY, MUTS, RESEQ, PRESTIGE, GENOME, geneCost, EVENTS, FOSSILS, ZONE, NEXT_ZONE, CORE, CARRIER, zoneMeta, saveMeta } from './config.js';
 import { surfAt, world, carve, nearOres, layerCol, inLab, addOre, pickOre } from './world.js';
 import { TAU, clamp, rnd, angD, lite, rgba, fmt } from './util.js';
-import { colTick, colLoad, newAnt, colStockPos } from './colony.js';
+import { colTick, colLoad, newAnt, colStockPos, NEST, CHAMP } from './colony.js';
 import { N, SP } from './worm.js';
 export const NL = 11, SPL = 2.7; // larve : segments et espacement
 export const NM = 5, SPM = 3.2;  // taupe : points du corps et espacement
 export const TRM = 9.4;         // taupe : rayon de galerie
 export const NSN = 30, SPS = 2.3, TRS = 5; // serpent : points du corps, espacement, rayon de galerie
 import { GOALS, goalState, goalIdx, goalId } from './goals.js';
+import { galLoad, galSave, galTarget, ecoTick } from './eco.js';
 
 export const TR = 5.2;      // rayon de galerie
 const RIDX = 15;             // index du trou dans le chemin de repos
@@ -24,7 +25,9 @@ export const G = {
   larvae: [], moles: [], snakes: [], ants: [], hill: 0, fl: { tr: [], rf: [] }, xo: [], regT: 6, larveLvl: 1, taupeLvl: 1, serpentLvl: 1, fourmiLvl: 1,
   pr: { a: 0, t: 0, n: 0, u: { vit: 0, val: 0, mut: 0, cap: 0 } }, hillMu: null, ev: [], evT: 50,
   // Colonie de fourmis (colony.js) : progression du nid, reine, couvain, réserve de la fourmilière, galeries des mineuses.
-  col: { p: 0, q: 0, qt: 0, eg: [], born: 0, stock: [], res: 0, dirt: 0, bx: [], mined: 0, laid: 0, def: 'por' },
+  col: { p: 0, q: 0, qt: 0, eg: [], born: 0, stock: [], res: 0, dirt: 0, bx: [], mined: 0, laid: 0, def: 'por', mush: 0, mtot: 0, v: 2 },
+  // Galerie de la raffinerie (niveau, repousse des niches) et lombricompost (eco.js).
+  gal: { l: 1, t: [] }, cmp: { l: 0, acc: 0, tot: 0 },
   emit: () => {},
 };
 
@@ -163,6 +166,8 @@ function updWorm(w, dt) {
     nearOres(hx, hy, st.sense, (o) => { if (o.tk || (o.cl >= 0 && o.cl !== w.i)) return; const q = Math.hypot(o.x - hx, o.y - hy) - o.r; if (q < bd && o.y - surfAt(o.x) < st.dep + o.r) { bd = q; tg = o; } });
     // Événement proche : il attire le creuseur (sauf si un minerai est plus près).
     const ev = evNear(hx, hy, st), ed = ev ? Math.hypot(ev.x - hx, ev.y - hy) : 1e9;
+    // Rien à flairer : la galerie de la raffinerie a toujours un minerai qui attend.
+    if (!tg && !ev && dug >= 14) tg = galTarget(hx, hy, st.dep, (st.len - dug) * 0.92, w.i);
     if (ev && ev.k === 'bloc' && ed < ev.r + 3.5) { hitBloc(ev, st.dig * bf * dt * 1.6, hx, hy); w.ph += dt * 9; if ((w.cr -= dt) <= 0) { w.cr = 0.08; G.emit('dig'); } return; }
     if (ev && ev.k !== 'bloc' && ev.k !== 'geode' && ed < ev.r + 3) evReach(ev);
     let want;
@@ -356,6 +361,11 @@ function updForge(dt) {
 export const stockValue = () => Math.round(G.forge.stock.reduce((s, it) => s + it.o.v, 0) * valMult());
 // Crédits gagnés : comptés au total et pour la souche en cours (base du gain d'ADN).
 function earn(v) { G.money += v; G.st.earned += v; G.st.run = (G.st.run || 0) + v; }
+// Revenu de fond (lombricompost, champignons) : compté dans le rythme €/s et signalé là où il naît.
+export function earnP(b, x, y, col, txt) {
+  const v = Math.max(1, Math.round(b * valMult())); earn(v); G.log.push({ t: G.T, v });
+  G.pops.push({ x, y, txt: '+' + fmtShort(v), t0: G.T, col, d: 1.6 }); G.emit('passive', txt); return v;
+}
 export function sell() {
   const f = G.forge; if (!f.stock.length) return 0;
   const v = stockValue(); earn(v); G.st.sales++; G.log.push({ t: G.T, v });
@@ -578,9 +588,17 @@ function updEvents(dt) {
 // Tant que peu de minerais restent à portée, de nouveaux filons apparaissent lentement : on ne se retrouve jamais sans revenus.
 function regrow(dt) {
   if ((G.regT -= dt) > 0) return; G.regT = 9;
+  const nd = G.worms.length + G.larvae.length + G.moles.length + G.snakes.length; G.regT = Math.max(2.5, 9 / (1 + 0.12 * nd));
   const reach = Math.max(wormSt().dep, G.larvae.length ? larvaSt().dep : 0, G.moles.length ? taupeSt().dep : 0, G.snakes.length ? serpentSt().dep : 0) - 6;
-  let n = 0; for (const o of world.ores) if (!o.tk && o.y - surfAt(o.x) < reach) n++;
-  if (n >= 10 + G.worms.length * 3 + G.larvae.length * 4 + G.moles.length * 6 + G.snakes.length * 12 || G.xo.length > 600) return;
+  let n = 0; for (const o of world.ores) if (!o.tk && !o.gal && o.y - surfAt(o.x) < reach) n++;
+  if (n >= 10 + G.worms.length * 3 + G.larvae.length * 4 + G.moles.length * 6 + G.snakes.length * 12) return;
+  // Un filon se reforme d'abord dans une ancienne poche vidée (sans limite), sinon dans la terre neuve.
+  for (let tries = 0; tries < 24; tries++) {
+    const o = world.ores[Math.floor(Math.random() * world.ores.length)], d = o.y - surfAt(o.x);
+    if (!o.tk || o.gal || d < 22 || d > reach || inLab(o.x, d, 12)) continue;
+    o.tk = 0; o.cl = -1; o.rv = 1; o.rt = G.T; o.o = pickOre(d, Math.random()); G.rings.push({ x: o.x, y: o.y, t0: G.T, d: 0.7, r: 10, col: o.o.c }); return;
+  }
+  if (G.xo.length > 600) return;
   for (let tries = 0; tries < 8; tries++) {
     const x = 14 + Math.random() * (W - 28), d = 22 + Math.random() * (reach - 22), y = surfAt(x) + d;
     if (inLab(x, d, 12) || Math.abs(x - FX) < 30 && d < 40) continue;
@@ -600,7 +618,7 @@ export function update(dt) {
   for (const w of G.larvae) updWorm(w, dt);
   for (const w of G.moles) updWorm(w, dt);
   for (const w of G.snakes) updWorm(w, dt);
-  regrow(dt); updEvents(dt);
+  regrow(dt); updEvents(dt); ecoTick(dt, earnP);
   for (const s of G.snails) updSnail(s, dt);
   for (const a of G.ants) if ((a.r || 'por') === 'por' && !(a.q && a.q.length) && !a.ug) updAnt(a, dt);
   colTick(dt);
@@ -635,6 +653,8 @@ function tunIn(w, sw, r = TR) {
     w.tun.push(q);
   }
 }
+// Minerais pris ou vus : rang parmi les minerais du monde (niches de la galerie exclues, recréées à chaque chargement).
+const ranks = (f) => { const a = []; let i = 0; for (const o of world.ores) { if (o.gal) continue; if (f(o)) a.push(i); i++; } return a; };
 export function save() {
   if (frozen) return;
   try {
@@ -645,7 +665,7 @@ export function save() {
       co: { ...G.col, res: 0, stock: G.col.stock.map(oi), ro: G.ants.map((a) => (a.r || 'por')[0]) }, pr: G.pr, tr: G.tr, xo: G.xo,
       pl: G.piles.map((p) => p.map(oi)), fq: [...(f.cur ? [f.cur] : []), ...f.queue].map(oi), fs: f.stock.map(oi),
       sload: G.snails.map((s) => s.load.map(oi)), aload: G.ants.filter((a) => a.it || a.c).map((a) => oi(a.it || a.c)),
-      tk: world.ores.reduce((a, o, i) => (o.tk && a.push(i), a), []), rv: world.ores.reduce((a, o, i) => (o.rv && !o.tk && a.push(i), a), []),
+      tk: ranks((o) => o.tk), rv: ranks((o) => o.rv && !o.tk), gl: G.gal.l, gt: galSave(), cp: [G.cmp.l, Math.round(G.cmp.acc * 100) / 100, G.cmp.tot],
     }));
   } catch (e) { /* stockage indisponible */ }
 }
@@ -654,7 +674,7 @@ export function load() {
   let d = null;
   try { if (location.hash === '#reset') { localStorage.removeItem(KEY); history.replaceState(null, '', location.pathname + location.search); } d = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { d = null; }
   // Nouvelle partie. Dans une zone débloquée, le tutoriel est déjà connu : on démarre avec un petit capital.
-  if (!d) { addWorm(); addSnail(); if (ZONE.lvl > 1) { G.tut = -1; G.money = 250 * ZONE.lvl; } return 0; }
+  if (!d) { addWorm(); addSnail(); galLoad(); if (ZONE.lvl > 1) { G.tut = -1; G.money = 250 * ZONE.lvl; } return 0; }
   G.money = d.m || 0; G.forgeLvl = d.fl || 1;
   if (d.pr) { G.pr.a = d.pr.a | 0; G.pr.t = d.pr.t | 0; G.pr.n = d.pr.n | 0; Object.assign(G.pr.u, d.pr.u || {}); }
   if (d.tr) for (const sp in G.tr) Object.assign(G.tr[sp], d.tr[sp] || {});
@@ -672,10 +692,14 @@ export function load() {
   (d.lv || []).forEach((sw) => { const w = addLarva(); w.mu = muIn(sw.u); tunIn(w, sw); });
   (d.mo || []).forEach((sw) => { const w = addMole(); w.mu = muIn(sw.u); tunIn(w, sw, TRM); });
   (d.se || []).slice(0, MAX_SNAKES).forEach((sw) => { const w = addSnake(); w.mu = muIn(sw.u); if (Array.isArray(sw.c)) w.rb = [clamp(sw.c[0] | 0, 0, SKINS.length - 1), clamp(sw.c[1] | 0, 0, PATTERNS.length - 1)]; tunIn(w, sw, TRS); });
-  if (d.co) { const c = d.co; Object.assign(G.col, { p: +c.p || 0, q: c.q | 0, qt: +c.qt || 0, eg: Array.isArray(c.eg) ? c.eg.slice(0, 40) : [], born: c.born | 0, stock: (c.stock || []).map(io), dirt: c.dirt | 0, bx: Array.isArray(c.bx) ? c.bx : [], mined: c.mined | 0, laid: c.laid | 0, def: c.def || 'por' }); }
+  if (d.co) { const c = d.co; Object.assign(G.col, { p: +c.p || 0, q: c.q | 0, qt: +c.qt || 0, eg: Array.isArray(c.eg) ? c.eg.slice(0, 40) : [], born: c.born | 0, stock: (c.stock || []).map(io), dirt: c.dirt | 0, bx: Array.isArray(c.bx) ? c.bx : [], mined: c.mined | 0, laid: c.laid | 0, def: c.def || 'por', mush: +c.mush || 0, mtot: c.mtot | 0 });
+    // Nid d'avant la champignonnière : la salle s'insère dans le plan, la progression déjà creusée est décalée d'autant.
+    if (!c.v && G.col.p > NEST[CHAMP].a0) G.col.p += NEST[CHAMP].a1 - NEST[CHAMP].a0; }
   G.hill = d.hl ? 1 : 0; G.hillMu = muIn(d.hm); syncAnts(); G.forge.queue.push(...(d.aload || []).map(io));
-  if (d.co && d.co.ro) { const M = { p: 'por', m: 'min', t: 'ter', n: 'nou' }; G.ants.forEach((a, i) => { a.r = M[d.co.ro[i]] || 'por'; }); }
+  if (d.co && d.co.ro) { const M = { p: 'por', m: 'min', t: 'ter', n: 'nou', j: 'jar' }; G.ants.forEach((a, i) => { a.r = M[d.co.ro[i]] || 'por'; }); }
   colLoad();
+  G.gal.l = Math.max(1, d.gl | 0); G.gal.t = Array.isArray(d.gt) ? d.gt : []; if (Array.isArray(d.cp)) { G.cmp.l = d.cp[0] | 0; G.cmp.acc = +d.cp[1] || 0; G.cmp.tot = +d.cp[2] || 0; }
+  galLoad();
   for (let i = 0; i < Math.min(MAX_SNAILS, Math.max(1, d.sn || 1)); i++) addSnail();
   (d.pl || []).forEach((p, i) => { if (G.piles[i]) G.piles[i] = p.map(io); });
   (d.sload || []).forEach((l) => G.forge.queue.push(...l.map(io)));

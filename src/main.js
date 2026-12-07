@@ -12,7 +12,8 @@ import { loadArt, onArt, art } from './art.js';
 import { initAudio, sfx, ambient } from './audio.js';
 import { initLab, openLab, closeLab, isOpen, tickLab, setTab } from './lab.js';
 import { initTuto, tickTuto, noteDrag, restartTuto } from './tuto.js';
-import { initHud, hudFrame, setNav, toast, gain, buzz, onClaimCoins, onReset, openColony } from './hud.js';
+import { initHud, hudFrame, setNav, toast, gain, buzz, onClaimCoins, onReset, openColony, openEco } from './hud.js';
+import { GX, NICHES, galOre as GAL_ORE } from './eco.js';
 
 const $ = (s) => document.querySelector(s);
 const top = $('header.top'), toastsEl = $('#toasts'), cv = $('#cv'), skyCv = $('#sky'), fpsEl = $('#fps'), fx = $('#zfx'), stats = $('.stats'), nav = $('#nav');
@@ -111,6 +112,8 @@ function tap(px, py) {
   // Fourmi touchée (en surface ou dans le nid) : ouvre la colonie avec elle sélectionnée. Prioritaire sur la fourmilière.
   if (G.hill) { let ab = null, ad = Math.max(7, tol * 0.8); for (const a of G.ants) { const ax = a.ug ? a.px : a.x, ay = a.ug ? a.py : surfAt(a.x) - 1.5, d = Math.hypot(ax - wx, ay - wy); if (d < ad) { ad = d; ab = a; } } if (ab) { buzz(8); sfx.tap(); openColony(ab.i); return; } }
   if (best) { best(); buzz(6); return; }
+  // Galerie de la raffinerie (puits du bord droit) : ouvre le panneau Galerie et revenus.
+  if (wx > GX - 13 && wy > surfAt(GX) + 4 && wy < SURF + NICHES[NICHES.length - 1].d + 14) { buzz(8); sfx.tap(); openEco(); return; }
   const bl = surfAt(LAB_X);
   if ((Math.abs(wx - LAB_X) < 58 * DS && wy > bl - (NEON && art('dome') ? 118 : 96) * DS && wy < bl + 6) || (wx > LAB_UG.x0 && wx < LAB_UG.x1 && wy > bl && wy < bl + LAB_UG.d)) { if (wy > bl + 4) camT = clampCam(restCam()); enterLab('org'); return; }
   const bf = surfAt(FX);
@@ -189,6 +192,9 @@ G.emit = (ev, a) => {
     case 'nest': if (a.room) { sfx.claim(); buzz([10, 30, 10]); toast(`<svg class="i" style="color:#ffc890;width:24px;height:24px"><use href="#i-depth"/></svg><div><b>Nouvelle salle : ${a.room.n}</b><span>${a.room.k === 'roy' ? 'Une reine peut s\'y installer et pondre.' : a.room.k === 'nur' ? 'Les nourrices y soigneront le couvain.' : a.room.k === 'gre' ? 'La réserve de la fourmilière s\'agrandit.' : `+${a.room.cap} places dans la colonie.`}</span></div>`); } break;
     case 'queen': sfx.evolve(); buzz([20, 40, 20, 40, 60]); toast(`<svg class="i" style="color:#ff96c8;width:24px;height:24px"><use href="#i-star"/></svg><div><b>${a === 1 ? 'La reine est installée' : 'Reine plus féconde'}</b><span>${a === 1 ? 'Elle pond dans la pouponnière : chaque œuf deviendra une ouvrière.' : 'Elle pond plus souvent.'}</span></div>`); break;
     case 'hatch': sfx.find(); break;
+    case 'gal': sfx.evolve(); buzz([10, 30, 10]); toast(`<i class="sw" style="--c:rgb(${GAL_ORE().c.join(',')})"></i><div><b>${a <= 7 ? 'Filon de ' + GAL_ORE().n.toLowerCase() : 'Repousse plus rapide'}</b><span>${a <= 7 ? 'Les niches de la galerie se couvrent de ' + GAL_ORE().n.toLowerCase() + '.' : 'Les niches de la galerie repoussent plus vite.'}</span></div>`); break;
+    case 'cmp': sfx.evolve(); if (a === 1) toast(`<svg class="i" style="color:#d9b48a;width:24px;height:24px"><use href="#i-leaf"/></svg><div><b>Composteur installé</b><span>L'engrais de vos creuseurs se vend tout seul.</span></div>`); break;
+    case 'passive': sfx.coin(); break;
     case 'shop': sfx.evolve(); toast(`<svg class="i" style="color:var(--cy);width:24px;height:24px"><use href="#${a === 'bio' ? 'i-leaf' : 'i-bolt'}"/></svg><div><b>${SHOP[a].n} activé</b><span>${SHOP[a].d}</span></div>`); break;
   }
 };

@@ -11,7 +11,8 @@ import { drawLab, drawLabLights, drawRefinery, drawRefineryLights } from './buil
 import { G, pat, wormPts, pilePos, stockValue, diggers, coreState, HV } from './game.js';
 import { drawCore, CX as CORE_X } from './core.js';
 import { art, scaled, put } from './art.js';
-import { NEST, ROLES, ROYAL, NURSERY, dug, colStockPos } from './colony.js';
+import { NEST, ROLES, ROYAL, NURSERY, CHAMP, dug, colStockPos, gardeners } from './colony.js';
+import { GX, GHW, NICHES, GAL_STEP, galOre, galGrowth } from './eco.js';
 
 export const V = { c: null, dpr: 1, sc: 1, offX: 0, camY: 0, viewH: 0, cssW: 0, cssH: 0, cam0: 0, marks: [], hud: { x: 0, y: 0 }, sun: null, labHot: false };
 
@@ -41,6 +42,17 @@ function drawNest(c, T) {
   }
   c.font = '700 5px "Exo 2",ui-sans-serif,sans-serif'; c.lineWidth = 1.6; c.strokeStyle = 'rgba(20,10,4,.7)'; c.lineJoin = 'round';
   for (const n of NEST) if (n.room && dug(n.i)) { const y = n.Y - n.room.ry - 3.4; c.strokeText(n.room.n, n.X, y); c.fillStyle = 'rgba(255,226,190,.85)'; c.fillText(n.room.n, n.X, y); }
+  if (dug(CHAMP)) {
+    // Champignonnière : meules de champignons, plus hautes et plus lumineuses quand les jardinières y travaillent.
+    const n = NEST[CHAMP], fy = n.Y + n.room.ry * 0.78, gw = Math.min(1, gardeners() / 4), grow = (G.col.mush % 1);
+    for (let k = 0; k < 9; k++) {
+      const x = n.X + (k - 4) * 3.6 + Math.sin(k * 2.3) * 0.8, h = (2.6 + ((k * 37) % 5) * 0.55) * (0.6 + 0.4 * gw) * (0.85 + 0.15 * Math.sin(grow * TAU + k)), cr = 1.7 + ((k * 13) % 4) * 0.35;
+      c.fillStyle = '#efe2c8'; c.fillRect(x - 0.5, fy - h, 1, h);
+      c.fillStyle = k % 3 ? '#d9a46a' : '#c98c56'; c.beginPath(); c.ellipse(x, fy - h, cr, cr * 0.62, 0, Math.PI, TAU); c.fill();
+      c.fillStyle = 'rgba(255,240,210,.55)'; c.beginPath(); c.arc(x - cr * 0.35, fy - h - cr * 0.25, 0.28, 0, TAU); c.fill();
+    }
+    if (gw) { c.globalCompositeOperation = 'lighter'; blitGlow(c, [170, 240, 120], n.X, fy - 2, 18, 0.12 + 0.1 * gw); c.globalCompositeOperation = 'source-over'; }
+  }
   if (dug(NURSERY)) {
     const n = NEST[NURSERY], fy = n.Y + n.room.ry * 0.62;
     G.col.eg.forEach((e, k) => {
@@ -75,6 +87,44 @@ function drawNest(c, T) {
     c.restore();
     antMark(c, a, a.px, a.py - 5, T);
   }
+}
+
+// Galerie de la raffinerie : puits étayé au bord droit, lanternes, niches dont le minerai repousse.
+function drawGallery(c, T, camY, viewH) {
+  const top = surfAt(GX) + 10, last = SURF + NICHES[NICHES.length - 1].d + 10, y0 = Math.max(top, camY - 10), y1 = Math.min(last, camY + viewH + 10);
+  if (y1 <= y0) return;
+  const hw = GHW, xl = GX - hw, xr = GX + hw;
+  // Fond tiède et lumière de lanterne.
+  c.fillStyle = 'rgba(92,56,30,.55)'; c.fillRect(xl + 0.6, y0, hw * 2 - 1.2, y1 - y0);
+  c.fillStyle = 'rgba(255,200,130,.06)'; for (let k = 0; k < 4; k++) c.fillRect(xl + 2 + k * (hw * 2 - 4) / 4, y0, 0.4, y1 - y0);
+  // Montants et traverses.
+  c.fillStyle = '#5a3a20'; c.fillRect(xl - 0.4, y0, 1.5, y1 - y0); c.fillRect(xr - 1.1, y0, 1.5, y1 - y0);
+  c.fillStyle = 'rgba(255,214,160,.10)'; c.fillRect(xl + 0.2, y0, 0.5, y1 - y0); c.fillRect(xr - 0.9, y0, 0.5, y1 - y0);
+  const st = GAL_STEP / 2, k0 = Math.floor((y0 - top) / st), k1 = Math.ceil((y1 - top) / st);
+  for (let k = k0; k <= k1; k++) {
+    const y = top + k * st; if (y < top || y > last) continue;
+    c.fillStyle = '#6b4526'; c.fillRect(xl - 1, y - 0.9, hw * 2 + 2, 1.8); c.fillStyle = 'rgba(255,220,170,.16)'; c.fillRect(xl - 1, y - 0.9, hw * 2 + 2, 0.45);
+    c.strokeStyle = 'rgba(70,44,24,.9)'; c.lineWidth = 0.7; c.beginPath(); c.moveTo(xl + 0.5, y + 0.9); c.lineTo(xl + 3.2, y + 3.6); c.moveTo(xr - 0.5, y + 0.9); c.lineTo(xr - 3.2, y + 3.6); c.stroke();
+  }
+  // Échelle.
+  c.strokeStyle = 'rgba(150,104,62,.75)'; c.lineWidth = 0.55; c.beginPath(); c.moveTo(GX - 1.8, y0); c.lineTo(GX - 1.8, y1); c.moveTo(GX + 1.8, y0); c.lineTo(GX + 1.8, y1);
+  for (let y = Math.ceil(y0 / 4) * 4; y < y1; y += 4) { c.moveTo(GX - 1.8, y); c.lineTo(GX + 1.8, y); } c.stroke();
+  // Niches : tablette, lanterne, minerai qui germe puis grossit.
+  const o = galOre();
+  for (const n of NICHES) {
+    const q = n.ore, y = SURF + n.d; if (!q || y < camY - 20 || y > camY + viewH + 20) continue;
+    const x = q.x, lx = xl + 2.6, ly = y - 8.5, fl = 0.85 + 0.15 * Math.sin(T * 7 + n.k * 3.1);
+    c.fillStyle = '#4b3220'; c.beginPath(); c.ellipse(x + 2, y + 4.8, 7.5, 1.5, 0, 0, TAU); c.fill(); c.fillStyle = 'rgba(255,210,150,.12)'; c.fillRect(x - 5, y + 3.6, 14, 0.5);
+    c.globalCompositeOperation = 'lighter'; blitGlow(c, [255, 190, 110], lx, ly, 16, 0.32 * fl); blitGlow(c, [255, 226, 170], lx, ly, 3.5, 0.6 * fl); c.globalCompositeOperation = 'source-over';
+    c.strokeStyle = '#2a1a0e'; c.lineWidth = 0.5; c.beginPath(); c.moveTo(lx, ly - 3.2); c.lineTo(lx, ly - 1.6); c.stroke();
+    c.fillStyle = '#2a1a0e'; c.fillRect(lx - 1.1, ly - 1.6, 2.2, 0.6); c.fillStyle = `rgba(255,214,140,${0.85 * fl})`; c.fillRect(lx - 0.8, ly - 1, 1.6, 1.9);
+    if (q.tk) {
+      const g = galGrowth(q); if (g <= 0.05) continue;
+      c.globalAlpha = 0.35 + 0.5 * g; blitOre(c, 'raw', o, x, y + (1 - g) * 2.5, q.r * (0.3 + 0.6 * g), q.v); c.globalAlpha = 1;
+      if (g > 0.85) { c.strokeStyle = rgba(lite(o.c, 0.4), 0.5 * Math.sin(T * 8) + 0.5); c.lineWidth = 0.5; c.beginPath(); c.arc(x, y, q.r + 1.5, 0, TAU); c.stroke(); }
+    }
+  }
+  if (top > camY - 30 && top < camY + viewH) pill(c, GX - 18, top + 9, `GALERIE · ${o.n.toUpperCase()}`, false, 5.6, true);
 }
 
 /* Herbe : brins regroupés par teinte pour peu d'appels de dessin. */
@@ -529,6 +579,7 @@ export function render() {
     c.globalCompositeOperation = 'source-over';
     trails(c, T, camY, viewH);
   }
+  drawGallery(c, T, camY, viewH);
   // Minerais découverts.
   const b0 = Math.max(0, Math.floor((camY - 20 - SURF) / 20)), b1 = Math.floor((camY + viewH + 20 - SURF) / 20);
   c.globalCompositeOperation = 'lighter';
