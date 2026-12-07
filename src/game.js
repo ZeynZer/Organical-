@@ -19,7 +19,7 @@ export const G = {
   st: { trips: 0, sales: 0, maxDepth: 0, earned: 0, boosts: 0, run: 0, fos: 0, evok: 0 }, disc: new Set(), log: [],
   worms: [], snails: [], piles: HOLES.map(() => []), res: HOLES.map(() => 0),
   forge: { queue: [], cur: null, prog: 0, stock: [], autoT: 0, smoke: 0, pend: 0 },
-  parts: [], fly: [], pops: [], coins: [], slime: [], puffs: [], taps: [], rings: [], flash: [], harv: [],
+  parts: [], fly: [], pops: [], coins: [], slime: [], puffs: [], taps: [], rings: [], flash: [], harv: [], fx: [],
   buf: { bio: 0, cat: 0 }, shopN: { bio: 0, cat: 0 }, rec: [], cardsSeen: 0, tut: 0,
   tr: { worm: { dig: 1, dep: 1, len: 1, sense: 1 }, snail: { spd: 1, cap: 1 }, larve: { dig: 1, dep: 1, cap: 1 }, taupe: { dig: 1, dep: 1, vein: 1 }, serpent: { dig: 1, dep: 1, vein: 1 }, fourmi: { spd: 1, cnt: 1 } },
   larvae: [], moles: [], snakes: [], ants: [], hill: 0, fl: { tr: [], rf: [] }, xo: [], regT: 6, larveLvl: 1, taupeLvl: 1, serpentLvl: 1, fourmiLvl: 1,
@@ -187,13 +187,14 @@ function updWorm(w, dt) {
     if (inLab(nx, ny - sa, 8)) nx = LAB_UG.x1 + 8;
     pp(p, nx, ny); w.s = plen(p); w.ph += stp * 0.32;
     if (ny - sa > G.st.maxDepth) { const b0 = biomeAt(G.st.maxDepth); G.st.maxDepth = ny - sa; const b1 = biomeAt(G.st.maxDepth); if (b1 > b0) G.emit('biome', BIOMES[b1]); }
-    if (!w.lc || Math.hypot(nx - w.lc[0], ny - w.lc[1]) > (w.sp === 'taupe' ? 1.4 : 0.8)) { carve(nx, ny, tr); w.lc = [nx, ny]; G.emit('dig'); }
+    if (!w.lc || Math.hypot(nx - w.lc[0], ny - w.lc[1]) > (w.sp === 'taupe' ? 1.4 : 0.8)) { carve(nx, ny, tr); w.lc = [nx, ny]; G.emit('dig'); if (G.T - (w.dfx || 0) > 0.7) { w.dfx = G.T; fx('poussiere', nx, ny + 2, { s: w.sp === 'serpent' || w.sp === 'taupe' ? 1.4 : 1 }); } }
     nearOres(nx, ny, st.sense * 0.9 + 6, (o) => { if (!o.rv && !o.tk) { o.rv = 1; o.rt = G.T; } });
     if ((w.cr -= dt) <= 0) { w.cr = w.boost > 0 ? 0.025 : 0.05; const col = layerCol(d, nx); G.parts.push({ x: nx + (rnd() - 0.5) * 4, y: ny + (rnd() - 0.5) * 4, vx: (rnd() - 0.5) * 14, vy: -rnd() * 6, l: 0.55, ml: 0.55, col: lite(col, 0.15), s: 0.5 + rnd() * 0.8, g: 50 }); if (w.boost > 0) G.parts.push({ x: nx, y: ny, vx: (rnd() - 0.5) * 20, vy: (rnd() - 0.5) * 20, l: 0.5, ml: 0.5, col: [140, 255, 220], s: 0.6, g: 0, sp: 1 }); }
     if (tg && Math.hypot(tg.x - nx, tg.y - ny) < tg.r + 3.5) {
       tg.tk = 1; tg.rv = 1; carve(tg.x, tg.y, tg.r + 1.2); if (L) { w.bag.push(tg); w.carry = tg; } else w.carry = tg;
       for (let i = 0; i < 12; i++) { const a = rnd() * TAU, v = 10 + rnd() * 24; G.parts.push({ x: tg.x, y: tg.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, l: 0.6, ml: 0.6, col: lite(tg.o.c, 0.5), s: 0.7 + rnd() * 0.7, g: 0, sp: 1 }); }
       G.rings.push({ x: tg.x, y: tg.y, t0: G.T, d: 0.7, r: 18, col: lite(tg.o.c, 0.35) });
+      fx('eclat', tg.x, tg.y, { col: tg.o.c });
       harvFx(w, tg);
       if (!G.disc.has(tg.o.k)) discFx(tg); else { G.emit('find', tg.o); if (tierOf(tg.o)) G.pops.push({ x: tg.x, y: tg.y - 8, txt: tg.o.n, t0: G.T, col: rgba(lite(tg.o.c, 0.3), 1) }); }
       // Taupe : elle flaire le filon et récolte les minerais voisins.
@@ -351,6 +352,7 @@ function updForge(dt) {
       const it = f.cur, k = f.stock.length + (f.out || 0); f.cur = null; f.out = (f.out || 0) + 1;
       G.fly.push({ x0: FX + REFG.cx * RF, y0: surfAt(FX) + REFG.cy * RF, x1: FX + (REFG.ox + (k % 5) * 4.2) * RF, y1: surfAt(FX) + (REFG.oy - Math.floor(k / 5) * 3) * RF, t0: G.T, d: 0.4, it, kind: 'ref', r: 2.2, h: 8, cb: () => { f.out--; f.stock.push(it); } });
       for (let i = 0; i < 14; i++) { const a = rnd() * TAU, v = 14 + rnd() * 26; G.parts.push({ x: FX + REFG.cx * RF, y: surfAt(FX) + REFG.cy * RF, vx: Math.cos(a) * v, vy: Math.sin(a) * v, l: 0.6, ml: 0.6, col: lite(it.o.c, 0.4), s: 0.5 + rnd() * 0.6, g: 20, sp: 1 }); }
+      fx('etincelles', FX + REFG.cx * RF, surfAt(FX) + REFG.cy * RF + 4);
       G.emit('forge');
     }
   }
@@ -358,6 +360,8 @@ function updForge(dt) {
   if (f.smoke <= 0) { f.smoke = f.cur ? 0.22 : 0.8; G.puffs.push({ x: FX + REFG.smx * RF + rnd() * (REFG.top < -103 ? 26 : 3), y: surfAt(FX) + REFG.smy * RF, vx: 2 + rnd() * 3, vy: -7 - rnd() * 5, r: 2 + rnd(), l: 0, ml: 2.6 + rnd() * 1.4, a: f.cur ? 0.4 : 0.2 }); }
   if (fs.auto && f.stock.length) { f.autoT += dt; if (f.autoT > 1.4) { sell(); f.autoT = 0; } }
 }
+// Effet animé peint (pack ambiance, voir ambiance.js) ; nombre limité pour garder la fluidité.
+export function fx(k, x, y, o) { if (G.fx.length < 40) G.fx.push({ k, x, y, t0: G.T, ...o }); }
 export const stockValue = () => Math.round(G.forge.stock.reduce((s, it) => s + it.o.v, 0) * valMult());
 // Crédits gagnés : comptés au total et pour la souche en cours (base du gain d'ADN).
 function earn(v) { G.money += v; G.st.earned += v; G.st.run = (G.st.run || 0) + v; }
@@ -372,6 +376,7 @@ export function sell() {
   const n = Math.min(14, 3 + f.stock.length);
   for (let i = 0; i < n; i++) G.coins.push({ x: FX + (REFG.ox + 8) * RF + (rnd() - 0.5) * 12, y: surfAt(FX) + (REFG.oy - 2) * RF, t0: G.T + i * 0.045, d: 0.75 + rnd() * 0.2, sx: (rnd() - 0.5) * 80, sy: -40 - rnd() * 50 });
   G.pops.push({ x: FX + 6, y: surfAt(FX) - 112, txt: '+' + fmtShort(v), t0: G.T, big: 1, col: '#ffd772' });
+  fx('pluie_pieces', FX + (REFG.ox + 8) * RF, surfAt(FX) + REFG.oy * RF + 2, { s: Math.min(1.4, 0.8 + f.stock.length * 0.04) });
   G.emit('sell', f.stock.length); f.stock = []; return v;
 }
 export function rate() { const t0 = G.T - 60; while (G.log.length && G.log[0].t < t0 - 60) G.log.shift(); let s = 0; for (const e of G.log) if (e.t >= t0) s += e.v; return s; }
@@ -630,6 +635,7 @@ export function update(dt) {
   for (let i = G.flash.length - 1; i >= 0; i--) if (G.T - G.flash[i].t0 > 2.2) G.flash.splice(i, 1);
   for (let i = G.coins.length - 1; i >= 0; i--) if (G.T - G.coins[i].t0 > G.coins[i].d) { G.coins.splice(i, 1); G.emit('coin'); }
   for (let i = G.taps.length - 1; i >= 0; i--) if (G.T - G.taps[i].t0 > 0.5) G.taps.splice(i, 1);
+  for (let i = G.fx.length - 1; i >= 0; i--) if (G.T - G.fx[i].t0 > 1.4) G.fx.splice(i, 1);
   while (G.slime.length && G.T - G.slime[0].t > 9) G.slime.shift();
 }
 

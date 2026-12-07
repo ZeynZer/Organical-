@@ -9,6 +9,7 @@ import { G, update, load, save, sendWorm, boostWorm, boostSnail, boostAnts, sell
 import { V, render } from './render.js';
 import { createSky, sunState } from './sky.js';
 import { loadArt, onArt, art } from './art.js';
+import { initSoilArt } from './ambiance.js';
 import { initAudio, sfx, ambient } from './audio.js';
 import { initLab, openLab, closeLab, isOpen, tickLab, setTab } from './lab.js';
 import { initTuto, tickTuto, noteDrag, restartTuto } from './tuto.js';
@@ -324,6 +325,7 @@ try { off = load(); try { sessionStorage.removeItem('zl-fix'); } catch (e2) { /*
   try { sessionStorage.setItem('zl-fix', '1'); localStorage.setItem(KEY + '-secours-' + Date.now(), localStorage.getItem(KEY) || ''); localStorage.removeItem(KEY); } catch (e2) { /* ignore */ }
   location.reload(); throw e;
 }
+initSoilArt();
 initLab(() => leaveLab());
 hudFrame(0);
 layout();

@@ -334,6 +334,9 @@ export function drawLabLights(c, ox, oy, T, night, hot) {
     blitGlow(c, [72, 222, 255], 0, -48, 60, 0.12 + p * 0.06 + (hot ? 0.12 + 0.08 * Math.sin(T * 5) : 0));
     blitGlow(c, [86, 227, 255], 0, -48, 20, 0.18 + p * 0.1);
     const on = (T * 1.2) % 1 < 0.5; if (on) blitGlow(c, [101, 232, 255], 0, -121, 6, 0.8);
+    // Néons peints du dôme : ils respirent lentement et s'allument plus fort quand on peut entrer.
+    const ne = art('neon_dome');
+    if (ne) { const h = (DOME.w * ne.h) / ne.w; c.globalAlpha = 0.22 + 0.14 * p + (hot ? 0.2 + 0.1 * Math.sin(T * 5) : 0); img(c, 'neon_dome', -DOME.w / 2, DOME.by - h, DOME.w, h, DOME.w * DS * K * 1.5); c.globalAlpha = 1; }
     c.restore(); return;
   }
   if (NEON) {
@@ -454,6 +457,9 @@ export function drawRefineryLights(c, ox, oy, T, f, night) {
     blitGlow(c, [40, 200, 255], CH[0], CH[1], 22, (0.3 + I * 0.25) * p); blitGlow(c, [200, 250, 255], CH[0], CH[1], 6, 0.5 * p);
     blitGlow(c, [220, 80, 255], ex, ey, 16, 0.4 * q);
     blitGlow(c, col, CH[0], CH[1], 30, (0.1 + night * 0.2) * (0.5 + I * 0.5));
+    // Néons peints de la raffinerie : pulsation lente, plus vive pendant le raffinage, scintillement bref de temps en temps.
+    const ne = art('neon_raffinerie');
+    if (ne) { const fl = Math.sin(T * 23) > 0.96 && Math.sin(T * 0.7) > 0.8 ? 0.6 : 1; c.globalAlpha = (0.2 + 0.12 * p + I * 0.18) * fl; img(c, 'neon_raffinerie', REFI.x0, REFI.by - h, REFI.w, h, REFI.w * RFS * K * 1.5); c.globalAlpha = 1; }
     c.restore(); return;
   }
   if (NEON) {

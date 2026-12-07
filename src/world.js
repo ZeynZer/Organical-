@@ -310,3 +310,10 @@ function flushDirty(y0, y1) {
   }
   DIRTY.length = 0;
 }
+// Décor peint dans la terre elle-même (fossiles, racines, flaques) : seulement là où la terre est pleine,
+// donc les galeries déjà creusées restent vides et un creuseur qui passe emporte le décor avec la terre.
+export function paintSoil(fn) {
+  const sx = world.sx; if (!sx) return false;
+  sx.save(); sx.globalCompositeOperation = 'source-atop'; fn(sx); sx.restore();
+  bandOk.fill(false); return true;
+}

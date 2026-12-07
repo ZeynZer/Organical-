@@ -139,6 +139,38 @@ def main():
         f = f'serpent-{skin}.webp'
         if not os.path.exists(os.path.join(SRC, f)): continue
         chain(f'serpent_{skin}_', list(zip(['tete', 'gueule', 'corps', 'queue'], cells(load(f), 2, 2))), 96)
+    # Pack « Ambiance néon » (art/src/ambiance) : néons calés sur les bâtiments, ciel, sous-sol, effets.
+    A = lambda f: Image.open(os.path.join(SRC, 'ambiance', f)).convert('RGBA')
+    for k, f, base, w in [('neon_raffinerie', 'neon-raffinerie.png', 'raffinerie.png', 640), ('neon_dome', 'neon-dome.png', 'dome.webp', 1024)]:
+        b = load(base); bb = bbox(b); n = A(f).crop(bb); save(k, fit(n, w=w))  # même recadrage que l'illustration
+    # Nuages : la lune peinte est retirée (le ciel a déjà la sienne), remplacée par le nuage voisin en fondu.
+    cl = A('nuages-nuit-1.png'); src = cl.crop((1037 + 360 - 80, 0, 1037 + 360 + 80, 384)); m = Image.new('L', (160, 384), 0)
+    from PIL import ImageDraw, ImageFilter
+    ImageDraw.Draw(m).ellipse((80 - 52, 124 - 76, 80 + 52, 124 + 76), fill=255); m = m.filter(ImageFilter.GaussianBlur(14))
+    cl.paste(src, (1037 - 80, 0), m); save('nuages', fit(cl, w=1024))
+    save('aurore', fit(A('aurore.png'), w=1024))
+    save('etoile_filante', fit(A('etoile-filante.png'), w=256))
+    def sheet(key, f, cols, rows, fw, crop=False):
+        cs = cells(A(f), cols, rows)
+        if crop:  # même boîte pour toutes les poses (l'ancre reste fixe)
+            b = [bbox(c, 8) for c in cs]; box = (min(x[0] for x in b), min(x[1] for x in b), max(x[2] for x in b), max(x[3] for x in b)); cs = [c.crop(box) for c in cs]
+        cs = [fit(c, w=fw) for c in cs]; W2, H2 = cs[0].size; sh = Image.new('RGBA', (W2 * len(cs), H2))
+        for i, c in enumerate(cs): sh.paste(c, (i * W2, 0))
+        save(key, sh, n=len(cs), fw=W2)
+    sheet('lucioles', 'lucioles.png', 8, 1, 40)
+    sheet('champignons', 'champignons-lumineux.png', 3, 1, 128, True)
+    sheet('cristal', 'cristal-pousse.png', 4, 1, 96, True)
+    sheet('lanterne', 'lanterne-mine.png', 6, 1, 56, True)
+    sheet('fossiles', 'fossiles.png', 6, 1, 56)
+    sheet('eclat', 'eclat-recolte.png', 4, 2, 96)
+    sheet('pluie_pieces', 'pluie-pieces.png', 4, 2, 128)
+    sheet('etincelles', 'etincelles-forge.png', 3, 2, 112)
+    sheet('onde', 'onde-noyau.png', 4, 2, 192)
+    sheet('poussiere', 'poussiere-creusage.png', 6, 1, 64)
+    for k, f, w in [('etai', 'etai-bois.png', 112), ('composteur', 'composteur.png', 160), ('flaque', 'flaque-luminescente.png', 128)]:
+        im = A(f); save(k, fit(im.crop(bbox(im, 8)), w=w))
+    save('echelle', A('echelle.png').resize((24, 192), Image.LANCZOS))  # raccord vertical : pas de recadrage
+    save('racines', A('racines-lumineuses.png').resize((1024, 128), Image.LANCZOS))
     # Intérieur du labo 3D : chargé seulement à l'entrée du labo (liste à part, pas au démarrage).
     main_keys = set(ART)
     for k, w in [('cuves', 1536), ('fusion', 1024), ('sequenceur', 1024), ('raffinerie', 1024), ('vitrine', 1536), ('comptoir', 1024)]:

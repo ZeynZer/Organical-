@@ -10,9 +10,10 @@ import { drawSnail } from './snail.js';
 import { drawLab, drawLabLights, drawRefinery, drawRefineryLights } from './buildings.js';
 import { G, pat, wormPts, pilePos, stockValue, diggers, coreState, HV } from './game.js';
 import { drawCore, CX as CORE_X } from './core.js';
-import { art, scaled, put } from './art.js';
+import { art, scaled, put, recolor } from './art.js';
 import { NEST, ROLES, ROYAL, NURSERY, CHAMP, QUEEN, dug, colStockPos, gardeners } from './colony.js';
 import { GX, GHW, NICHES, GAL_STEP, galOre, galGrowth } from './eco.js';
+import { skyFx, firefly, drawFx, coreWave } from './ambiance.js';
 
 export const V = { c: null, dpr: 1, sc: 1, offX: 0, camY: 0, viewH: 0, cssW: 0, cssH: 0, cam0: 0, marks: [], hud: { x: 0, y: 0 }, sun: null, labHot: false };
 
@@ -55,6 +56,16 @@ function drawNest(c, T) {
   if (dug(CHAMP)) {
     // Champignonnière : meules de champignons, plus hautes et plus lumineuses quand les jardinières y travaillent.
     const n = NEST[CHAMP], fy = n.Y + n.room.ry * 0.78, gw = Math.min(1, gardeners() / 4), grow = (G.col.mush % 1);
+    if (NEON && art('champignons')) {
+      // Grappes de champignons lumineux : la petite au début, toutes en pleine pousse quand les jardinières sont là.
+      const K = getK(), sw = 0.94 + 0.06 * Math.sin(grow * TAU);
+      [[-0.5, 1, 0.5], [0.08, 2, 0.75], [0.55, 0, 0.3]].forEach(([dx, fr, need], k) => {
+        if (k && gw < need * 0.5 && G.col.mtot < 3) return;
+        const w = n.room.rx * (fr === 2 ? 0.62 : fr === 1 ? 0.48 : 0.34) * (0.8 + 0.2 * gw) * sw;
+        put(c, 'champignons', n.X + dx * n.room.rx, fy + 0.6, w, K, 0.5, 1, fr);
+      });
+      c.globalCompositeOperation = 'lighter'; blitGlow(c, [120, 200, 255], n.X, fy - 6, 22, 0.14 + 0.12 * gw); c.globalCompositeOperation = 'source-over';
+    } else
     for (let k = 0; k < 9; k++) {
       const x = n.X + (k - 4) * 3.6 + Math.sin(k * 2.3) * 0.8, h = (2.6 + ((k * 37) % 5) * 0.55) * (0.6 + 0.4 * gw) * (0.85 + 0.15 * Math.sin(grow * TAU + k)), cr = 1.7 + ((k * 13) % 4) * 0.35;
       c.fillStyle = '#efe2c8'; c.fillRect(x - 0.5, fy - h, 1, h);
@@ -119,14 +130,23 @@ function drawGallery(c, T, camY, viewH) {
   c.fillStyle = '#5a3a20'; c.fillRect(xl - 0.4, y0, 1.5, y1 - y0); c.fillRect(xr - 1.1, y0, 1.5, y1 - y0);
   c.fillStyle = 'rgba(255,214,160,.10)'; c.fillRect(xl + 0.2, y0, 0.5, y1 - y0); c.fillRect(xr - 0.9, y0, 0.5, y1 - y0);
   const st = GAL_STEP / 2, k0 = Math.floor((y0 - top) / st), k1 = Math.ceil((y1 - top) / st);
+  const PA = NEON && art('etai') && art('echelle') && art('lanterne'), K = getK();
+  if (PA) {
+    // Puits peint : échelle répétée, étais de bois à chaque palier.
+    const le = art('echelle'), lw = 5.5, lh = (lw * le.h) / le.w, lc = scaled('echelle', lw * K);
+    for (let y = top + Math.floor((y0 - top) / lh) * lh; y < y1; y += lh) c.drawImage(lc, GX - lw / 2, y, lw, lh);
+    for (let k = k0; k <= k1; k++) { const y = top + k * st; if (y < top || y > last) continue; put(c, 'etai', GX, y + 3.2, hw * 2 + 5, K, 0.5, 0.28); }
+  }
   for (let k = k0; k <= k1; k++) {
-    const y = top + k * st; if (y < top || y > last) continue;
+    const y = top + k * st; if (PA || y < top || y > last) continue;
     c.fillStyle = '#6b4526'; c.fillRect(xl - 1, y - 0.9, hw * 2 + 2, 1.8); c.fillStyle = 'rgba(255,220,170,.16)'; c.fillRect(xl - 1, y - 0.9, hw * 2 + 2, 0.45);
     c.strokeStyle = 'rgba(70,44,24,.9)'; c.lineWidth = 0.7; c.beginPath(); c.moveTo(xl + 0.5, y + 0.9); c.lineTo(xl + 3.2, y + 3.6); c.moveTo(xr - 0.5, y + 0.9); c.lineTo(xr - 3.2, y + 3.6); c.stroke();
   }
   // Échelle.
+  if (!PA) {
   c.strokeStyle = 'rgba(150,104,62,.75)'; c.lineWidth = 0.55; c.beginPath(); c.moveTo(GX - 1.8, y0); c.lineTo(GX - 1.8, y1); c.moveTo(GX + 1.8, y0); c.lineTo(GX + 1.8, y1);
   for (let y = Math.ceil(y0 / 4) * 4; y < y1; y += 4) { c.moveTo(GX - 1.8, y); c.lineTo(GX + 1.8, y); } c.stroke();
+  }
   // Niches : tablette, lanterne, minerai qui germe puis grossit.
   const o = galOre();
   for (const n of NICHES) {
@@ -134,11 +154,17 @@ function drawGallery(c, T, camY, viewH) {
     const x = q.x, lx = xl + 2.6, ly = y - 8.5, fl = 0.85 + 0.15 * Math.sin(T * 7 + n.k * 3.1);
     c.fillStyle = '#4b3220'; c.beginPath(); c.ellipse(x + 2, y + 4.8, 7.5, 1.5, 0, 0, TAU); c.fill(); c.fillStyle = 'rgba(255,210,150,.12)'; c.fillRect(x - 5, y + 3.6, 14, 0.5);
     c.globalCompositeOperation = 'lighter'; blitGlow(c, [255, 190, 110], lx, ly, 16, 0.32 * fl); blitGlow(c, [255, 226, 170], lx, ly, 3.5, 0.6 * fl); c.globalCompositeOperation = 'source-over';
+    if (PA) { c.save(); c.translate(lx, ly - 4.6); c.rotate(Math.sin(T * 1.3 + n.k) * 0.06); put(c, 'lanterne', 0, 0, 4.6, K, 0.5, 0.04, Math.floor(T * 8 + n.k * 2) % 6); c.restore(); }
+    else {
     c.strokeStyle = '#2a1a0e'; c.lineWidth = 0.5; c.beginPath(); c.moveTo(lx, ly - 3.2); c.lineTo(lx, ly - 1.6); c.stroke();
     c.fillStyle = '#2a1a0e'; c.fillRect(lx - 1.1, ly - 1.6, 2.2, 0.6); c.fillStyle = `rgba(255,214,140,${0.85 * fl})`; c.fillRect(lx - 0.8, ly - 1, 1.6, 1.9);
+    }
     if (q.tk) {
       const g = galGrowth(q); if (g <= 0.05) continue;
-      c.globalAlpha = 0.35 + 0.5 * g; blitOre(c, 'raw', o, x, y + (1 - g) * 2.5, q.r * (0.3 + 0.6 * g), q.v); c.globalAlpha = 1;
+      // Cristal peint qui pousse en quatre étapes, teinté du minerai de la galerie.
+      const ck = NEON && art('cristal') && recolor('cristal', 'cristal_' + o.k, o.c.map((v) => v * 0.3), o.c, lite(o.c, 0.7), 0.15);
+      if (ck) put(c, 'cristal_' + o.k, x, y + 4.6, 9 + g * 3, K, 0.5, 1, Math.min(3, Math.floor(g * 4)));
+      else { c.globalAlpha = 0.35 + 0.5 * g; blitOre(c, 'raw', o, x, y + (1 - g) * 2.5, q.r * (0.3 + 0.6 * g), q.v); c.globalAlpha = 1; }
       if (g > 0.85) { c.strokeStyle = rgba(lite(o.c, 0.4), 0.5 * Math.sin(T * 8) + 0.5); c.lineWidth = 0.5; c.beginPath(); c.arc(x, y, q.r + 1.5, 0, TAU); c.stroke(); }
     }
   }
@@ -276,6 +302,7 @@ function mountains(c, T, k, xl, xr, horW) {
   const gx = W * (art('montagnes') ? 0.8 : 0.66);
   blitGlow(c, [170, 110, 255], gx, horW + 20, 190, 0.3); blitGlow(c, [255, 190, 220], gx, horW + 26, 60, 0.4);
   c.globalCompositeOperation = 'source-over';
+  skyFx(c, T, k);
   const ma = art('montagnes');
   if (ma) {
     const mw = MX1 - MX0, mh = (mw * ma.h) / ma.w, cv = scaled('montagnes', mw * getK());
@@ -577,7 +604,7 @@ export function render() {
   }
   // Noyau terrestre, sous la dernière couche.
   if (camY + viewH > H - 150) {
-    const st = coreState(); drawCore(c, T, camY, viewH, xl, xr, st, G.coreFx);
+    const st = coreState(); drawCore(c, T, camY, viewH, xl, xr, st, G.coreFx); coreWave(c, T, CORE_X, H + CORE_GAP + 8);
     const ly = H + CORE_GAP + 44;
     if (camY + viewH > ly - 10) {
       pill(c, CORE_X, ly, 'NOYAU TERRESTRE', false, 7.5, true);
@@ -705,7 +732,7 @@ export function render() {
       for (let i = 0; i < 4; i++) { const ang = Math.PI / 2 + (sx > W / 2 ? 0.35 : -0.35) + (i - 1.5) * 0.16 + Math.sin(T * 0.1 + i) * 0.03, L = 520, w0 = 6, w1 = 46 + i * 8; const dx = Math.cos(ang), dy = Math.sin(ang), px = -dy, py = dx; c.fillStyle = lin(c, sx, syW, sx + dx * L, syW + dy * L, [[0, `rgba(255,240,200,${0.05 * (S.day + S.set)})`], [1, 'rgba(255,240,200,0)']]); c.beginPath(); c.moveTo(sx + px * w0, syW + py * w0); c.lineTo(sx + dx * L + px * w1, syW + dy * L + py * w1); c.lineTo(sx + dx * L - px * w1, syW + dy * L - py * w1); c.lineTo(sx - px * w0, syW - py * w0); c.fill(); }
       c.restore();
     }
-    if (S.night > 0.2) for (const f of FLIES) { const x = (f.x + Math.sin(T * f.f + f.s) * 18 + W) % W, y = SURF - f.y + Math.sin(T * f.f * 1.7 + f.s * 2) * 6, a = S.night * (0.5 + 0.5 * Math.sin(T * 3 + f.s * 5)); blitGlow(c, NEON ? (f.s > 5 ? [255, 170, 80] : [110, 220, 255]) : [200, 255, 140], x, y, 5, a); c.fillStyle = `rgba(240,255,200,${a})`; c.fillRect(x - 0.4, y - 0.4, 0.8, 0.8); }
+    if (S.night > 0.2) for (const f of FLIES) { const x = (f.x + Math.sin(T * f.f + f.s) * 18 + W) % W, y = SURF - f.y + Math.sin(T * f.f * 1.7 + f.s * 2) * 6, a = S.night * (0.5 + 0.5 * Math.sin(T * 3 + f.s * 5)); if (NEON && firefly(c, x, y, (f.s * 7) | 0, a)) continue; blitGlow(c, NEON ? (f.s > 5 ? [255, 170, 80] : [110, 220, 255]) : [200, 255, 140], x, y, 5, a); c.fillStyle = `rgba(240,255,200,${a})`; c.fillRect(x - 0.4, y - 0.4, 0.8, 0.8); }
     c.globalCompositeOperation = 'source-over';
   }
   // Objets en vol, particules.
@@ -715,6 +742,7 @@ export function render() {
     if (p.sp) { c.globalCompositeOperation = 'lighter'; c.fillStyle = rgba(p.col, a); c.beginPath(); c.arc(p.x, p.y, p.s * a + 0.2, 0, TAU); c.fill(); c.globalCompositeOperation = 'source-over'; }
     else { c.fillStyle = rgba(p.col, Math.min(1, a * 1.6)); c.fillRect(p.x, p.y, p.s, p.s); }
   }
+  drawFx(c, T, camY, viewH);
   // Ondes de récolte.
   if (G.rings.length) {
     c.globalCompositeOperation = 'lighter';

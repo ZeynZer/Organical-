@@ -166,6 +166,15 @@ Le décor et les organismes sont des illustrations peintes, animées par le code
 
 Le pack « terrain » livre aussi un fond de vallée, une coupe du sol et un tracé de galerie. Ils sont rangés dans `art/src` mais pas utilisés, car le sol et les galeries d'origine sont conservés.
 
+**Pack « Ambiance néon »** (`art/src/ambiance`, commandé avec `art/PROMPT-ambiance.md`) :
+- néons peints calés sur le dôme et la raffinerie, en lumière additive : ils respirent, s'avivent pendant le raffinage et quand le labo est accessible ;
+- ciel : aurore qui ondule, nuages fins qui dérivent (la lune peinte est retirée, le ciel a la sienne), étoile filante toutes les 12 s environ, lucioles peintes la nuit ;
+- terre : racines lumineuses sous l'herbe, fossiles et flaques luminescentes peints dans la terre elle-même, seulement là où elle est pleine (un creuseur qui passe les emporte) ;
+- galerie de la raffinerie : échelle, étais de bois, lanternes qui se balancent, cristal qui repousse en quatre étapes teinté du minerai ;
+- champignonnière : trois grappes de champignons lumineux ;
+- effets (`src/ambiance.js`, `fx()` dans `game.js`, 40 au plus) : éclat de récolte teinté, poussière de creusage, étincelles du raffinage, pluie de pièces à la vente, onde de choc du noyau.
+La fumée, la vapeur, le cadre de fiche, le halo de bouton et le composteur du pack ne sont pas utilisés.
+
 Les originaux sont dans `art/src`. `python3 tools/art.py` les détoure, les recadre, découpe les planches, les ramène à la bonne taille dans `img/` (WebP, environ 1 Mo en tout) et écrit `src/artlist.js` (chemins versionnés et repères). Lancez ensuite `node tools/stamp.mjs`.
 
 Les images se chargent en arrière-plan. Tant qu'une image manque, son ancien dessin en code reste affiché. L'adresse `?noart` force les dessins en code, pour comparer.
@@ -259,6 +268,7 @@ Ajoutez `?admin` à l'adresse (par exemple https://zeynzer.github.io/Organical-/
 | `src/game.js` | État, vers, escargots, raffinerie, vente, stimulation, objectifs, sauvegarde |
 | `src/goals.js` | Objectifs en chaîne |
 | `src/sky.js` | Ciel en shader WebGL (soleil, nuages, étoiles, lune ; ciel peint en texture) |
+| `src/ambiance.js` | Pack ambiance : ciel vivant, décor peint dans la terre, effets animés |
 | `src/art.js`, `src/artlist.js` | Chargement des illustrations peintes, réductions nettes mises en cache, recoloration |
 | `src/chain.js` | Corps peints articulés (ver, serpent) posés le long de leur trajet |
 | `src/audio.js` | Sons synthétisés (Web Audio) |
