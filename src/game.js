@@ -657,9 +657,15 @@ function tunIn(w, sw, r = TR) {
 const ranks = (f) => { const a = []; let i = 0; for (const o of world.ores) { if (o.gal) continue; if (f(o)) a.push(i); i++; } return a; };
 export function save() {
   if (frozen) return;
-  try {
+  try { localStorage.setItem(KEY, saveData()); } catch (e) {
+    // Stockage plein : les copies de secours (réparations passées) partent d'abord, puis on réessaie.
+    try { for (let i = localStorage.length - 1; i >= 0; i--) { const k = localStorage.key(i); if (/-secours$/.test(k)) localStorage.removeItem(k); } localStorage.setItem(KEY, saveData()); } catch (e2) { /* stockage indisponible */ }
+  }
+}
+function saveData() {
+  {
     const f = G.forge;
-    localStorage.setItem(KEY, JSON.stringify({
+    return (JSON.stringify({
       at: Date.now(), r: rate(), m: G.money, wl: G.wormLvl, sl: G.snailLvl, fl: G.forgeLvl, ls: G.labSeen, g: G.goal, gi: goalId(G.goal), st: G.st, cs: G.cardsSeen, tu: G.tut, sh: G.shopN, bf: G.buf, d: [...G.disc], sn: G.snails.length,
       w: G.worms.map(tunOut), lv: G.larvae.map(tunOut), mo: G.moles.map(tunOut), se: G.snakes.map(tunOut), hl: G.hill, hm: G.hillMu && [G.hillMu.k, G.hillMu.r],
       co: { ...G.col, res: 0, stock: G.col.stock.map(oi), ro: G.ants.map((a) => (a.r || 'por')[0]) }, pr: G.pr, tr: G.tr, xo: G.xo,
@@ -667,7 +673,7 @@ export function save() {
       sload: G.snails.map((s) => s.load.map(oi)), aload: G.ants.filter((a) => a.it || a.c).map((a) => oi(a.it || a.c)),
       tk: ranks((o) => o.tk), rv: ranks((o) => o.rv && !o.tk), gl: G.gal.l, gt: galSave(), cp: [G.cmp.l, Math.round(G.cmp.acc * 100) / 100, G.cmp.tot],
     }));
-  } catch (e) { /* stockage indisponible */ }
+  }
 }
 // Renvoie les gains hors ligne proposés (0 si aucun).
 export function load() {

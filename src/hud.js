@@ -389,7 +389,8 @@ function sheet(kind) {
       <button data-a="g7" type="button">+10 M €</button><button data-a="skip" type="button">Valider la mission</button>
       <button data-a="adn" type="button">+5 ADN rare</button><button data-a="ev" type="button">Événement souterrain</button>
       <button data-a="tuto" type="button">Rejouer le tutoriel</button><button data-a="reset" type="button">Repartir de zéro</button>
-      <button data-a="core" type="button">Préparer la percée du noyau</button><button data-a="zones" type="button">Zones (toutes débloquées)</button></div>
+      <button data-a="core" type="button">Préparer la percée du noyau</button><button data-a="zones" type="button">Zones (toutes débloquées)</button>
+      <button class="big wipe" data-a="wipe" type="button">Effacer toutes les sauvegardes (normale, admin, zones) et vider le cache</button></div>
       <div class="sbh">Vitesse du jeu</div><div class="sp">${[1, 2, 5, 10].map((v) => `<button type="button" data-s="${v}" aria-pressed="${v === sp}">×${v}</button>`).join('')}</div>`;
     E.shB.querySelectorAll('[data-a]').forEach((b) => b.addEventListener('click', () => {
       const a = b.dataset.a; buzz(8);
@@ -402,6 +403,7 @@ function sheet(kind) {
       else if (a === 'core') { closeSheet(); adm.core(); toast('<svg class="i" style="color:var(--gold);width:24px;height:24px"><use href="#i-key"/></svg><div><b>Percée prête</b><span>Record de profondeur et crédits suffisants : touchez le noyau.</span></div>'); return; }
       else if (a === 'zones') { closeSheet(); adm.zones(); return; }
       else if (a === 'reset') { if (sheet.onReset) sheet.onReset(); return; }
+      else if (a === 'wipe') { if (confirm('Effacer toutes les sauvegardes de ce navigateur, y compris votre vraie partie ?')) location.replace(location.pathname + '?admin&purge=all'); return; }
       sfx.claim();
     }));
     E.shB.querySelectorAll('[data-s]').forEach((b) => b.addEventListener('click', () => {

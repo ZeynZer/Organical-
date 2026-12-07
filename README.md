@@ -235,6 +235,10 @@ python3 -m http.server 8000
 
 En ligne (GitHub Pages) : https://zeynzer.github.io/Organical-/
 
+### Démarrage bloqué
+
+Si le jeu ne démarre pas, un message apparaît (dès 2,5 s en cas d'erreur, sinon au bout de 6 s) avec trois choix : Recharger (vide aussi le cache de l'appli), Réparer la sauvegarde (copie de secours puis partie propre), Tout effacer et recommencer. Les adresses `?purge` (vide le cache de l'appli) et `?purge=all` (efface aussi toutes les sauvegardes) font la même chose sans attendre. Le cache de l'appli ne garde un fichier que si son contenu correspond à l'empreinte de son adresse : un déploiement en cours ne peut plus y glisser un module d'une autre version. Si le stockage est plein, les copies de secours sont supprimées pour laisser passer la sauvegarde.
+
 ### Mode admin
 
 Ajoutez `?admin` à l'adresse (par exemple https://zeynzer.github.io/Organical-/?admin). Un badge ADMIN et un bouton clé apparaissent en haut. Le mode admin joue sur une **sauvegarde séparée** : la vraie partie n'est jamais modifiée. Il permet de :
