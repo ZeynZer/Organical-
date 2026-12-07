@@ -28,7 +28,7 @@ export const NEST = [
   { p: 2, x: 163, d: 196 },
   { p: 3, x: 128, d: 216, room: { n: 'Salle des ouvrières', k: 'ouv', rx: 15, ry: 6.5, cap: 6 } },
   { p: 3, x: 168, d: 272 },
-  { p: 5, x: 120, d: 292, room: { n: 'Pouponnière', k: 'nur', rx: 17, ry: 7, cap: 4 } },
+  { p: 5, x: 116, d: 262, room: { n: 'Pouponnière', k: 'nur', rx: 17, ry: 7, cap: 4 } },
   { p: 5, x: 206, d: 302, room: { n: 'Champignonnière', k: 'cha', rx: 16, ry: 6.5, cap: 2 } },
   { p: 5, x: 160, d: 352 },
   { p: 8, x: 148, d: 412 },

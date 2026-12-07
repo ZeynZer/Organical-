@@ -153,6 +153,7 @@ Le décor et les organismes sont des illustrations peintes, animées par le code
   - escargot : corps qui s'étire, coquille qui tangue ;
   - ver et serpent : tête, anneaux et queue posés le long de leur trajet en tranches fines, donc ils se plient dans les galeries ;
   - taupe et fourmis : quatre poses.
+  - fourmilière : reine (repos et quatre poses de ponte, l'œuf apparaît à la troisième), œuf, larve et cocon, décor peint des chambres du nid (découpé à la forme de chaque salle).
 - **Serpent** : 8 robes, l'émeraude d'origine et 7 recolorations calculées une fois.
 - **Objets** : minerais bruts et pièces.
 - **Labo souterrain** : trois salles peintes empilées sous le dôme, chacune avec son libellé et ses animations :

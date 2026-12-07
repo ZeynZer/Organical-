@@ -124,6 +124,16 @@ def main():
     strip('taupe', 'taupe-anim.webp', 4, h=160, keep=True)
     strip('fourmi', 'fourmi-anim.webp', 4, h=96, keep=True)
     strip('minerai', 'minerais.webp', 7, w=112)
+    # Fourmilière : reine (planche 2 x 2 de ponte, repos = pose 1, même boîte pour garder l'ancre au sol), couvain, décor des chambres.
+    cs = cells(load('reine-ponte.png'), 2, 2); b = [bbox(c) for c in cs]
+    box = (min(x[0] for x in b), min(x[1] for x in b), max(x[2] for x in b), max(x[3] for x in b))
+    cs = [fit(c.crop(box), h=150) for c in cs]; fw, fh = cs[0].size; sheet = Image.new('RGBA', (fw * 4, fh))
+    for i, c in enumerate(cs): sheet.paste(c, (i * fw, 0))
+    save('reine', sheet, n=4, fw=fw)
+    for k, w in [('oeuf', 48), ('larve', 80), ('cocon', 80)]:
+        im = load(f'couvain-{k}.png'); save(f'couvain_{k}', fit(im.crop(bbox(im)), w=w))
+    ch = Image.open(os.path.join(SRC, 'chambres-fourmiliere.png')).convert('RGB')
+    save('chambre_g', fit(ch.crop((40, 300, 860, 760)), w=520)); save('chambre_d', fit(ch.crop((830, 300, 1650, 760)), w=520))
     # Serpent : planche 2 x 2 (tête fermée, tête ouverte, corps, queue).
     for skin in ['emeraude']:
         f = f'serpent-{skin}.webp'

@@ -11,7 +11,7 @@ import { drawLab, drawLabLights, drawRefinery, drawRefineryLights } from './buil
 import { G, pat, wormPts, pilePos, stockValue, diggers, coreState, HV } from './game.js';
 import { drawCore, CX as CORE_X } from './core.js';
 import { art, scaled, put } from './art.js';
-import { NEST, ROLES, ROYAL, NURSERY, CHAMP, dug, colStockPos, gardeners } from './colony.js';
+import { NEST, ROLES, ROYAL, NURSERY, CHAMP, QUEEN, dug, colStockPos, gardeners } from './colony.js';
 import { GX, GHW, NICHES, GAL_STEP, galOre, galGrowth } from './eco.js';
 
 export const V = { c: null, dpr: 1, sc: 1, offX: 0, camY: 0, viewH: 0, cssW: 0, cssH: 0, cam0: 0, marks: [], hud: { x: 0, y: 0 }, sun: null, labHot: false };
@@ -35,7 +35,17 @@ function drawNest(c, T) {
   c.textAlign = 'center'; c.textBaseline = 'middle';
   // Salles : sol tiède et lueur douce pour qu'on les repère, puis leur nom.
   for (const n of NEST) if (n.room && dug(n.i)) {
-    const { rx, ry } = n.room, g = c.createRadialGradient(n.X, n.Y + ry * 0.2, 1, n.X, n.Y, rx);
+    const { rx, ry } = n.room;
+    // Décor peint de la chambre (pack fourmilière), découpé à la forme de la salle et fondu sur ses bords.
+    const ck = n.room.k === 'roy' || n.room.k === 'ouv' && n.i % 2 ? 'chambre_g' : 'chambre_d';
+    if (art(ck)) {
+      c.save(); c.beginPath(); c.ellipse(n.X, n.Y + ry * 0.05, rx * 0.97, ry * 0.96, 0, 0, TAU); c.clip();
+      put(c, ck, n.X, n.Y + ry * 1.25, rx * 2.15, getK(), 0.5, 1);
+      const v = c.createRadialGradient(n.X, n.Y, ry * 0.5, n.X, n.Y, rx); v.addColorStop(0, 'rgba(20,10,4,0)'); v.addColorStop(0.75, 'rgba(20,10,4,.25)'); v.addColorStop(1, 'rgba(12,6,2,.85)');
+      c.fillStyle = v; c.fillRect(n.X - rx, n.Y - ry * 1.2, rx * 2, ry * 2.4); c.restore();
+      continue;
+    }
+    const g = c.createRadialGradient(n.X, n.Y + ry * 0.2, 1, n.X, n.Y, rx);
     g.addColorStop(0, n.room.k === 'roy' ? 'rgba(255,170,120,.22)' : n.room.k === 'nur' ? 'rgba(255,170,210,.18)' : 'rgba(255,200,140,.14)'); g.addColorStop(1, 'rgba(255,190,130,0)');
     c.fillStyle = g; c.beginPath(); c.ellipse(n.X, n.Y, rx, ry, 0, 0, TAU); c.fill();
     c.fillStyle = 'rgba(122,82,48,.55)'; c.beginPath(); c.ellipse(n.X, n.Y + ry * 0.82, rx * 0.86, ry * 0.2, 0, 0, TAU); c.fill();
@@ -56,7 +66,9 @@ function drawNest(c, T) {
   if (dug(NURSERY)) {
     const n = NEST[NURSERY], fy = n.Y + n.room.ry * 0.62;
     G.col.eg.forEach((e, k) => {
-      const x = n.X + ((k % 8) - 3.5) * 3.4, y = fy - Math.floor(k / 8) * 2.4;
+      const pa = !!art('couvain_oeuf'), x = n.X + ((k % 7) - 3) * (pa ? 4.6 : 3.6), y = fy - Math.floor(k / 7) * (pa ? 3.4 : 2.6) - (pa ? 1.2 : 0);
+      // Couvain peint : œuf, larve (qui remue un peu), cocon.
+      if (art('couvain_oeuf')) { const k2 = e < 0.4 ? 'couvain_oeuf' : e < 0.75 ? 'couvain_larve' : 'couvain_cocon', w = e < 0.4 ? 3.2 : e < 0.75 ? 5.6 : 5.4; c.save(); c.translate(x, y); if (e >= 0.4 && e < 0.75) c.rotate(Math.sin(T * 2 + k) * 0.08); put(c, k2, 0, 0.3, w, getK(), 0.5, 1); c.restore(); return; }
       if (e < 0.4) { c.fillStyle = '#f4f1e6'; c.beginPath(); c.ellipse(x, y - 0.8, 0.9, 1.25, 0.3, 0, TAU); c.fill(); }
       else if (e < 0.75) { c.strokeStyle = '#f6efe0'; c.lineWidth = 1.1; c.lineCap = 'round'; c.beginPath(); c.arc(x, y - 1.2, 1.2, 0.4 + Math.sin(T * 2 + k) * 0.2, 4.6); c.stroke(); }
       else { c.fillStyle = '#d9b98a'; c.beginPath(); c.ellipse(x, y - 1, 1.15, 1.9, 0.15, 0, TAU); c.fill(); c.fillStyle = 'rgba(120,80,40,.5)'; c.fillRect(x - 1, y - 1.2, 2, 0.35); }
@@ -64,7 +76,13 @@ function drawNest(c, T) {
   }
   if (dug(ROYAL) && G.col.q) {
     const n = NEST[ROYAL], x = n.X, y = n.Y + n.room.ry * 0.7, br = 1 + Math.sin(T * 1.7) * 0.04, lay = G.col.qt < 1.2;
-    if (art('reine')) put(c, 'reine', x, y, 26, getK(), 0.5, 1);
+    // Ponte : quatre poses (120, 140, 180, 140 ms) au moment où l'œuf est pondu, puis retour au repos.
+    const lt = QUEEN.lay(G.col.q) - G.col.qt, fr = lt < 0 || lt >= 0.58 ? 0 : lt < 0.12 ? 0 : lt < 0.26 ? 1 : lt < 0.44 ? 2 : 3;
+    if (art('reine')) {
+      put(c, 'reine', x - 2, y + 0.6, 36, getK(), 0.5, 1, fr);
+      // L'œuf apparaît sous le gastre à la troisième pose, puis s'estompe (il rejoint la pouponnière).
+      if (lt >= 0.26 && lt < 2.2 && art('couvain_oeuf')) { c.globalAlpha = lt < 1.4 ? 1 : 1 - (lt - 1.4) / 0.8; put(c, 'couvain_oeuf', x - 17, y + 0.4, 2.6, getK(), 0.5, 1); c.globalAlpha = 1; }
+    }
     else {
       // Reine : gastre énorme et luisant derrière une fourmi agrandie.
       c.save(); c.translate(x, y);
